@@ -1,0 +1,50 @@
+// Copyright 2026 Fusion3DS Project
+// Licensed under GPLv3 or any later version
+// Refer to the LICENSE.txt file included.
+
+#pragma once
+
+#include <memory>
+#include <string>
+#include <unordered_map>
+#include "common/common_types.h"
+
+namespace Loader {
+class AppLoader;
+}
+
+namespace Fusion::Recomp {
+
+class Library;
+
+/// The folder recompiled code is kept in. It is made from the player's own games and never shared.
+std::string LibraryDirectory();
+
+/// Uses the library at `path` for every title, for tests. An empty path goes back to the folder.
+void SetLibraryOverride(std::string path);
+
+/// Whether recompiled code may be used at all. It is on unless a test or the player turns it off.
+bool IsEnabled();
+void SetEnabled(bool enabled);
+
+/// Whether there is a library to try for a title.
+bool HasLibrary(u64 title_id);
+
+/// Where a title's library is, whether there is one or not.
+std::string LibraryPath(u64 title_id);
+
+/// Deletes a title's library. Returns false when it is still there, because a game runs on it.
+bool DeleteLibrary(u64 title_id);
+
+/// Whether to run a title on its library: it is there, and it was made from the code that is about
+/// to run. A game that got an update since would mostly be interpreted, and the JIT is faster.
+bool ShouldRun(u64 title_id, Loader::AppLoader& loader);
+
+/// Remembers addresses that had no recompiled code, next to the library. The next time the game is
+/// recompiled they get code too.
+void SaveHints(u64 title_id, const std::unordered_map<u32, u64>& missed);
+
+/// Gets a title's library, shared by all of its CPU cores, or nullptr when it has none.
+std::shared_ptr<Library> OpenForTitle(u64 title_id);
+
+} // namespace Fusion::Recomp

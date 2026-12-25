@@ -1,0 +1,28 @@
+{
+  "name": "Wood",
+  "sounds": "wood",
+  "panel": "#1c0f0885",
+  "panel_border": "#e8bd8455",
+  "slot": "#0d050166",
+  "bar": "#24140bd0",
+  "bar_text": "#f4dcb8",
+  "text": "#fff1da",
+  "text_shadow": "#1a0c04cc",
+  "cursor": "#ffb648",
+  "cursor_glow": "#ffe2a6",
+  "button": [
+    "#aa5820",
+    "#863f14"
+  ],
+  "button_text": "#fff6e6",
+  "button_border": "#ffd9a588",
+  "back": [
+    "#f0d3a4",
+    "#d6ab73"
+  ],
+  "back_text": "#3a1f0f",
+  "card": "#f6e6cbeb",
+  "card_text": "#33190b",
+  "card_muted": "#74492a",
+  "accent": "#a8541c"
+}

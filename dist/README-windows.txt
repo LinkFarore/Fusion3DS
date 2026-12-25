@@ -1,0 +1,82 @@
+Fusion3DS
+=========
+
+A Nintendo 3DS emulator that can recompile your games into native code for your PC. It is based on
+Azahar, but it is a separate project: please do not report its problems to Azahar.
+
+This is a test release. Expect problems, and keep copies of saves you care about.
+
+
+What you need
+-------------
+
+- Windows 10 or 11, 64-bit
+- A graphics card with OpenGL 4.3 or Vulkan 1.1, and a current driver
+- Decrypted dumps of games you own. No games, keys or system files come with Fusion3DS.
+
+
+Start
+-----
+
+1. Unpack the whole folder, somewhere you can write to. "Program Files" is not a good place.
+2. Start fusion3ds.exe. Windows may warn that it does not know the program, as it is not signed.
+3. Click "Add games" and choose the folder with your games.
+4. Click a game to see its page, then Launch.
+
+The slider at the top right makes the tiles larger or smaller. A controller works too, as do the
+arrow keys, Enter and Esc. "Menu" at the top left has all other options. If you would rather have a
+plain list, switch View > Home Screen off there.
+
+Settings and saves go to %APPDATA%\Fusion3DS. To keep them next to the program instead, make a
+folder named "user" beside fusion3ds.exe before you start it the first time.
+
+
+Themes
+------
+
+Click the Themes button beside the search field. There are ten colors and six styles, each with its
+own sounds and music, which you can turn down or off there.
+
+You can also use Nintendo 3DS themes: homebrew ones, or ones you dumped from your own console. Click
+"Add themes" or drop the files on the window. It takes a folder or .zip with body_LZ.bin, or a
+decrypted .cia, .cci, .3ds, .cxi or .app. Fusion3DS uses the pictures, tile frames, colors, sounds
+and music it finds in the theme.
+
+
+Recompile a game
+----------------
+
+Click a game, then Recompile. It takes 3 to 25 minutes for most games, once for each game, and
+nothing else has to be installed. Games also run without it, on the usual JIT.
+
+The result is made from your game and holds its code. Do not share it.
+
+
+Picture effects
+---------------
+
+Menu > Emulation > Configure > Graphics > Enhancements has Smooth Motion, Widescreen, Ambient
+Occlusion, Rim Light, Sun Shadows and Smooth Models. All are off at first. Menu > View > Screen
+Layout > Overlay shows one screen large with the other on top of it.
+
+
+Report a problem
+----------------
+
+https://github.com/LinkFarore/Fusion3DS/issues
+
+Say which game and region it is, whether it was recompiled, OpenGL or Vulkan, your graphics card,
+and which effects were on. Add the log: Help > Open Log Folder. Read it first, as it can contain
+folder names from your PC. Never attach games, keys or recompiled code.
+
+
+Licence
+-------
+
+Fusion3DS is free software under the GPLv3 or any later version, see LICENSE.txt. The source is at
+https://github.com/LinkFarore/Fusion3DS, under the tag with the same name as this version. The
+licences of other projects' code are in the "licences" folder, and those of the C compiler in
+recompiler\compiler. Qt is used under the LGPLv3; its source is at
+https://download.qt.io/official_releases/qt/6.10/6.10.3/.
+
+Fusion3DS is not affiliated with or endorsed by Nintendo or the Azahar project.

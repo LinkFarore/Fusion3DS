@@ -1,0 +1,22 @@
+{
+  "name": "Stone",
+  "sounds": "stone",
+  "panel": "#14191f66",
+  "panel_border": "#d9dee333",
+  "slot": "#0a0d1155",
+  "bar": "#23292fe6",
+  "bar_text": "#eef1f2",
+  "text": "#f4f1ea",
+  "text_shadow": "#000000aa",
+  "cursor": "#ffb52e",
+  "cursor_glow": "#ffd98a",
+  "button": ["#587831", "#35511a"],
+  "button_text": "#ffffff",
+  "button_border": "#d6e6b688",
+  "back": ["#d6d9da", "#a3a9ac"],
+  "back_text": "#1d2328",
+  "card": "#22282eea",
+  "card_text": "#f3f1ec",
+  "card_muted": "#b3bbc0",
+  "accent": "#a2680c"
+}

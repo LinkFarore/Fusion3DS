@@ -1,0 +1,7 @@
+<RCC>
+  <qresource prefix="launcher_themes/fonts">
+    <file>Nunito-SemiBold.ttf</file>
+    <file>Nunito-Bold.ttf</file>
+    <file>Nunito-ExtraBold.ttf</file>
+  </qresource>
+</RCC>

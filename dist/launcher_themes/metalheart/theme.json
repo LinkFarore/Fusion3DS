@@ -1,0 +1,28 @@
+{
+  "name": "Metalheart",
+  "sounds": "metalheart",
+  "panel": "#0a0d1159",
+  "panel_border": "#b9c6d44d",
+  "slot": "#00000052",
+  "bar": "#11151bc4",
+  "bar_text": "#e4ebf2",
+  "text": "#f3f6f9",
+  "text_shadow": "#000000b3",
+  "cursor": "#ff8f2e",
+  "cursor_glow": "#ffd9ae",
+  "button": [
+    "#ffa24a",
+    "#dd6410"
+  ],
+  "button_text": "#1b0b02",
+  "button_border": "#ffdcb8b3",
+  "back": [
+    "#5a6570",
+    "#2b323a"
+  ],
+  "back_text": "#f5f8fa",
+  "card": "#0b0f14cc",
+  "card_text": "#eef3f7",
+  "card_muted": "#a9b7c4",
+  "accent": "#bd4f08"
+}

@@ -1,0 +1,37 @@
+<RCC>
+  <qresource prefix="launcher_themes/colours">
+    <file>home.jpg</file>
+    <file>details.jpg</file>
+    <file>tile.png</file>
+  </qresource>
+  <qresource prefix="launcher_themes/red">
+    <file alias="theme.json">../red/theme.json</file>
+  </qresource>
+  <qresource prefix="launcher_themes/orange">
+    <file alias="theme.json">../orange/theme.json</file>
+  </qresource>
+  <qresource prefix="launcher_themes/yellow">
+    <file alias="theme.json">../yellow/theme.json</file>
+  </qresource>
+  <qresource prefix="launcher_themes/green">
+    <file alias="theme.json">../green/theme.json</file>
+  </qresource>
+  <qresource prefix="launcher_themes/blue">
+    <file alias="theme.json">../blue/theme.json</file>
+  </qresource>
+  <qresource prefix="launcher_themes/violet">
+    <file alias="theme.json">../violet/theme.json</file>
+  </qresource>
+  <qresource prefix="launcher_themes/pink">
+    <file alias="theme.json">../pink/theme.json</file>
+  </qresource>
+  <qresource prefix="launcher_themes/white">
+    <file alias="theme.json">../white/theme.json</file>
+  </qresource>
+  <qresource prefix="launcher_themes/grey">
+    <file alias="theme.json">../grey/theme.json</file>
+  </qresource>
+  <qresource prefix="launcher_themes/black">
+    <file alias="theme.json">../black/theme.json</file>
+  </qresource>
+</RCC>

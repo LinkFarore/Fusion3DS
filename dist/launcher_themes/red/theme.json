@@ -1,0 +1,45 @@
+{
+  "name": "Red",
+  "sounds": "soft",
+  "key": 0,
+  "base": "colours",
+  "home_ramp": [
+    ["#5e0718", 0],
+    ["#c01a30", 0.32],
+    ["#e2313d", 0.58],
+    ["#f8625c", 0.82],
+    ["#ffc4b4", 1]
+  ],
+  "details_ramp": [
+    ["#3f0414", 0],
+    ["#a81229", 0.3],
+    ["#dc2b3a", 0.58],
+    ["#fb6a60", 0.84],
+    ["#ffd6c8", 1]
+  ],
+  "tile_ramp": [
+    ["#4a0010", 0],
+    ["#eaa29b", 0.45],
+    ["#feefea", 0.72],
+    ["#fffaf8", 0.9],
+    ["#ffffff", 1]
+  ],
+  "panel": "#f8625c7c",
+  "panel_border": "#ffc4b4a0",
+  "slot": "#ffc4b438",
+  "bar": "#fff1eeee",
+  "bar_text": "#6d0d1c",
+  "text": "#ffffff",
+  "text_shadow": "#5e0718c0",
+  "cursor": "#ffc21a",
+  "cursor_glow": "#8a1206",
+  "button": ["#ffd75a", "#ffb300"],
+  "button_text": "#5a1200",
+  "button_border": "#ffffffb0",
+  "back": ["#ffffff", "#fff1ee"],
+  "back_text": "#6d0d1c",
+  "card": "#fff1eee8",
+  "card_text": "#6d0d1c",
+  "card_muted": "#97434a",
+  "accent": "#c8202f"
+}

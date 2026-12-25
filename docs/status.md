@@ -1,0 +1,316 @@
+# Status
+
+What has been run, on what, and what came out. Kept up to date as things change.
+
+## The hybrid CPU
+
+`src/fusion/cpu/arm_recomp.cpp` runs a title's recompiled library and hands whatever has no recompiled
+code to FastInterp, a block at a time, until it reaches recompiled code again. Without a library the
+title runs on Azahar's own CPUs as before.
+
+### The Legend of Zelda: A Link Between Worlds (USA)
+
+- 25,124 functions recompiled. All but 134 were found from the dump alone. The rest came from
+  `tools/recompiler/hints.txt`, the addresses 3dsrecomp's users found by playing. Set
+  `RECOMP_NO_LIST` to build without that list, as for a game nobody has played yet.
+- Plays from boot through the title screen, making a save file and the opening scenes to the first
+  room, for 9,000 refreshes with scripted buttons and Azahar's software renderer. Pictures at three
+  points of that run show the same scenes as Azahar's JIT and interpreter.
+- 99.9% of the time the game's code takes on the console's clock was spent in recompiled code.
+
+- Loading a save state replays the same pictures.
+- Windows, i5-12600K: 2.9 s in the game's code, against 5.4 s with the JIT and 16.7 s with the
+  interpreter, in one run of each.
+
+### Twenty game files
+
+Each was recompiled from the dump alone (`RECOMP_NO_LIST`) and played with a script of buttons for
+6,000 refreshes, about 100 seconds, on an i5-12600K with Windows 10. That covers title screens,
+menus and first scenes, not more. Seconds are the time spent in the game's code, one run each.
+
+| Game | Recompiled | JIT | Interpreted |
+| --- | --- | --- | --- |
+| Animal Crossing: New Leaf | 1.18 | 2.96 | 0.09% |
+| Bravely Default | 2.29 | 4.26 | 0.40% |
+| Fire Emblem Awakening | 1.07 | 2.53 | 0.13% |
+| Mario Kart 7 | 2.40 | 5.32 | 0.12% |
+| Metroid: Samus Returns | 1.34 | 3.77 | 0.10% |
+| Monster Hunter 4 Ultimate | 4.17 | 6.24 | 0.07% |
+| nintendogs + cats | 8.89 | 40.3 | 0.02% |
+| Pokémon Alpha Sapphire | 1.44 | 2.87 | 0.51% |
+| Pokémon Omega Ruby | 1.42 | 2.87 | 0.48% |
+| Pokémon Ultra Moon | 1.02 | 1.97 | 1.96% |
+| Pokémon Ultra Sun | 1.01 | 2.00 | 1.95% |
+| Pokémon X | 2.47 | 3.32 | 8.11% |
+| Pokémon Y | 2.41 | 3.34 | 8.11% |
+| Super Smash Bros. | 2.81 | 5.07 | 0.26% |
+| Xenoblade Chronicles 3D | 5.77 | 10.19 | 0.03% |
+| Zelda: A Link Between Worlds | 2.19 | 4.39 | 0.16% |
+| Zelda: Majora's Mask 3D | 1.35 | 2.59 | 0.05% |
+| Zelda: Ocarina of Time 3D | 1.59 | 2.71 | 0.05% |
+| Zelda: Tri Force Heroes | 2.22 | 3.54 | 0.09% |
+
+Animal Crossing was there twice, in two file formats.
+
+The Pokémon games load parts of their code as modules (CROs), which were not recognised in these
+runs. Since then Pokémon X is at 0.06% and 1.55 s, and Ultra Sun at 0.14%.
+
+Known problem: Pokémon X and Y show black patches on the hero's cheeks with the software renderer,
+with every CPU.
+
+### Sixteen more games
+
+The same way, on the same PC. The time limit of `tools/checks/sweep.py`, 30 minutes for each step,
+is too short for Kid Icarus: Uprising when another game is recompiled at the same time.
+
+| Game | Recompiled | JIT | Interpreted |
+| --- | --- | --- | --- |
+| Cubic Ninja | 2.70 | 5.67 | 0.04% |
+| Kid Icarus: Uprising | 1.77 | 4.34 | 0.09% |
+| Kingdom Hearts 3D | 1.15 | 2.59 | 0.07% |
+| Luigi's Mansion: Dark Moon | 11.94 | 13.71 | 1.47% |
+| Mario & Luigi: Dream Team | 1.29 | 2.39 | 0.14% |
+| Metal Gear Solid: Snake Eater 3D | 3.47 | 5.67 | 0.07% |
+| Monster Hunter 3 Ultimate (1,200 refreshes) | 2.17 | 4.47 | 0.12% |
+| Phoenix Wright: Dual Destinies | 7.58 | 40.3 | 0.12% |
+| Professor Layton and the Azran Legacy | 1.10 | 2.32 | 0.20% |
+| Resident Evil: Revelations | 3.81 | 6.49 | 0.20% |
+| Spirit Camera | 2.14 | 3.10 | 0.17% |
+| Star Fox 64 3D | 3.30 | 5.74 | 0.29% |
+| Steel Diver | 1.04 | 2.14 | 0.02% |
+| Super Mario Maker for Nintendo 3DS | 0.79 | 2.27 | 0.05% |
+| Tomodachi Life | 0.76 | 1.81 | 0.07% |
+| Yoshi's New Island | 2.17 | 4.17 | 0.11% |
+
+Spirit Camera needs its paper book in front of the camera to go on after the tutorial.
+
+### The application
+
+- A game is recompiled from its page or its menu in the application list, with its installed update
+  if it has one. The status bar tells what runs the game.
+- When the recompiled code does not match, because an update was installed since, the game runs on
+  the JIT until it is recompiled.
+- Code that had to be interpreted is written down next to the library, and gets recompiled the next
+  time.
+- A Link Between Worlds ran at full speed to its title screen with OpenGL and Vulkan on an NVIDIA
+  RTX 4070 Ti.
+
+Not tested yet: long play, mods, and most games with OpenGL and Vulkan.
+
+## The home screen
+
+`src/fusion/launcher` is what the program shows when no game runs: a grid of tiles with the icons of
+the games, a page for each game with its Launch button, and a page to choose a theme. `HomeScreen` is
+one Qt widget that paints everything itself, so a theme can change all of it. `game_list_home.cpp`
+in `src/citra_qt` connects it to the game list of Azahar, which is still there under View > Home
+Screen.
+
+- The grid has 1 to 8 rows. Mouse and keyboard can do everything. A controller can choose and start
+  games, change the theme and the volumes, and use menus and questions. File dialogs, the settings,
+  the Recompile window and typing in the search field need a mouse or keyboard.
+- 16 themes come with it: ten colors and six styles. Their pictures are made by the programs in
+  `tools/launcher-art`, their music and sounds by `synth.cpp` when they are chosen.
+- Themes of the 3DS HOME Menu are read by `theme_file.cpp` and `wave_file.cpp`: background, tiles,
+  colors, sounds and music. They can be decrypted `.cia`, `.cci`, `.3ds`, `.cxi` or `.app` files, `.zip`
+  files, or folders with a `body_LZ.bin`. All of 27 dumped themes load and look right.
+- `src/tests/fusion/launcher_files.cpp` tests the readers with made-up files. Damaged files by the
+  hundred thousand did not bring them down.
+- `fusion_launcher_preview` (`-DENABLE_LAUNCHER_PREVIEW=ON`) draws the pages with made-up games into
+  picture files.
+
+On a Windows PC (i5-12600K, RTX 4070 Ti) it reads 39 games in 1.6 s and draws about 140 pictures a
+second while the grid scrolls, with one core busy in a window of 1706x960 and up to 1.9 cores
+at 2560x1377. Known small faults: a gap of about 0.1 s when the grid is scrolled in the first two
+seconds after maximizing, and up to 2 s until the program has ended when it is closed right after its
+start.
+
+Not tested yet: a game controller (only a virtual one), a real encrypted theme (it has to be refused
+with a message that says so), a dump of the console's own theme data (`BodyCache.bin`), and themes
+with several background pictures from other sources than these 27.
+
+## Pictures between the game's pictures
+
+`src/fusion/gfx/scene.*` records what the GPU is told to draw for each picture on the top screen. It
+finds each object of a picture in the one before it, and draws the picture again with every object
+part of the way between its two places. It knows nothing about single games: objects are told apart by
+their shader, vertices, textures and values. Particles that a game draws many at a time from a list
+in the uniforms are each followed on their own.
+
+Vertices that a game changes itself, and the colors it draws with, move part of the way too. Before
+that, `src/fusion/gfx/motion.*` runs the game's vertex shader for some triangles of each object, with
+the values of both pictures. An object that jumps, or shows another part of its texture like a letter
+that changes, is drawn where it is in the newer picture. When most objects jump, the game shows
+another place, and nothing is made.
+
+`fusion_headless --between <refresh>[,<refresh>...]` checks this. It leaves out the middle one of
+three pictures, makes it from the other two, and reports the mean difference to the game's own.
+277 of 348 moving pictures from 20 game files come closer to the game's own than either neighbour
+does. It was 257 before vertices, colors and jumps were looked at. In A Link Between Worlds, what is
+left are letters that appear between two pictures, menus that start to slide, and Link walking.
+
+In the application this is **Smooth Motion** (Emulation > Configure > Graphics > Enhancements, off by
+default, OpenGL and Vulkan). When a game makes a picture every second refresh or less often, the
+refreshes between show made pictures. The game's own picture then shows at most one refresh later.
+Ocarina of Time 3D, Majora's Mask 3D and Omega Ruby go from 30 to about 60 pictures a second on
+Windows with both. Films stay as they are, and so does a frame that builds on the picture before it,
+like a motion blur.
+
+## Widescreen
+
+**Widescreen** (Emulation > Configure > Graphics > Enhancements, off by default, OpenGL and Vulkan) makes the top
+screen 16:9 or 21:9 and shows more of a 3D scene at its sides. `src/fusion/gfx/widescreen.*` runs the
+game's vertex shader for some vertices of each draw to tell what it is:
+
+- Things with depth are drawn narrower by as much as the picture is stretched. They keep their
+  shape, and what was outside the picture comes into it.
+- Flat things over a scene, like menus, are drawn narrower too, around the middle. They are cut off
+  where the 3DS's picture ends, so that labels that wait outside it to slide in stay unseen.
+- Flat things as wide as the picture, like a fade, stay as wide. So do things with depth that are a
+  plate of exactly its size. Kingdom Hearts 3D clears its picture with one.
+- A game that shows only flat things is stretched.
+- Some games, like Bravely Default, draw the scene into a texture of another size and then fill the
+  picture with it. Such a texture is treated like the picture.
+
+It was compared in scenes of 15 games, among them both Zelda remakes, Mario Kart 7, Omega Ruby,
+Smash and Bravely Default. Where a game's own model or backdrop ends, the sides show it: rooms end in
+black in Ocarina of Time 3D, and at 21:9 the menus of Smash and the title screen of Metroid have black
+bars. Some games may leave out objects that they expect to be outside the picture.
+
+## Ambient occlusion
+
+Enhancements > **Ambient Occlusion** (Off, Normal, Strong; `src/fusion/gfx/occlusion.*`,
+`host_shaders/ambient_occlusion.frag`) adds soft shade in corners and where things touch.
+
+- One pass reads the scene's depth and a copy of its colours, and writes darker ones, on OpenGL and
+  Vulkan.
+- **The camera** is measured, not guessed: the game's own vertex shader runs for one vertex, and again
+  with the vertex moved a little along each axis. That gives the depth range and the angle of view. The
+  depth range tells which draws belong to the scene. Stretched models give a wrong angle, so the one
+  that most vertices agree on is used.
+- **When:** before the first smoke, light or water, once the scene has as much that is solid as in the
+  picture before. Otherwise before the first draw that ignores depth or has another camera, once it has
+  at least 85% of its vertices. Otherwise when the picture is copied, used as a texture or cleared.
+  Menus and logos drawn afterwards are not shaded. If menus were drawn over the scene before it was
+  known to be complete, that one picture is left as it is. This can happen at a cut.
+- Each viewport is a scene of its own, as some games put the pictures for both eyes in one buffer.
+- Pokemon games draw the scene a second time to find the outlines in it. That helper picture is left
+  as it is, or the shade would become outlines.
+- The shade fades with the game's fog, and there is none on what is white from light.
+- It has no effect with hardware anti-aliasing.
+- Slight bends, of up to about 20 degrees, get no shade. Round skies are made of flat pieces, and
+  their bends showed as dark lines (Kid Icarus: Uprising, Mario & Luigi: Dream Team).
+- Known: the edges of a sky box that writes depth can get a faint line (the sky in the opening of
+  Alpha Sapphire).
+- Checked in 19 games on Vulkan and 14 of them on OpenGL, standing still and in motion, with stereo
+  3D, both widescreen settings, Smooth Motion and the Overlay layout.
+
+## Rim light
+
+Enhancements > **Rim Light** (Off, Normal, Strong) adds a soft bright edge to what stands in front of
+other things. It is drawn in the same pass as ambient occlusion, at the same moment and with the same
+camera, and either one can be on alone.
+
+- A pixel gets light by how much of what is around it (1.2% of the picture's height) lies far behind
+  it. The surface that the pixel is on is continued to there first, so that floors get no edge.
+- Ground that is seen from its side gets no light, or a flat horizon would become a bright line.
+- Each place is looked at together with the one opposite to it. Leaves, ropes and other thin things
+  have edges at both sides, and get little light.
+- The light comes from above. It fades with the game's fog, as the shade does, and where a game has
+  faded its picture to black.
+- It costs about 1 ms per frame on Vulkan and 0.2 ms on OpenGL, at 4x on a GeForce RTX 4070 Ti.
+- Checked in 19 games on Vulkan and 7 of them on OpenGL, standing still and in motion, with stereo
+  3D, both widescreen settings, Smooth Motion and the Overlay layout.
+- Known limits: a game's own glow can grow a little around lit edges (Monster Hunter 4 Ultimate).
+  Far ridges without fog are lit like near things, which can look strong (Metal Gear Solid: Snake
+  Eater 3D).
+
+## Sun shadows
+
+Enhancements > **Sun Shadows** (Off, Normal, Strong; `src/fusion/gfx/sun.*`,
+`host_shaders/sun_shadows.frag`) lets things throw shadows on the ground and on each other.
+
+- **Drawing:** what a scene draws is kept until the scene is complete. Then all of it is drawn once more
+  in one go, into a shadow map of 2048x2048 as the sun sees it. The vertex shader's result gives the
+  place in front of the camera, so this works with the game's own shaders. A pass before ambient
+  occlusion then makes darker what the sun does not see. Things with holes in their texture, such as
+  leaves, throw shadows with holes.
+- **The camera's place:** games do not tell it. The vertex shader is run for one vertex of each draw and
+  with it moved along each axis, which tells how the thing stands in front of the camera. What stands
+  still in the world moves all in the same way, so the way that most things agree on is the camera's.
+  Where the things stood is remembered, also for up to four places at once, so the sun keeps its place
+  while the camera turns, at cuts, and when a game draws several scenes in a picture. Among many equal
+  things more than one camera fits; the one that is most like the last one is taken then.
+- **Up** is the axis that most of the large models have in common and that can point upwards in the
+  picture: mostly y, and z in Luigi's Mansion. The sun stands behind the camera's first place, to the
+  left.
+- **How far:** the map covers what most of the picture shows, and changes its size seldom. A shadow
+  reaches a fifth of that way and fades out before, or ceilings, clouds and the sky would darken all that
+  is below them. So high things throw only a part of their shadow.
+- Only the sides that the game draws throw shadows. What the game does not draw, because the camera does
+  not see it, throws none.
+- What is turned away from the sun gets no shadow, as the game has made it darker already.
+- Round things are made of flat pieces, and their shadows on themselves would show them: noses and hair
+  put grey patches on faces (Ocarina of Time 3D). So round things have a shadow map of their own, beside
+  that of walls, floors and boxes. Their shadows begin only at 2 % of the distance to the camera, and only
+  where a surface faces the sun more directly. On the ground they still start at the feet. A thing is round
+  when the angle between triangles that follow each other is between 7 and 70 degrees for at least 45 % of
+  them, measured once for each model.
+- Games move the depth of decals a little nearer. The depth is read as that of the things that are moved
+  the least, mostly the ground, or the ground would be in its own shadow.
+- There are no shadows in scenes with only one thing in them, when the camera cannot be found, with
+  hardware anti-aliasing, without hardware shaders, and in 2D games.
+- Checked with save states of 35 games on Vulkan, and 15 of them on OpenGL.
+
+## Smooth models
+
+Enhancements > **Smooth Models** (off by default, OpenGL and Vulkan, `src/fusion/gfx/rounder.*`) makes
+models that are near look round instead of angular.
+
+- The game's vertex shader runs on the processor for these draws. That gives where each corner is in
+  front of the camera. Edges are split in the middle, up to three times, and the new corners are moved out
+  to where a curved surface through the old ones would be (the edge rule of curved PN triangles).
+- An edge is split only where that shows: near the outline of the model, and when its middle moves by at
+  least a fifth of a pixel of the 3DS's screen. Both triangles at an edge are split there, whatever their
+  texture, so that there are no cracks.
+- Edges stay straight where a mesh ends, where triangles meet at more than 80 degrees, and where the
+  game lights the two sides with different normals. Surfaces that are hollow do not move, or there would be
+  gaps around eyes and glasses that sit in them.
+- What moves out goes back a little too, behind the planes of the old triangles. Otherwise it would hide
+  patterns that lie flat on a model.
+- Left alone: menus, what has edges of less than 7 pixels on the 3DS's screen, draws of more than 6,000
+  triangles, and what reaches behind the camera. Also landscapes (their triangles mostly face one way, or
+  they reach far), as paths and shadows would sink into them, and buildings and furniture (many of their
+  triangles lie in one plane).
+- **The lens** is measured with the vertex shader, as for sun shadows. Games squash and stretch their
+  characters, so it counts only when two models agree on it.
+- **Time:** how the triangles of a model hang together is kept from picture to picture, and a model that is
+  drawn several times in a row is split only once. When all of it takes more than 4 ms for each refresh of
+  the screen, only longer edges are split. The same goes when the game is slower than it should be, down
+  to nothing at all. Then it stays so for half a minute, and up to four minutes when trying again was in
+  vain. So it can happen that a slow game shows no difference.
+- Checked with 35 games on Vulkan and 9 of them on OpenGL, together with the other enhancements in 3. All
+  keep 94 % of their speed or more, and all of it once this has settled. It shows most in games with simple
+  models that come near: Ocarina of Time 3D, Luigi's Mansion 2, Metroid: Samus Returns, Ace Attorney and
+  Nintendogs. In two thirds of the games there is next to no difference, as their models are fine enough or
+  too far away.
+- The shader compiler for the processor divides exactly now (`RCP` and `RSQ`). It used an estimate with 12
+  bits, which left thin gaps between models that the game draws in parts.
+- Known limit: what lies on a surface as a mesh of its own, like eyes on a face, keeps its straight outer
+  edge while the surface below is bent.
+
+## Overlay layout
+
+View > Screen Layout > **Overlay** fills the window with one screen and shows the other small on top of
+it. Its place comes from "Small Screen Position" and its size from the large screen proportion. F12
+hides and shows it, and can be bound to a controller button. "Swap Screens" makes the touch screen
+the large one; clicks on the small top screen then do nothing.
+
+### Measuring
+
+```
+fusion_headless game.cci --cpu recompiled --library 00040000000EC300.so --frames 9000 \
+    --input buttons.txt --no-drawing --report result.json
+```
+
+`code_seconds` in the report is the time spent in the game's code, without the kernel calls it makes.
+Run it with `--cpu jit` and `--cpu interpreter` to compare.

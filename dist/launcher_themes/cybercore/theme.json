@@ -1,0 +1,22 @@
+{
+  "name": "Cybercore",
+  "sounds": "cybercore",
+  "panel": "#041a5080",
+  "panel_border": "#58dcff80",
+  "slot": "#3aa8ff24",
+  "bar": "#031138a8",
+  "bar_text": "#c8f4ff",
+  "text": "#e6faff",
+  "text_shadow": "#000a24cc",
+  "cursor": "#b6ff2b",
+  "cursor_glow": "#7dff3c",
+  "button": ["#d0ff57", "#74d615"],
+  "button_text": "#06200a",
+  "button_border": "#f1ffc4aa",
+  "back": ["#1b5cab", "#0a2a64"],
+  "back_text": "#e4faff",
+  "card": "#04123cc7",
+  "card_text": "#e8faff",
+  "card_muted": "#8ec8ec",
+  "accent": "#0a6ae0"
+}

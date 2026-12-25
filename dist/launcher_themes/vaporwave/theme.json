@@ -1,0 +1,22 @@
+{
+  "name": "Vaporwave",
+  "sounds": "vaporwave",
+  "panel": "#a02c9c30",
+  "panel_border": "#ffe6f8b8",
+  "slot": "#ffffff33",
+  "bar": "#fbe9fbd0",
+  "bar_text": "#46206f",
+  "text": "#ffffff",
+  "text_shadow": "#2e0f58cc",
+  "cursor": "#18d3e0",
+  "cursor_glow": "#ffffff",
+  "button": ["#c93092", "#7a35c4"],
+  "button_text": "#ffffff",
+  "button_border": "#ffd9f3cc",
+  "back": ["#fff6fd", "#cfe6f7"],
+  "back_text": "#46206f",
+  "card": "#fdeefad8",
+  "card_text": "#321552",
+  "card_muted": "#6b3f8a",
+  "accent": "#b02a92"
+}
