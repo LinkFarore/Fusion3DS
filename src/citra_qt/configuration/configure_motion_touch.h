@@ -63,7 +63,7 @@ private slots:
     void OnConfigureTouchFromButton();
 
 private:
-    void closeEvent(QCloseEvent* event) override;
+    void reject() override;
     Q_INVOKABLE void ShowUDPTestResult(bool result);
     void SetConfiguration();
     void UpdateUiDisplay();
@@ -82,6 +82,8 @@ private:
     std::unique_ptr<QTimer> timeout_timer;
     std::unique_ptr<QTimer> poll_timer;
     std::vector<std::unique_ptr<InputCommon::Polling::DevicePoller>> device_pollers;
+    /// Whether a controller button was pressed since then, not only let go of
+    bool press_seen = false;
 
     /// This will be the the setting function when an input is awaiting configuration.
     std::optional<std::function<void(const Common::ParamPackage&)>> input_setter;

@@ -8,6 +8,7 @@
 #include <QThread>
 #include "citra_qt/camera/camera_util.h"
 #include "citra_qt/camera/qt_camera_base.h"
+#include "citra_qt/popups.h"
 #include "common/logging/log.h"
 #include "core/hle/service/cam/cam.h"
 
@@ -62,10 +63,10 @@ std::unique_ptr<CameraInterface> QtCameraFactory::CreatePreview(const std::strin
     if (camera->IsPreviewAvailable()) {
         return camera;
     }
-    QMessageBox::critical(
-        nullptr, QObject::tr("Error"),
-        (config.empty() ? QObject::tr("Couldn't load the camera")
-                        : QObject::tr("Couldn't load %1").arg(QString::fromStdString(config))));
+    Popups::Critical(nullptr, QObject::tr("Error"),
+                     (config.empty()
+                          ? QObject::tr("Couldn't load the camera")
+                          : QObject::tr("Couldn't load %1").arg(QString::fromStdString(config))));
     return nullptr;
 }
 

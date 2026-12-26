@@ -2,12 +2,110 @@
 // Licensed under GPLv2 or any later version
 // Refer to the misc/licenses/gplv2.txt file included.
 
+#include <algorithm>
 #include <QCheckBox>
+#include <QEvent>
+#include <QFontMetrics>
+#include <QLabel>
 #include <QObject>
+#include <QScrollArea>
+#include <QScrollBar>
 #include <QString>
+#include <QTreeView>
 #include "citra_qt/configuration/configuration_shared.h"
 #include "citra_qt/configuration/configure_per_game.h"
 #include "common/settings.h"
+#include "fusion/launcher/style.h"
+
+namespace {
+
+/// As wide as its page, but as low as one likes
+class PageScroller final : public QScrollArea {
+public:
+    explicit PageScroller(QWidget* page) {
+        setFrameShape(QFrame::NoFrame);
+        setFocusPolicy(Qt::NoFocus);
+        setWidgetResizable(true);
+        setWidget(page);
+        // Shows what is behind it, like the page without it
+        viewport()->setAutoFillBackground(false);
+        page->setAutoFillBackground(false);
+    }
+
+    QSize sizeHint() const override {
+        if (!widget()) {
+            return QScrollArea::sizeHint();
+        }
+        return widget()->sizeHint().expandedTo(widget()->minimumSizeHint()) +
+               QSize(verticalScrollBar()->sizeHint().width(), 0);
+    }
+
+    QSize minimumSizeHint() const override {
+        if (!widget()) {
+            return QScrollArea::minimumSizeHint();
+        }
+        const int least = widget()->minimumSizeHint().expandedTo(widget()->minimumSize()).width();
+        return {least + verticalScrollBar()->sizeHint().width(), fontMetrics().height() * 12};
+    }
+};
+
+/// What is in the area changes with the font and the settings
+class WidthKeeper final : public QObject {
+public:
+    explicit WidthKeeper(QScrollArea* area_) : QObject(area_), area{area_} {
+        area->widget()->installEventFilter(this);
+        Keep();
+    }
+
+protected:
+    bool eventFilter(QObject* watched, QEvent* event) override {
+        if (event->type() == QEvent::LayoutRequest) {
+            Keep();
+        }
+        return QObject::eventFilter(watched, event);
+    }
+
+private:
+    void Keep() {
+        area->setMinimumWidth(area->widget()->minimumSizeHint().width() + 2 * area->frameWidth() +
+                              area->verticalScrollBar()->sizeHint().width());
+    }
+
+    QScrollArea* const area;
+};
+
+/// The font of a page changes with the size of the window
+class RoomKeeper final : public QObject {
+public:
+    RoomKeeper(QLabel* label_, const QStringList& texts_)
+        : QObject(label_), label{label_}, texts{texts_} {
+        label->installEventFilter(this);
+        Keep();
+    }
+
+protected:
+    bool eventFilter(QObject* watched, QEvent* event) override {
+        if (event->type() == QEvent::FontChange) {
+            Keep();
+        }
+        return QObject::eventFilter(watched, event);
+    }
+
+private:
+    void Keep() {
+        const QFontMetrics metrics(label->font());
+        int width = 0;
+        for (const QString& text : texts) {
+            width = std::max(width, metrics.horizontalAdvance(text));
+        }
+        label->setMinimumWidth(width + 2);
+    }
+
+    QLabel* const label;
+    const QStringList texts;
+};
+
+} // Anonymous namespace
 
 void ConfigurationShared::ApplyPerGameSetting(Settings::SwitchableSetting<bool>* setting,
                                               const QCheckBox* checkbox,
@@ -34,7 +132,9 @@ void ConfigurationShared::SetPerGameSetting(QCheckBox* checkbox,
 }
 
 void ConfigurationShared::SetHighlight(QWidget* widget, bool highlighted) {
-    if (highlighted) {
+    if (Fusion::Launcher::CurrentStyle()) {
+        Fusion::Launcher::SetMarked(widget, highlighted);
+    } else if (highlighted) {
         widget->setStyleSheet(QStringLiteral("QWidget#%1 { background-color:rgba(0,203,255,0.5) }")
                                   .arg(widget->objectName()));
     } else {
@@ -92,4 +192,21 @@ void ConfigurationShared::InsertGlobalItem(QComboBox* combobox, int global_index
         ConfigurePerGame::tr("Use global configuration (%1)").arg(combobox->itemText(global_index));
     combobox->insertItem(ConfigurationShared::USE_GLOBAL_INDEX, use_global_text);
     combobox->insertSeparator(ConfigurationShared::USE_GLOBAL_SEPARATOR_INDEX);
+}
+
+void ConfigurationShared::KeepRoomFor(QLabel* label, const QStringList& texts) {
+    new RoomKeeper(label, texts);
+}
+
+void ConfigurationShared::KeepWidthOf(QScrollArea* area) {
+    new WidthKeeper(area);
+}
+
+QWidget* ConfigurationShared::Scrollable(QWidget* page) {
+    if (page->findChild<QScrollArea*>() || page->findChild<QTreeView*>()) {
+        return page;
+    }
+    QWidget* const viewport = page->parentWidget();
+    auto* const known = viewport ? dynamic_cast<PageScroller*>(viewport->parentWidget()) : nullptr;
+    return known ? known : new PageScroller(page);
 }

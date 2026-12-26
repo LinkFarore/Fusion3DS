@@ -191,8 +191,9 @@ void ConfigureCamera::StartPreviewing() {
     // Init preview box
     ui->preview_box->setHidden(false);
     ui->preview_button->setHidden(true);
-    preview_width = ui->preview_box->size().width();
-    preview_height = static_cast<int>(preview_width * 0.75);
+    // Not wider than it was designed for. The page would grow with a wider picture
+    preview_width = std::max(std::min(ui->preview_box->width(), 512) / 4 * 4, 4);
+    preview_height = preview_width * 3 / 4;
     ui->preview_box->setToolTip(
         tr("Resolution: %1x%2")
             .arg(QString::number(preview_width), QString::number(preview_height)));
@@ -239,14 +240,12 @@ void ConfigureCamera::timerEvent(QTimerEvent* event) {
         return;
     }
     std::vector<u16> frame = previewing_camera->ReceiveFrame();
-    int width = ui->preview_box->size().width();
-    int height = static_cast<int>(width * 0.75);
-    if (width != preview_width || height != preview_height) {
-        StopPreviewing();
+    const std::size_t size = static_cast<std::size_t>(preview_width) * preview_height;
+    if (frame.size() < size) {
         return;
     }
-    QImage image(width, height, QImage::Format::Format_RGB16);
-    std::memcpy(image.bits(), frame.data(), width * height * sizeof(u16));
+    QImage image(preview_width, preview_height, QImage::Format::Format_RGB16);
+    std::memcpy(image.bits(), frame.data(), size * sizeof(u16));
     ui->preview_box->setPixmap(QPixmap::fromImage(image));
 }
 

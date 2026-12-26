@@ -9,12 +9,13 @@
 namespace Ui {
 class ClientRoom;
 }
+class MultiplayerState;
 
 class ClientRoomWindow : public QDialog {
     Q_OBJECT
 
 public:
-    explicit ClientRoomWindow(QWidget* parent);
+    explicit ClientRoomWindow(MultiplayerState* parent);
     ~ClientRoomWindow();
 
     void RetranslateUi();
@@ -36,4 +37,6 @@ private:
 
     QStandardItemModel* player_list;
     std::unique_ptr<Ui::ClientRoom> ui;
+    /// Not parentWidget(), which changes when the window opens inside the main window.
+    MultiplayerState* const state;
 };

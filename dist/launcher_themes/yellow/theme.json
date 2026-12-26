@@ -41,5 +41,6 @@
   "card": "#fffbeae8",
   "card_text": "#5b3a00",
   "card_muted": "#80622a",
+  "folder": ["#ff9a24", "#d96400"],
   "accent": "#8f5a00"
 }

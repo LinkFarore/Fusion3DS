@@ -2,8 +2,11 @@
 // Licensed under GPLv2 or any later version
 // Refer to the misc/licenses/gplv2.txt file included.
 
+#include <algorithm>
 #include <map>
 #include <QListWidgetItem>
+#include <QScreen>
+#include "citra_qt/configuration/configuration_shared.h"
 #include "citra_qt/configuration/configure_audio.h"
 #include "citra_qt/configuration/configure_camera.h"
 #include "citra_qt/configuration/configure_debug.h"
@@ -20,6 +23,8 @@
 #include "citra_qt/configuration/configure_system.h"
 #include "citra_qt/configuration/configure_ui.h"
 #include "citra_qt/hotkeys.h"
+#include "citra_qt/popups.h"
+#include "citra_qt/uisettings.h"
 #include "common/settings.h"
 #include "core/core.h"
 #include "ui_configure.h"
@@ -47,20 +52,21 @@ ConfigureDialog::ConfigureDialog(QWidget* parent, HotkeyRegistry& registry_, Cor
 
     ui->setupUi(this);
 
-    ui->tabWidget->addTab(general_tab.get(), tr("General"));
+    ui->tabWidget->addTab(ConfigurationShared::Scrollable(general_tab.get()), tr("General"));
     ui->tabWidget->addTab(system_tab.get(), tr("System"));
     ui->tabWidget->addTab(input_tab.get(), tr("Input"));
     ui->tabWidget->addTab(hotkeys_controller_tab.get(), tr("Controller Hotkeys"));
     ui->tabWidget->addTab(hotkeys_tab.get(), tr("Keyboard Hotkeys"));
-    ui->tabWidget->addTab(graphics_tab.get(), tr("Graphics"));
-    ui->tabWidget->addTab(enhancements_tab.get(), tr("Enhancements"));
+    ui->tabWidget->addTab(ConfigurationShared::Scrollable(graphics_tab.get()), tr("Graphics"));
+    ui->tabWidget->addTab(ConfigurationShared::Scrollable(enhancements_tab.get()),
+                          tr("Enhancements"));
     ui->tabWidget->addTab(layout_tab.get(), tr("Layout"));
-    ui->tabWidget->addTab(audio_tab.get(), tr("Audio"));
-    ui->tabWidget->addTab(camera_tab.get(), tr("Camera"));
-    ui->tabWidget->addTab(debug_tab.get(), tr("Debug"));
-    ui->tabWidget->addTab(storage_tab.get(), tr("Storage"));
-    ui->tabWidget->addTab(web_tab.get(), tr("Network"));
-    ui->tabWidget->addTab(ui_tab.get(), tr("UI"));
+    ui->tabWidget->addTab(ConfigurationShared::Scrollable(audio_tab.get()), tr("Audio"));
+    ui->tabWidget->addTab(ConfigurationShared::Scrollable(camera_tab.get()), tr("Camera"));
+    ui->tabWidget->addTab(ConfigurationShared::Scrollable(debug_tab.get()), tr("Debug"));
+    ui->tabWidget->addTab(ConfigurationShared::Scrollable(storage_tab.get()), tr("Storage"));
+    ui->tabWidget->addTab(ConfigurationShared::Scrollable(web_tab.get()), tr("Network"));
+    ui->tabWidget->addTab(ConfigurationShared::Scrollable(ui_tab.get()), tr("UI"));
 
     hotkeys_tab->Populate(registry);
     hotkeys_controller_tab->Populate(registry);
@@ -71,7 +77,11 @@ ConfigureDialog::ConfigureDialog(QWidget* parent, HotkeyRegistry& registry_, Cor
             &ConfigureDialog::UpdateVisibleTabs);
 
     adjustSize();
+    // Enough for most pages. The others scroll
+    resize(width(), std::min({sizeHint().height(), fontMetrics().height() * 38,
+                              screen()->availableSize().height() * 17 / 20}));
     ui->selectorList->setCurrentRow(0);
+    ui->selectorList->setFocus();
 
     // Set up used key list synchronisation
     connect(input_tab.get(), &ConfigureInput::InputKeysChanged, hotkeys_tab.get(),
@@ -129,19 +139,49 @@ Q_DECLARE_METATYPE(QList<QWidget*>);
 void ConfigureDialog::PopulateSelectionList() {
     ui->selectorList->clear();
 
-    const std::array<std::pair<QString, QList<QWidget*>>, 5> items{
-        {{tr("General"), {general_tab.get(), web_tab.get(), debug_tab.get(), ui_tab.get()}},
-         {tr("System"), {system_tab.get(), camera_tab.get(), storage_tab.get()}},
-         {tr("Graphics"), {enhancements_tab.get(), layout_tab.get(), graphics_tab.get()}},
-         {tr("Audio"), {audio_tab.get()}},
-         {tr("Controls"), {input_tab.get(), hotkeys_controller_tab.get(), hotkeys_tab.get()}}}};
+    using Fusion::Launcher::Draw::Glyph;
+    struct Entry {
+        QString name;
+        Glyph symbol;
+        QList<QWidget*> pages;
+    };
+    const std::array<Entry, 5> items{
+        {{tr("General"),
+          Glyph::Settings,
+          {general_tab.get(), web_tab.get(), debug_tab.get(), ui_tab.get()}},
+         {tr("System"), Glyph::Console, {system_tab.get(), camera_tab.get(), storage_tab.get()}},
+         {tr("Graphics"),
+          Glyph::Picture,
+          {enhancements_tab.get(), layout_tab.get(), graphics_tab.get()}},
+         {tr("Audio"), Glyph::Speaker, {audio_tab.get()}},
+         {tr("Controls"),
+          Glyph::Controller,
+          {input_tab.get(), hotkeys_controller_tab.get(), hotkeys_tab.get()}}}};
 
     for (const auto& entry : items) {
-        auto* const item = new QListWidgetItem(entry.first);
-        item->setData(Qt::UserRole, QVariant::fromValue(entry.second));
+        auto* const item = new QListWidgetItem(Popups::Icon(entry.symbol), entry.name);
+        item->setData(Qt::UserRole, QVariant::fromValue(entry.pages));
 
         ui->selectorList->addItem(item);
     }
+    FitSelectionList();
+
+    if (UISettings::values.home_screen.GetValue()) {
+        setWindowTitle(tr("Settings"));
+    }
+}
+
+void ConfigureDialog::FitSelectionList() {
+    const int needed = ui->selectorList->sizeHintForColumn(0) + 2 * ui->selectorList->frameWidth();
+    ui->selectorList->setFixedWidth(std::max(150, needed));
+}
+
+void ConfigureDialog::changeEvent(QEvent* event) {
+    if (ui->selectorList &&
+        (event->type() == QEvent::FontChange || event->type() == QEvent::StyleChange)) {
+        FitSelectionList();
+    }
+    QDialog::changeEvent(event);
 }
 
 void ConfigureDialog::OnLanguageChanged(const QString& locale) {
@@ -203,5 +243,5 @@ void ConfigureDialog::UpdateVisibleTabs() {
     const QList<QWidget*> tabs = qvariant_cast<QList<QWidget*>>(items[0]->data(Qt::UserRole));
 
     for (const auto tab : tabs)
-        ui->tabWidget->addTab(tab, widgets.at(tab));
+        ui->tabWidget->addTab(ConfigurationShared::Scrollable(tab), widgets.at(tab));
 }

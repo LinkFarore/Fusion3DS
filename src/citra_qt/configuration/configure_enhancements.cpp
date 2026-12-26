@@ -64,6 +64,10 @@ void ConfigureEnhancements::SetConfiguration() {
                                                &Settings::values.texture_filter);
         ConfigurationShared::SetPerGameSetting(ui->widescreen_combobox,
                                                &Settings::values.widescreen);
+        ConfigurationShared::SetHighlight(ui->widget_resolution,
+                                          !Settings::values.resolution_factor.UsingGlobal());
+        ConfigurationShared::SetHighlight(ui->widget_antialiasing,
+                                          !Settings::values.antialiasing.UsingGlobal());
         ConfigurationShared::SetHighlight(ui->widget_widescreen,
                                           !Settings::values.widescreen.UsingGlobal());
         ConfigurationShared::SetPerGameSetting(ui->ambient_occlusion_combobox,

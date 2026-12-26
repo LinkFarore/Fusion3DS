@@ -13,6 +13,7 @@
 #include "core/hle/kernel/thread.h"
 #include "core/hle/kernel/timer.h"
 #include "core/hle/kernel/wait_object.h"
+#include "fusion/launcher/style.h"
 
 namespace {
 
@@ -28,6 +29,9 @@ constexpr std::array<std::array<Qt::GlobalColor, 2>, 8> WaitTreeColors{{
 }};
 
 bool IsDarkTheme() {
+    if (const auto* const style = Fusion::Launcher::CurrentStyle()) {
+        return style->GetLook().dark;
+    }
     const auto& theme = UISettings::values.theme;
     return theme == QStringLiteral("qdarkstyle") || theme == QStringLiteral("colorful_dark");
 }

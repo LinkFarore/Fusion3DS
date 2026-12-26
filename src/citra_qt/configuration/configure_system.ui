@@ -30,8 +30,8 @@
     <widget class="QScrollArea" name="scrollArea">
      <property name="minimumSize">
       <size>
-       <width>660</width>
-       <height>480</height>
+       <width>0</width>
+       <height>240</height>
       </size>
      </property>
      <property name="frameShape">

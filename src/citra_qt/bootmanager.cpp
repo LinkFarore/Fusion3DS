@@ -12,6 +12,7 @@
 #include <QWindow>
 #include "citra_qt/bootmanager.h"
 #include "citra_qt/citra_qt.h"
+#include "citra_qt/popups.h"
 #include "citra_qt/util/util.h"
 #include "common/color.h"
 #include "common/microprofile.h"
@@ -793,8 +794,8 @@ void GRenderWindow::OnMinimalClientAreaChangeRequest(std::pair<u32, u32> minimal
 #ifdef ENABLE_OPENGL
 bool GRenderWindow::InitializeOpenGL() {
     if (!QOpenGLContext::supportsThreadedOpenGL()) {
-        QMessageBox::warning(this, tr("OpenGL not available!"),
-                             tr("OpenGL shared contexts are not supported."));
+        Popups::Warning(this, tr("OpenGL not available!"),
+                        tr("OpenGL shared contexts are not supported."));
         return false;
     }
 
@@ -829,7 +830,7 @@ bool GRenderWindow::LoadOpenGL() {
 
     auto gl_load_func = gles ? gladLoadGLES2Loader : gladLoadGLLoader;
     if (!gl_load_func(GetProcAddressGL)) {
-        QMessageBox::warning(
+        Popups::Warning(
             this, tr("Error while initializing OpenGL!"),
             tr("Your GPU may not support OpenGL, or you do not have the latest graphics driver."));
         return false;
@@ -840,17 +841,17 @@ bool GRenderWindow::LoadOpenGL() {
 
     if (!gles && !GLAD_GL_VERSION_4_3) {
         LOG_ERROR(Frontend, "GPU does not support OpenGL 4.3: {}", renderer.toStdString());
-        QMessageBox::warning(this, tr("Error while initializing OpenGL 4.3!"),
-                             tr("Your GPU may not support OpenGL 4.3, or you do not have the "
-                                "latest graphics driver.<br><br>GL Renderer:<br>%1")
-                                 .arg(renderer));
+        Popups::Warning(this, tr("Error while initializing OpenGL 4.3!"),
+                        tr("Your GPU may not support OpenGL 4.3, or you do not have the "
+                           "latest graphics driver.<br><br>GL Renderer:<br>%1")
+                            .arg(renderer));
         return false;
     } else if (gles && !GLAD_GL_ES_VERSION_3_2) {
         LOG_ERROR(Frontend, "GPU does not support OpenGL ES 3.2: {}", renderer.toStdString());
-        QMessageBox::warning(this, tr("Error while initializing OpenGL ES 3.2!"),
-                             tr("Your GPU may not support OpenGL ES 3.2, or you do not have the "
-                                "latest graphics driver.<br><br>GL Renderer:<br>%1")
-                                 .arg(renderer));
+        Popups::Warning(this, tr("Error while initializing OpenGL ES 3.2!"),
+                        tr("Your GPU may not support OpenGL ES 3.2, or you do not have the "
+                           "latest graphics driver.<br><br>GL Renderer:<br>%1")
+                            .arg(renderer));
         return false;
     }
 

@@ -116,6 +116,9 @@ private:
     /// keyboard events are ignored.
     bool want_keyboard_keys = false;
 
+    /// Whether a button of a controller went down since the polling has started.
+    bool press_seen = false;
+
     /// Generates list of all used keyboard keys for sharing with hotkey code
     QMap<QKeySequence, ConfigureInput::InputBinding> GetUsedKeyboardKeys();
     InputBinding GetMapping(const Common::ParamPackage& param);

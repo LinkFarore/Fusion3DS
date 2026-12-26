@@ -7,6 +7,11 @@ add_library(citra_room STATIC EXCLUDE_FROM_ALL
     citra_room.rc
 )
 
+# Ninja does not know which files a resource script takes in, and would keep an old icon
+set_source_files_properties(citra_room.rc PROPERTIES OBJECT_DEPENDS
+    "${PROJECT_SOURCE_DIR}/dist/azahar.ico;${PROJECT_SOURCE_DIR}/dist/azahar.manifest"
+)
+
 create_target_directory_groups(citra_room)
 
 target_link_libraries(citra_room PRIVATE citra_common network)

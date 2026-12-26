@@ -106,15 +106,29 @@ in `src/citra_qt` connects it to the game list of Azahar, which is still there u
 Screen.
 
 - The grid has 1 to 8 rows. Mouse and keyboard can do everything. A controller can choose and start
-  games, change the theme and the volumes, and use menus and questions. File dialogs, the settings,
-  the Recompile window and typing in the search field need a mouse or keyboard.
+  games, move tiles, use folders, menus, questions and the settings, change the theme and the volumes.
+  File dialogs and typing need a mouse or keyboard.
+- A tile that is held can be dragged to another place, into a folder, or onto another game to make a
+  folder of both. *Move* in the menu of a tile does the same with keys or a controller. `Arrangement`
+  keeps the order and the folders and writes them to `home_screen.json` in the configuration folder
+  after each change. A game is known by its path, or by its program ID if the file has moved, and
+  keeps its place while its file is missing. `src/tests/fusion/launcher_arrangement.cpp` tests this.
+- Settings, questions, messages and all other dialogs open inside the window (`popups.h`): `Sheet`
+  takes the dialog, puts it on a card in front of a blurred picture of what was there, and gives it
+  back. The dialogs of Azahar know nothing about it. While a game runs, the sheet is a window without
+  a frame exactly on top of the main window, because nothing can be painted on the game's picture.
+  Only file dialogs, the chat of a multiplayer room during a game and the windows for developers are
+  windows of their own.
+- `Style` draws buttons, switches, lists, menus and all other controls in the colors of the theme.
+  `LookOf` takes these from the theme and makes sure that all texts can be read.
 - 16 themes come with it: ten colors and six styles. Their pictures are made by the programs in
   `tools/launcher-art`, their music and sounds by `synth.cpp` when they are chosen.
 - Themes of the 3DS HOME Menu are read by `theme_file.cpp` and `wave_file.cpp`: background, tiles,
-  colors, sounds and music. They can be decrypted `.cia`, `.cci`, `.3ds`, `.cxi` or `.app` files, `.zip`
+  colors, sounds and music. The background is the picture of the top screen, which is larger than the
+  one of the bottom screen. They can be decrypted `.cia`, `.cci`, `.3ds`, `.cxi` or `.app` files, `.zip`
   files, or folders with a `body_LZ.bin`. All of 27 dumped themes load and look right.
 - `src/tests/fusion/launcher_files.cpp` tests the readers with made-up files. Damaged files by the
-  hundred thousand did not bring them down.
+  hundred thousand did not bring them down. `launcher_arrangement.cpp` tests the order and folders.
 - `fusion_launcher_preview` (`-DENABLE_LAUNCHER_PREVIEW=ON`) draws the pages with made-up games into
   picture files.
 

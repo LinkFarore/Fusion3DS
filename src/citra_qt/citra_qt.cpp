@@ -59,6 +59,7 @@
 #include "citra_qt/debugger/graphics/graphics_vertex_shader.h"
 #include "citra_qt/debugger/ipc/recorder.h"
 #include "citra_qt/debugger/lle_service_modules.h"
+#include "citra_qt/popups.h"
 #if MICROPROFILE_ENABLED
 #include "citra_qt/debugger/profiler.h"
 #endif
@@ -119,6 +120,7 @@
 #include "core/system_titles.h"
 #include "fusion/cpu/arm_recomp.h"
 #include "fusion/cpu/recomp_store.h"
+#include "fusion/launcher/style.h"
 #include "input_common/main.h"
 #include "ui_main.h"
 #include "video_core/gpu.h"
@@ -240,8 +242,7 @@ void GMainWindow::ShowCommandOutput(std::string title, std::string message) {
     } else {
         boost::replace_all(message, " ", "\u00a0"); // Non-breaking space
         boost::replace_all(message, "-", "\u2011"); // Non-breaking hyphen
-        QMessageBox::information(this, QString::fromStdString(title),
-                                 QString::fromStdString(message));
+        Popups::Information(this, QString::fromStdString(title), QString::fromStdString(message));
     }
 
 #else
@@ -436,7 +437,8 @@ GMainWindow::GMainWindow(Core::System& system_)
     ui->setupUi(this);
     statusBar()->hide();
 
-    default_theme_paths = QIcon::themeSearchPaths();
+    // Ours at first, because some systems have a theme with the name "default" as well
+    default_theme_paths = QStringList{QStringLiteral(":/icons")} + QIcon::themeSearchPaths();
     UpdateUITheme();
 
 #ifdef ENABLE_DISCORD_RPC
@@ -453,6 +455,7 @@ GMainWindow::GMainWindow(Core::System& system_)
     });
 
     InitializeWidgets();
+    Popups::SetMainWindow(this);
     InitializeDebugWidgets();
     InitializeRecentFileMenuActions();
     InitializeSaveStateMenuActions();
@@ -511,10 +514,11 @@ GMainWindow::GMainWindow(Core::System& system_)
     // We still need the earlier call to make sure that the icons are set up correctly in the
     // game list.
     UpdateUITheme();
+    emit UpdateThemedIcons();
 
 #ifdef __APPLE__
     if (AppleUtils::IsRunningFromTerminal()) {
-        QMessageBox::warning(
+        Popups::Warning(
             this, tr("Warning"),
             tr("The `azahar` executable is being run directly rather than via the Azahar.app "
                "bundle.\n\n"
@@ -564,6 +568,7 @@ GMainWindow::GMainWindow(Core::System& system_)
 }
 
 GMainWindow::~GMainWindow() {
+    Popups::SetMainWindow(nullptr);
     // Will get automatically deleted otherwise
     if (!render_window->parent()) {
         delete render_window;
@@ -619,7 +624,7 @@ void GMainWindow::InitializeWidgets() {
     // Configured separately for left alignment
     message_label->setFrameStyle(QFrame::NoFrame);
     message_label->setContentsMargins(4, 0, 4, 0);
-    message_label->setAlignment(Qt::AlignLeft);
+    message_label->setAlignment(Qt::AlignLeft | Qt::AlignVCenter);
     statusBar()->addPermanentWidget(message_label, 1);
 
     progress_bar = new QProgressBar();
@@ -1086,13 +1091,16 @@ void GMainWindow::OnAppFocusStateChanged(Qt::ApplicationState state) {
         return;
     }
     if (UISettings::values.pause_when_in_background) {
-        if (emu_thread->IsRunning() &&
-            (state & (Qt::ApplicationHidden | Qt::ApplicationInactive))) {
+        // A game that is paused still has a running thread, which waits for the next frame
+        const bool paused = !emu_thread->IsRunning() || system.frame_limiter.IsFrameAdvancing();
+        if (!paused && (state & (Qt::ApplicationHidden | Qt::ApplicationInactive))) {
             auto_paused = true;
             OnPauseGame();
-        } else if (!emu_thread->IsRunning() && auto_paused && state == Qt::ApplicationActive) {
+        } else if (auto_paused && state == Qt::ApplicationActive) {
             auto_paused = false;
-            OnResumeGame(false);
+            if (paused) {
+                OnResumeGame(false);
+            }
         }
     }
     if (UISettings::values.mute_when_in_background) {
@@ -1206,6 +1214,10 @@ void GMainWindow::ConnectWidgetEvents() {
             &GMainWindow::OnGameListAddDirectory);
     connect(game_list, &GameList::ShowList, this, &GMainWindow::OnGameListShowList);
     connect(game_list, &GameList::HomeMenuRequested, this, &GMainWindow::OnHomeMenu);
+    connect(game_list, &GameList::HomeThemeChanged, this, [this] {
+        UpdateUITheme();
+        emit UpdateThemedIcons();
+    });
     connect(game_list, &GameList::ConfigureRequested, this, &GMainWindow::OnConfigure);
     connect(game_list, &GameList::FilesDropped, this, &GMainWindow::OnHomeFilesDropped);
     connect(game_list, &GameList::PopulatingCompleted, this,
@@ -1527,31 +1539,31 @@ bool GMainWindow::LoadROM(const QString& filename) {
         switch (result) {
         case Core::System::ResultStatus::ErrorGetLoader:
             LOG_CRITICAL(Frontend, "Failed to obtain loader for {}", filename.toStdString());
-            QMessageBox::critical(this, invalid_format, invalid_format_description);
+            Popups::Critical(this, invalid_format, invalid_format_description);
             break;
 
         case Core::System::ResultStatus::ErrorSystemMode:
             LOG_CRITICAL(Frontend, "Failed to load application!");
-            QMessageBox::critical(this, invalid_format, invalid_format_description);
+            Popups::Critical(this, invalid_format, invalid_format_description);
             break;
 
         case Core::System::ResultStatus::ErrorLoader_ErrorEncrypted: {
-            QMessageBox::critical(this, tr("Encrypted application"),
-                                  tr("Encrypted applications are not supported.<br/>"
-                                     "Please dump it from your console again without encryption."));
+            Popups::Critical(this, tr("Encrypted application"),
+                             tr("Encrypted applications are not supported.<br/>"
+                                "Please dump it from your console again without encryption."));
             break;
         }
         case Core::System::ResultStatus::ErrorLoader_ErrorInvalidFormat:
-            QMessageBox::critical(this, invalid_format, invalid_format_description);
+            Popups::Critical(this, invalid_format, invalid_format_description);
             break;
 
         case Core::System::ResultStatus::ErrorLoader_ErrorGbaTitle:
-            QMessageBox::critical(this, tr("Unsupported application"),
-                                  tr("GBA Virtual Console is not supported by Fusion3DS."));
+            Popups::Critical(this, tr("Unsupported application"),
+                             tr("GBA Virtual Console is not supported by Fusion3DS."));
             break;
 
         case Core::System::ResultStatus::ErrorArticDisconnected:
-            QMessageBox::critical(
+            Popups::Critical(
                 this, tr("Artic Server"),
                 tr(fmt::format(
                        "An error has occurred whilst communicating with the Artic Server.\n{}",
@@ -1559,29 +1571,28 @@ bool GMainWindow::LoadROM(const QString& filename) {
                        .c_str()));
             break;
         case Core::System::ResultStatus::ErrorN3DSApplication:
-            QMessageBox::critical(this, tr("Invalid system mode"),
-                                  tr("New 3DS exclusive applications cannot be loaded without "
-                                     "enabling the New 3DS mode."));
+            Popups::Critical(this, tr("Invalid system mode"),
+                             tr("New 3DS exclusive applications cannot be loaded without "
+                                "enabling the New 3DS mode."));
             break;
         case Core::System::ResultStatus::ErrorLoader:
-            QMessageBox::critical(this, tr("Generic load error"),
-                                  tr("A generic load error occurred while loading the "
-                                     "application.<br/>Please check the log for more details."));
+            Popups::Critical(this, tr("Generic load error"),
+                             tr("A generic load error occurred while loading the "
+                                "application.<br/>Please check the log for more details."));
             break;
         case Core::System::ResultStatus::ErrorLoader_ErrorPatches:
-            QMessageBox::critical(this, tr("Error applying patches"),
-                                  tr("A generic error occurred while applying a patch to the "
-                                     "application.<br/>Please check the log for more details."));
+            Popups::Critical(this, tr("Error applying patches"),
+                             tr("A generic error occurred while applying a patch to the "
+                                "application.<br/>Please check the log for more details."));
             break;
         case Core::System::ResultStatus::ErrorLoader_ErrorPatchesInvalidTitle:
-            QMessageBox::critical(
-                this, tr("Error applying patches"),
-                tr("Failed to apply a patch because it is designed for a different "
-                   "application.<br/>Please make sure you are using the patches for "
-                   "the right application, region and version."));
+            Popups::Critical(this, tr("Error applying patches"),
+                             tr("Failed to apply a patch because it is designed for a different "
+                                "application.<br/>Please make sure you are using the patches for "
+                                "the right application, region and version."));
             break;
         default:
-            QMessageBox::critical(
+            Popups::Critical(
                 this, tr("Error while loading application"),
                 tr("An unknown error occurred.<br/>Please see the log for more details."));
             break;
@@ -1620,7 +1631,7 @@ void GMainWindow::BootGame(const QString& filename) {
                           filename.startsWith(QString::fromStdString("articinin:/"));
 
     if (!is_artic && filename.endsWith(QStringLiteral(".cia"))) {
-        const auto answer = QMessageBox::question(
+        const auto answer = Popups::Question(
             this, tr("CIA must be installed before usage"),
             tr("Before using this CIA, you must install it. Do you want to install it now?"),
             QMessageBox::Yes | QMessageBox::No);
@@ -1762,6 +1773,7 @@ void GMainWindow::BootGame(const QString& filename) {
     loading_screen->show();
 
     emulation_running = true;
+    Popups::SetGameRunning(true);
     game_list->SetHomeRunning(true);
     UpdateHomeChrome();
     if (ui->action_Fullscreen->isChecked()) {
@@ -1866,6 +1878,8 @@ void GMainWindow::ShutdownGame() {
     notification_led->setColor(QColor(0, 0, 0));
 
     emulation_running = false;
+    Popups::SetGameRunning(false);
+    auto_paused = false;
     if (auto_muted) {
         // The game ended in the background, and nothing else would switch the sound on again
         Settings::values.audio_muted = false;
@@ -2104,9 +2118,9 @@ void GMainWindow::OnGameListOpenFolder(u64 data_id, GameListOpenTarget target) {
 
     QDir dir(qpath);
     if (!dir.exists()) {
-        QMessageBox::critical(
-            this, tr("Error Opening %1 Folder").arg(QString::fromStdString(open_target)),
-            tr("Folder does not exist!"));
+        Popups::Critical(this,
+                         tr("Error Opening %1 Folder").arg(QString::fromStdString(open_target)),
+                         tr("Folder does not exist!"));
         return;
     }
 
@@ -2116,9 +2130,8 @@ void GMainWindow::OnGameListOpenFolder(u64 data_id, GameListOpenTarget target) {
 }
 
 void GMainWindow::OnGameListRemovePlayTimeData(u64 program_id) {
-    if (QMessageBox::question(this, tr("Remove Play Time Data"), tr("Reset play time?"),
-                              QMessageBox::Yes | QMessageBox::No,
-                              QMessageBox::No) != QMessageBox::Yes) {
+    if (Popups::Question(this, tr("Remove Play Time Data"), tr("Reset play time?"),
+                         QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes) {
         return;
     }
 
@@ -2239,26 +2252,25 @@ bool GMainWindow::CreateShortcutMessagesGUI(QWidget* parent, int message,
     switch (message) {
     case GMainWindow::CREATE_SHORTCUT_MSGBOX_FULLSCREEN_PROMPT:
         buttons = QMessageBox::Yes | QMessageBox::No;
-        result = QMessageBox::information(
-            parent, tr("Create Shortcut"),
-            tr("Do you want to launch the application in fullscreen?"), buttons);
+        result = Popups::Information(parent, tr("Create Shortcut"),
+                                     tr("Do you want to launch the application in fullscreen?"),
+                                     buttons);
         return result == QMessageBox::Yes;
     case GMainWindow::CREATE_SHORTCUT_MSGBOX_SUCCESS:
-        QMessageBox::information(parent, tr("Create Shortcut"),
-                                 tr("Successfully created a shortcut to %1").arg(game_title));
+        Popups::Information(parent, tr("Create Shortcut"),
+                            tr("Successfully created a shortcut to %1").arg(game_title));
         return false;
     case GMainWindow::CREATE_SHORTCUT_MSGBOX_APPIMAGE_VOLATILE_WARNING:
         buttons = QMessageBox::StandardButton::Ok | QMessageBox::StandardButton::Cancel;
-        result =
-            QMessageBox::warning(this, tr("Create Shortcut"),
+        result = Popups::Warning(this, tr("Create Shortcut"),
                                  tr("This will create a shortcut to the current AppImage. This may "
                                     "not work well if you update. Continue?"),
                                  buttons);
         return result == QMessageBox::Ok;
     default:
         buttons = QMessageBox::Ok;
-        QMessageBox::critical(parent, tr("Create Shortcut"),
-                              tr("Failed to create a shortcut to %1").arg(game_title), buttons);
+        Popups::Critical(parent, tr("Create Shortcut"),
+                         tr("Failed to create a shortcut to %1").arg(game_title), buttons);
         return false;
     }
 }
@@ -2276,7 +2288,7 @@ bool GMainWindow::MakeShortcutIcoPath(const u64 program_id, const std::string_vi
 #endif
     // Create icons directory if it doesn't exist
     if (!FileUtil::CreateFullPath(PathToUTF8(out_icon_path))) {
-        QMessageBox::critical(
+        Popups::Critical(
             this, tr("Create Icon"),
             tr("Cannot create icon file. Path \"%1\" does not exist and cannot be created.")
                 .arg(QString::fromStdString(PathToUTF8(out_icon_path))),
@@ -2393,6 +2405,7 @@ void GMainWindow::OnGameListDumpRomFS(QString game_path, u64 program_id) {
     dialog->setWindowFlags(dialog->windowFlags() &
                            ~(Qt::WindowCloseButtonHint | Qt::WindowContextHelpButtonHint));
     dialog->setCancelButton(nullptr);
+    Popups::Adopt(dialog);
     dialog->setMinimumDuration(0);
     dialog->setValue(0);
 
@@ -2403,27 +2416,31 @@ void GMainWindow::OnGameListDumpRomFS(QString game_path, u64 program_id) {
                     program_id | 0x0004000e00000000);
     using FutureWatcher = QFutureWatcher<std::pair<Loader::ResultStatus, Loader::ResultStatus>>;
     auto* future_watcher = new FutureWatcher(this);
-    connect(future_watcher, &FutureWatcher::finished, this,
-            [this, dialog, base_path, update_path, future_watcher] {
-                dialog->hide();
-                const auto& [base, update] = future_watcher->result();
-                if (base != Loader::ResultStatus::Success) {
-                    QMessageBox::critical(
-                        this, QStringLiteral("Fusion3DS"),
-                        tr("Could not dump base RomFS.\nRefer to the log for details."));
-                    return;
-                }
-                QDesktopServices::openUrl(QUrl::fromLocalFile(QString::fromStdString(base_path)));
-                if (update == Loader::ResultStatus::Success) {
-                    QDesktopServices::openUrl(
-                        QUrl::fromLocalFile(QString::fromStdString(update_path)));
-                }
-            });
+    connect(
+        future_watcher, &FutureWatcher::finished, this,
+        [this, dialog, base_path, update_path, future_watcher] {
+            --dumps;
+            const auto [base, update] = future_watcher->result();
+            // Not hide(): a dump may end before the dialog has come up, and then it still would
+            dialog->reset();
+            dialog->deleteLater();
+            future_watcher->deleteLater();
+            if (base != Loader::ResultStatus::Success) {
+                Popups::Critical(this, QStringLiteral("Fusion3DS"),
+                                 tr("Could not dump base RomFS.\nRefer to the log for details."));
+                return;
+            }
+            QDesktopServices::openUrl(QUrl::fromLocalFile(QString::fromStdString(base_path)));
+            if (update == Loader::ResultStatus::Success) {
+                QDesktopServices::openUrl(QUrl::fromLocalFile(QString::fromStdString(update_path)));
+            }
+        });
 
     auto future = QtConcurrent::run([game_path, base_path, update_path] {
         std::unique_ptr<Loader::AppLoader> loader = Loader::GetLoader(game_path.toStdString());
         return std::make_pair(loader->DumpRomFS(base_path), loader->DumpUpdateRomFS(update_path));
     });
+    ++dumps;
     future_watcher->setFuture(future);
 }
 
@@ -2438,7 +2455,7 @@ void GMainWindow::OnGameListRecompile(const QString& game_path, const QString& n
 }
 
 void GMainWindow::OnGameListDeleteRecompiled(const QString& name, u64 program_id) {
-    const auto answer = QMessageBox::question(
+    const auto answer = Popups::Question(
         this, QStringLiteral("Fusion3DS"),
         tr("Delete the recompiled code of '%1'? The game itself and its saves stay. It then runs "
            "on the JIT until you recompile it again.")
@@ -2448,9 +2465,9 @@ void GMainWindow::OnGameListDeleteRecompiled(const QString& name, u64 program_id
         return;
     }
     if (!Fusion::Recomp::DeleteLibrary(program_id)) {
-        QMessageBox::warning(this, QStringLiteral("Fusion3DS"),
-                             tr("The recompiled code could not be deleted. If the game is running, "
-                                "stop it first."));
+        Popups::Warning(this, QStringLiteral("Fusion3DS"),
+                        tr("The recompiled code could not be deleted. If the game is running, "
+                           "stop it first."));
     }
 }
 
@@ -2468,7 +2485,7 @@ void GMainWindow::OnGameListOpenDirectory(const QString& directory) {
         path = directory;
     }
     if (!QFileInfo::exists(path)) {
-        QMessageBox::critical(this, tr("Error Opening %1").arg(path), tr("Folder does not exist!"));
+        Popups::Critical(this, tr("Error Opening %1").arg(path), tr("Folder does not exist!"));
         return;
     }
     QDesktopServices::openUrl(QUrl::fromLocalFile(path));
@@ -2508,6 +2525,8 @@ void GMainWindow::OnToggleHomeScreen(bool enabled) {
     // To find out whether the list is empty changes it, which it must not while it is being read
     OnGameListShowList(enabled || game_list->IsPopulating() || !game_list->IsEmpty());
     UpdateHomeChrome();
+    UpdateUITheme();
+    emit UpdateThemedIcons();
 }
 
 void GMainWindow::UpdateHomeChrome() {
@@ -2526,7 +2545,7 @@ void GMainWindow::OnHomeMenu(const QPoint& position) {
     game_list->AddFolderMenu(*menu.addMenu(tr("Game Folders")));
     menu.addSeparator();
     menu.addActions(ui->menubar->actions());
-    menu.exec(position);
+    Popups::ShowMenu(this, menu, position);
 }
 
 void GMainWindow::OnHomeFilesDropped(const QStringList& paths) {
@@ -2568,8 +2587,8 @@ void GMainWindow::OnGameListOpenPerGameProperties(const QString& file) {
 
     u64 title_id{};
     if (!loader || loader->ReadProgramId(title_id) != Loader::ResultStatus::Success) {
-        QMessageBox::information(this, tr("Properties"),
-                                 tr("The application properties could not be loaded."));
+        Popups::Information(this, tr("Properties"),
+                            tr("The application properties could not be loaded."));
         return;
     }
 
@@ -2671,15 +2690,15 @@ void GMainWindow::OnMenuSetUpSystemFiles() {
     connect(&buttonBox, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
     layout.addWidget(&buttonBox);
 
-    int res = dialog.exec();
+    int res = Popups::Exec(dialog);
     if (res == QDialog::Accepted) {
         bool is_o3ds = radio1.isChecked();
         if ((is_o3ds && install_state.first) || (!is_o3ds && install_state.second)) {
             QMessageBox::StandardButton answer =
-                QMessageBox::question(this, tr("Set Up System Files"),
-                                      tr("The system files for the selected mode are already set "
-                                         "up.\nReinstall the files anyway?"),
-                                      QMessageBox::Yes | QMessageBox::No, QMessageBox::No);
+                Popups::Question(this, tr("Set Up System Files"),
+                                 tr("The system files for the selected mode are already set "
+                                    "up.\nReinstall the files anyway?"),
+                                 QMessageBox::Yes | QMessageBox::No, QMessageBox::No);
             if (answer != QMessageBox::Yes) {
                 return;
             }
@@ -2707,13 +2726,12 @@ void GMainWindow::OnMenuInstallCIA() {
 }
 
 void GMainWindow::OnMenuConnectArticBase() {
-    bool ok = false;
-    auto res = QInputDialog::getText(this, tr("Connect to Artic Base"),
-                                     tr("Enter Artic Base server address:"), QLineEdit::Normal,
-                                     UISettings::values.last_artic_base_addr, &ok);
-    if (ok) {
-        UISettings::values.last_artic_base_addr = res;
-        BootGame(QString::fromStdString("articbase://").append(res));
+    const auto res =
+        Popups::AskText(this, tr("Connect to Artic Base"), tr("Enter Artic Base server address:"),
+                        UISettings::values.last_artic_base_addr, 1024);
+    if (res) {
+        UISettings::values.last_artic_base_addr = *res;
+        BootGame(QString::fromStdString("articbase://").append(*res));
     }
 }
 
@@ -2723,11 +2741,12 @@ void GMainWindow::OnMenuBootHomeMenu(u32 region) {
 
 void GMainWindow::InstallCIA(QStringList filepaths) {
     if (!ui->action_Install_CIA->isEnabled()) {
-        const QString text = tr("Another installation is still running. Try again when it is done.");
+        const QString text =
+            tr("Another installation is still running. Try again when it is done.");
         if (game_list->HasHomeScreen() && game_list->isVisible()) {
             game_list->ShowOnHomeScreen(text);
         } else {
-            QMessageBox::information(this, QStringLiteral("Fusion3DS"), text);
+            Popups::Information(this, QStringLiteral("Fusion3DS"), text);
         }
         return;
     }
@@ -2768,26 +2787,24 @@ void GMainWindow::OnCIAInstallReport(Service::AM::InstallStatus status, QString 
         game_list->ShowOnHomeScreen(tr("%1 has been installed successfully.").arg(filename));
         break;
     case Service::AM::InstallStatus::ErrorFailedToOpenFile:
-        QMessageBox::critical(this, tr("Unable to open File"),
-                              tr("Could not open %1").arg(filename));
+        Popups::Critical(this, tr("Unable to open File"), tr("Could not open %1").arg(filename));
         break;
     case Service::AM::InstallStatus::ErrorAborted:
-        QMessageBox::critical(
+        Popups::Critical(
             this, tr("Installation aborted"),
             tr("The installation of %1 was aborted. Please see the log for more details")
                 .arg(filename));
         break;
     case Service::AM::InstallStatus::ErrorInvalid:
-        QMessageBox::critical(this, tr("Invalid File"), tr("%1 is not a valid CIA").arg(filename));
+        Popups::Critical(this, tr("Invalid File"), tr("%1 is not a valid CIA").arg(filename));
         break;
     case Service::AM::InstallStatus::ErrorEncrypted:
-        QMessageBox::critical(this, tr("CIA Encrypted"),
-                              tr("Your CIA file is encrypted.<br/>"
-                                 "Please dump it from your console again without encryption."));
+        Popups::Critical(this, tr("CIA Encrypted"),
+                         tr("Your CIA file is encrypted.<br/>"
+                            "Please dump it from your console again without encryption."));
         break;
     case Service::AM::InstallStatus::ErrorFileNotFound:
-        QMessageBox::critical(this, tr("Unable to find File"),
-                              tr("Could not find %1").arg(filename));
+        Popups::Critical(this, tr("Unable to find File"), tr("Could not find %1").arg(filename));
         break;
     case Service::AM::InstallStatus::ErrorCannotCheckBundle:
         break;
@@ -2801,19 +2818,19 @@ void GMainWindow::OnCompressFinished(bool is_compress, bool success) {
 
     if (!success) {
         if (is_compress) {
-            QMessageBox::critical(this, tr("Z3DS Compression"),
-                                  tr("Failed to compress some files, check log for details."));
+            Popups::Critical(this, tr("Z3DS Compression"),
+                             tr("Failed to compress some files, check log for details."));
         } else {
-            QMessageBox::critical(this, tr("Z3DS Compression"),
-                                  tr("Failed to decompress some files, check log for details."));
+            Popups::Critical(this, tr("Z3DS Compression"),
+                             tr("Failed to decompress some files, check log for details."));
         }
     } else {
         if (is_compress) {
-            QMessageBox::information(this, tr("Z3DS Compression"),
-                                     tr("All files have been compressed successfully."));
+            Popups::Information(this, tr("Z3DS Compression"),
+                                tr("All files have been compressed successfully."));
         } else {
-            QMessageBox::information(this, tr("Z3DS Compression"),
-                                     tr("All files have been decompressed successfully."));
+            Popups::Information(this, tr("Z3DS Compression"),
+                                tr("All files have been decompressed successfully."));
         }
     }
 }
@@ -2825,19 +2842,19 @@ void GMainWindow::OnBundleFinished(bool is_bundle, bool success) {
 
     if (!success) {
         if (is_bundle) {
-            QMessageBox::critical(this, tr("Bundle File"),
-                                  tr("Failed to create the bundle, check log for details."));
+            Popups::Critical(this, tr("Bundle File"),
+                             tr("Failed to create the bundle, check log for details."));
         } else {
-            QMessageBox::critical(this, tr("Bundle File"),
-                                  tr("Failed to extract the bundle, check log for details."));
+            Popups::Critical(this, tr("Bundle File"),
+                             tr("Failed to extract the bundle, check log for details."));
         }
     } else {
         if (is_bundle) {
-            QMessageBox::information(this, tr("Bundle File"),
-                                     tr("Bundle has been created successfully."));
+            Popups::Information(this, tr("Bundle File"),
+                                tr("Bundle has been created successfully."));
         } else {
-            QMessageBox::information(this, tr("Bundle File"),
-                                     tr("Bundle has been extracted successfully."));
+            Popups::Information(this, tr("Bundle File"),
+                                tr("Bundle has been extracted successfully."));
         }
     }
 }
@@ -2891,15 +2908,15 @@ void GMainWindow::UninstallTitles(
     };
 
     future_watcher.setFuture(QtConcurrent::map(titles, uninstall_title));
-    progress.exec();
+    Popups::Exec(progress);
     future_watcher.waitForFinished();
 
     if (failed) {
-        QMessageBox::critical(this, QStringLiteral("Fusion3DS"),
-                              tr("Failed to uninstall '%1'.").arg(failed_name));
+        Popups::Critical(this, QStringLiteral("Fusion3DS"),
+                         tr("Failed to uninstall '%1'.").arg(failed_name));
     } else if (!future_watcher.isCanceled()) {
-        QMessageBox::information(this, QStringLiteral("Fusion3DS"),
-                                 tr("Successfully uninstalled '%1'.").arg(first_name));
+        Popups::Information(this, QStringLiteral("Fusion3DS"),
+                            tr("Successfully uninstalled '%1'.").arg(first_name));
         emit InstalledTitlesChanged();
     }
 }
@@ -2913,8 +2930,7 @@ void GMainWindow::OnMenuRecentFile() {
         BootGame(filename);
     } else {
         // Display an error message and remove the file from the list.
-        QMessageBox::information(this, tr("File not found"),
-                                 tr("File \"%1\" not found").arg(filename));
+        Popups::Information(this, tr("File not found"), tr("File \"%1\" not found").arg(filename));
 
         UISettings::values.recent_files.removeOne(filename);
         UpdateRecentFiles();
@@ -2931,7 +2947,8 @@ void GMainWindow::OnResumeGame(bool first_start) {
     graphics_api_button->setEnabled(false);
     qRegisterMetaType<Core::System::ResultStatus>("Core::System::ResultStatus");
     qRegisterMetaType<std::string>("std::string");
-    connect(emu_thread.get(), &EmuThread::ErrorThrown, this, &GMainWindow::OnCoreError);
+    connect(emu_thread.get(), &EmuThread::ErrorThrown, this, &GMainWindow::OnCoreError,
+            Qt::UniqueConnection);
 
     UpdateMenuState();
 
@@ -3281,10 +3298,9 @@ void GMainWindow::QueueSaveStateRequest(const SaveStateRequest& request) {
     }
 
     if (request.signal == Core::System::Signal::Load && UISettings::values.save_state_warning) {
-        QMessageBox::warning(
-            this, tr("Savestates"),
-            tr("Warning: Savestates are NOT a replacement for in-application saves, "
-               "and are not meant to be reliable.\n\nUse at your own risk!"));
+        Popups::Warning(this, tr("Savestates"),
+                        tr("Warning: Savestates are NOT a replacement for in-application saves, "
+                           "and are not meant to be reliable.\n\nUse at your own risk!"));
         UISettings::values.save_state_warning = false;
         config->Save();
     }
@@ -3357,7 +3373,7 @@ void GMainWindow::OnConfigure() {
 #ifdef __unix__
     const bool old_gamemode = Settings::values.enable_gamemode.GetValue();
 #endif
-    auto result = configureDialog.exec();
+    auto result = Popups::Exec(configureDialog, Popups::Shape::Page);
     game_list->SetDirectoryWatcherEnabled(true);
     if (result == QDialog::Accepted) {
         configureDialog.ApplyConfiguration();
@@ -3412,14 +3428,13 @@ void GMainWindow::OnLoadAmiibo() {
 
     std::scoped_lock lock{system.Kernel().GetHLELock()};
     if (nfc->IsTagActive()) {
-        QMessageBox::warning(this, tr("Error opening amiibo data file"),
-                             tr("A tag is already in use."));
+        Popups::Warning(this, tr("Error opening amiibo data file"), tr("A tag is already in use."));
         return;
     }
 
     if (!nfc->IsSearchingForAmiibos()) {
-        QMessageBox::warning(this, tr("Error opening amiibo data file"),
-                             tr("Application is not looking for amiibos."));
+        Popups::Warning(this, tr("Error opening amiibo data file"),
+                        tr("Application is not looking for amiibos."));
         return;
     }
 
@@ -3444,8 +3459,8 @@ void GMainWindow::LoadAmiibo(const QString& filename) {
 
     std::scoped_lock lock{system.Kernel().GetHLELock()};
     if (!nfc->LoadAmiibo(filename.toStdString())) {
-        QMessageBox::warning(this, tr("Error opening amiibo data file"),
-                             tr("Unable to open amiibo file \"%1\" for reading.").arg(filename));
+        Popups::Warning(this, tr("Error opening amiibo data file"),
+                        tr("Unable to open amiibo file \"%1\" for reading.").arg(filename));
         return;
     }
 
@@ -3504,7 +3519,7 @@ void GMainWindow::OnCreateGraphicsSurfaceViewer() {
 
 void GMainWindow::OnRecordMovie() {
     MovieRecordDialog dialog(this, system);
-    if (dialog.exec() != QDialog::Accepted) {
+    if (Popups::Exec(dialog) != QDialog::Accepted) {
         return;
     }
 
@@ -3521,7 +3536,7 @@ void GMainWindow::OnRecordMovie() {
 
 void GMainWindow::OnPlayMovie() {
     MoviePlayDialog dialog(this, game_list, system);
-    if (dialog.exec() != QDialog::Accepted) {
+    if (Popups::Exec(dialog) != QDialog::Accepted) {
         return;
     }
 
@@ -3535,7 +3550,7 @@ void GMainWindow::OnPlayMovie() {
 
 void GMainWindow::OnCloseMovie() {
     if (movie_record_on_start) {
-        QMessageBox::information(this, tr("Record Movie"), tr("Movie recording cancelled."));
+        Popups::Information(this, tr("Record Movie"), tr("Movie recording cancelled."));
         movie_record_on_start = false;
         movie_record_path.clear();
         movie_record_author.clear();
@@ -3548,8 +3563,7 @@ void GMainWindow::OnCloseMovie() {
         const bool was_recording = movie.GetPlayMode() == Core::Movie::PlayMode::Recording;
         movie.Shutdown();
         if (was_recording) {
-            QMessageBox::information(this, tr("Movie Saved"),
-                                     tr("The movie is successfully saved."));
+            Popups::Information(this, tr("Movie Saved"), tr("The movie is successfully saved."));
         }
 
         if (was_running) {
@@ -3569,7 +3583,7 @@ void GMainWindow::OnSaveMovie() {
 
     if (movie.GetPlayMode() == Core::Movie::PlayMode::Recording) {
         movie.SaveMovie();
-        QMessageBox::information(this, tr("Movie Saved"), tr("The movie is successfully saved."));
+        Popups::Information(this, tr("Movie Saved"), tr("The movie is successfully saved."));
     } else {
         LOG_ERROR(Frontend, "Tried to save movie while movie is not being recorded");
     }
@@ -3586,21 +3600,20 @@ void GMainWindow::OnCaptureScreenshot() {
 
     const bool was_running = emu_thread->IsRunning();
 
-    if (was_running || (QMessageBox::question(this, tr("Application will unpause"),
-                                              tr("The application will be unpaused, and the next "
-                                                 "frame will be captured. Is this okay?"),
-                                              QMessageBox::Yes | QMessageBox::No,
-                                              QMessageBox::No) == QMessageBox::Yes)) {
+    if (was_running || (Popups::Question(this, tr("Application will unpause"),
+                                         tr("The application will be unpaused, and the next "
+                                            "frame will be captured. Is this okay?"),
+                                         QMessageBox::Yes | QMessageBox::No,
+                                         QMessageBox::No) == QMessageBox::Yes)) {
         if (was_running) {
             OnPauseGame();
         }
         std::string path = UISettings::values.screenshot_path.GetValue();
         if (!FileUtil::IsDirectory(path)) {
             if (!FileUtil::CreateFullPath(path)) {
-                QMessageBox::information(
-                    this, tr("Invalid Screenshot Directory"),
-                    tr("Cannot create specified screenshot directory. Screenshot "
-                       "path is set back to its default value."));
+                Popups::Information(this, tr("Invalid Screenshot Directory"),
+                                    tr("Cannot create specified screenshot directory. Screenshot "
+                                       "path is set back to its default value."));
                 path = FileUtil::GetUserPath(FileUtil::UserPath::UserDir);
                 path.append("screenshots/");
                 UISettings::values.screenshot_path = path;
@@ -4000,7 +4013,7 @@ void GMainWindow::OnExtractBundle() {
 #ifdef ENABLE_FFMPEG
 void GMainWindow::OnStartVideoDumping() {
     if (Settings::values.graphics_api.GetValue() == Settings::GraphicsAPI::Vulkan) {
-        QMessageBox::critical(
+        Popups::Critical(
             this, QStringLiteral("Fusion3DS"),
             tr("Video dumping is not yet supported when using the Vulkan renderer.")
 #ifdef __APPLE__
@@ -4013,7 +4026,7 @@ void GMainWindow::OnStartVideoDumping() {
     }
 
     if (Settings::values.graphics_api.GetValue() == Settings::GraphicsAPI::Software) {
-        QMessageBox::critical(
+        Popups::Critical(
             this, QStringLiteral("Fusion3DS"),
             tr("Video dumping is not yet supported when using the Software renderer."));
         ui->action_Dump_Video->setChecked(false);
@@ -4021,7 +4034,7 @@ void GMainWindow::OnStartVideoDumping() {
     }
 
     DumpingDialog dialog(this, system);
-    if (dialog.exec() != QDialog::DialogCode::Accepted) {
+    if (Popups::Exec(dialog) != QDialog::DialogCode::Accepted) {
         ui->action_Dump_Video->setChecked(false);
         return;
     }
@@ -4042,7 +4055,7 @@ void GMainWindow::StartVideoDumping(const QString& path) {
     if (dumper->StartDumping(path.toStdString(), layout)) {
         system.RegisterVideoDumper(dumper);
     } else {
-        QMessageBox::critical(
+        Popups::Critical(
             this, QStringLiteral("Fusion3DS"),
             tr("Could not start video dumping.<br>Please ensure that the video encoder is "
                "configured correctly.<br>Refer to the log for details."));
@@ -4405,7 +4418,7 @@ bool GMainWindow::ShowExceptionDialog(Core::System::ResultStatus result,
 
     layout->addLayout(buttonLayout);
 
-    return dialog.exec() == QDialog::Accepted;
+    return Popups::Exec(dialog) == QDialog::Accepted;
 }
 
 void GMainWindow::OnCoreError(Core::System::ResultStatus result, std::string details) {
@@ -4487,21 +4500,18 @@ void GMainWindow::OnCoreError(Core::System::ResultStatus result, std::string det
         error_severity_icon = QMessageBox::Icon::Critical;
     }
 
-    QMessageBox message_box;
-    message_box.setWindowTitle(title);
-    message_box.setText(message);
-    message_box.setIcon(error_severity_icon);
     if (error_severity_icon == QMessageBox::Icon::Critical) {
+        QStringList buttons{tr("Quit Application")};
         if (can_continue) {
-            message_box.addButton(tr("Continue"), QMessageBox::RejectRole);
+            buttons << tr("Continue");
         }
-        QPushButton* abort_button =
-            message_box.addButton(tr("Quit Application"), QMessageBox::AcceptRole);
+        int answer = 0;
         if (result != Core::System::ResultStatus::ShutdownRequested)
-            message_box.exec();
+            answer = Popups::Ask(this, Popups::Kind::Critical, title, message, buttons, 0,
+                                 can_continue ? 1 : 0);
 
         if (!can_continue || result == Core::System::ResultStatus::ShutdownRequested ||
-            message_box.clickedButton() == abort_button) {
+            answer == 0) {
             if (emu_thread) {
                 ShutdownGame();
                 return;
@@ -4510,8 +4520,7 @@ void GMainWindow::OnCoreError(Core::System::ResultStatus result, std::string det
     } else {
         // This block should run when the error isn't too big of a deal
         // e.g. when a save state can't be saved or loaded
-        message_box.addButton(tr("OK"), QMessageBox::RejectRole);
-        message_box.exec();
+        Popups::Ask(this, Popups::Kind::Warning, title, message, {tr("OK")}, 0, 0);
     }
 
     // Only show the message if the game is still running.
@@ -4524,7 +4533,7 @@ void GMainWindow::OnCoreError(Core::System::ResultStatus result, std::string det
 
 void GMainWindow::OnMenuAboutCitra() {
     AboutDialog about{this};
-    about.exec();
+    Popups::Exec(about);
 }
 
 bool GMainWindow::ConfirmClose() {
@@ -4533,28 +4542,51 @@ bool GMainWindow::ConfirmClose() {
     }
 
     QMessageBox::StandardButton answer =
-        QMessageBox::question(this, QStringLiteral("Fusion3DS"), tr("Would you like to exit now?"),
-                              QMessageBox::Yes | QMessageBox::No, QMessageBox::No);
+        Popups::Question(this, QStringLiteral("Fusion3DS"), tr("Would you like to exit now?"),
+                         QMessageBox::Yes | QMessageBox::No, QMessageBox::No);
     return answer != QMessageBox::No;
 }
 
+bool GMainWindow::IsConverting() const {
+    return !ui->action_Install_CIA->isEnabled() || !progress_bar->isHidden() || dumps > 0;
+}
+
+bool GMainWindow::ConfirmExit() {
+    if (!ConfirmClose() || (recompile_dialog && !recompile_dialog->ConfirmStop())) {
+        return false;
+    }
+    // Installing, compressing, bundling and dumping cannot be stopped, and the end of the program
+    // waits
+    return !IsConverting() ||
+           Popups::Question(this, QStringLiteral("Fusion3DS"),
+                            tr("Files are still being installed or converted. If you exit now, "
+                               "Fusion3DS goes on without a window until that is done. Exit now?"),
+                            QMessageBox::Yes | QMessageBox::No,
+                            QMessageBox::No) == QMessageBox::Yes;
+}
+
 void GMainWindow::closeEvent(QCloseEvent* event) {
-    if (!ConfirmClose()) {
+    if (exit_state == ExitState::Asking || Popups::HoldsClose()) {
         event->ignore();
         return;
     }
-    if (recompile_dialog && !recompile_dialog->ConfirmStop()) {
+    const bool asks = (emu_thread && UISettings::values.confirm_before_closing) ||
+                      (recompile_dialog && recompile_dialog->IsWorking()) || IsConverting();
+    if (asks && exit_state != ExitState::Confirmed) {
+        // The questions come after this event. Inside of it, a second click on the X would close
+        // the window without an answer, because Qt does not ask a window that is closing again.
         event->ignore();
-        return;
-    }
-    // Installing, compressing and bundling cannot be stopped, and the end of the program waits
-    if ((!ui->action_Install_CIA->isEnabled() || !progress_bar->isHidden()) &&
-        QMessageBox::question(this, QStringLiteral("Fusion3DS"),
-                              tr("Files are still being installed or converted. If you exit now, "
-                                 "Fusion3DS goes on without a window until that is done. Exit now?"),
-                              QMessageBox::Yes | QMessageBox::No,
-                              QMessageBox::No) != QMessageBox::Yes) {
-        event->ignore();
+        exit_state = ExitState::Asking;
+        if (isMinimized()) { // Closed from the taskbar. The questions are inside of this window.
+            setWindowState((windowState() & ~Qt::WindowMinimized) | Qt::WindowActive);
+        }
+        QTimer::singleShot(0, this, [this] {
+            exit_state = ConfirmExit() ? ExitState::Confirmed : ExitState::None;
+            if (exit_state == ExitState::Confirmed) {
+                close();
+                exit_state = ExitState::None;
+            }
+        });
         return;
     }
 
@@ -4598,14 +4630,15 @@ static bool IsAcceptableDropEvent(QDropEvent* event) {
 }
 
 void GMainWindow::AcceptDropEvent(QDropEvent* event) {
-    if (IsAcceptableDropEvent(event)) {
+    // A game must not start behind something that is open
+    if (IsAcceptableDropEvent(event) && !Popups::IsOpen()) {
         event->setDropAction(Qt::DropAction::LinkAction);
         event->accept();
     }
 }
 
 bool GMainWindow::DropAction(QDropEvent* event) {
-    if (!IsAcceptableDropEvent(event)) {
+    if (!IsAcceptableDropEvent(event) || Popups::IsOpen()) {
         return false;
     }
 
@@ -4645,10 +4678,10 @@ bool GMainWindow::ConfirmChangeGame() {
         return true;
     }
 
-    auto answer = QMessageBox::question(
-        this, QStringLiteral("Fusion3DS"),
-        tr("The application is still running. Would you like to stop emulation?"),
-        QMessageBox::Yes | QMessageBox::No, QMessageBox::No);
+    auto answer =
+        Popups::Question(this, QStringLiteral("Fusion3DS"),
+                         tr("The application is still running. Would you like to stop emulation?"),
+                         QMessageBox::Yes | QMessageBox::No, QMessageBox::No);
     return answer != QMessageBox::No;
 }
 
@@ -4670,6 +4703,20 @@ inline bool isDarkMode() {
 }
 
 void GMainWindow::UpdateUITheme() {
+    if (game_list && game_list->HasHomeScreen()) {
+        // All windows and menus go with the theme of the home screen
+        setStyleSheet({});
+        Fusion::Launcher::UseStyle(*game_list->HomeTheme());
+        const bool dark = Fusion::Launcher::CurrentStyle()->GetLook().dark;
+        const QString icons =
+            dark ? QStringLiteral("default_with_light_icons") : QStringLiteral("default");
+        QIcon::setThemeName(icons);
+        QIcon::setThemeSearchPaths(QStringList(default_theme_paths)
+                                   << QStringLiteral(":/icons/") + icons);
+        return;
+    }
+    Fusion::Launcher::LeaveStyle();
+
     const QString icons_base_path = QStringLiteral(":/icons/");
     const QString default_system_theme = QStringLiteral("default");
     const QString light_icon_system_theme = QStringLiteral("default_with_light_icons");
@@ -4811,7 +4858,7 @@ void GMainWindow::OpenPerGameConfiguration(u64 title_id, const QString& file_nam
     Settings::SetConfiguringGlobal(false);
     const std::vector<QString> devices = GetPhysicalDevices();
     ConfigurePerGame dialog(this, title_id, file_name, gl_renderer, devices, system);
-    const auto result = dialog.exec();
+    const auto result = Popups::Exec(dialog, Popups::Shape::Page);
 
     if (result != QDialog::Accepted) {
         Settings::RestoreGlobalState(system.IsPoweredOn());
@@ -4833,7 +4880,7 @@ void GMainWindow::OpenPerGameConfiguration(u64 title_id, const QString& file_nam
 
 void GMainWindow::OnMoviePlaybackCompleted() {
     OnPauseGame();
-    QMessageBox::information(this, tr("Playback Completed"), tr("Movie playback completed."));
+    Popups::Information(this, tr("Playback Completed"), tr("Movie playback completed."));
 }
 
 #ifdef ENABLE_QT_UPDATE_CHECKER
@@ -4842,16 +4889,11 @@ void GMainWindow::OnEmulatorUpdateAvailable() {
     if (version_string.isEmpty())
         return;
 
-    QMessageBox update_prompt(this);
-    update_prompt.setWindowTitle(tr("Update Available"));
-    update_prompt.setIcon(QMessageBox::Information);
-    update_prompt.addButton(QMessageBox::Yes);
-    update_prompt.addButton(QMessageBox::Ignore);
-    update_prompt.setText(
-        tr("Update %1 for Fusion3DS is available.\nWould you like to download it?")
-            .arg(version_string));
-    update_prompt.exec();
-    if (update_prompt.button(QMessageBox::Yes) == update_prompt.clickedButton()) {
+    if (Popups::Information(
+            this, tr("Update Available"),
+            tr("Update %1 for Fusion3DS is available.\nWould you like to download it?")
+                .arg(version_string),
+            QMessageBox::Yes | QMessageBox::Ignore) == QMessageBox::Yes) {
         QDesktopServices::openUrl(
             QUrl(QStringLiteral("https://github.com/LinkFarore/Fusion3DS/releases")));
     }

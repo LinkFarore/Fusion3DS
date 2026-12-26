@@ -124,7 +124,7 @@ struct Values {
                                                        Settings::Keys::launcher_music_volume};
     Settings::Setting<int, true> launcher_effects_volume{70, 0, 100,
                                                          Settings::Keys::launcher_effects_volume};
-    Settings::Setting<int, true> launcher_sort{0, 0, 3, Settings::Keys::launcher_sort};
+    Settings::Setting<int, true> launcher_sort{0, 0, 4, Settings::Keys::launcher_sort};
     Settings::Setting<bool> launcher_favorites_first{true,
                                                      Settings::Keys::launcher_favorites_first};
 

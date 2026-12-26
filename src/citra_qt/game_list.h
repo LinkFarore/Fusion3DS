@@ -22,6 +22,7 @@ namespace Fusion::Launcher {
 class HomeScreen;
 struct Game;
 struct GameDetails;
+struct Theme;
 } // namespace Fusion::Launcher
 
 class GameListWorker;
@@ -107,6 +108,7 @@ public:
     bool HasHomeScreen() const {
         return home_screen != nullptr;
     }
+    const Fusion::Launcher::Theme* HomeTheme() const; ///< Null without the home screen
     void FocusHomeSearch();
     void RefreshHomeScreen();
     void ShowOnHomeScreen(const QString& message);
@@ -137,6 +139,7 @@ signals:
     void ShowList(bool show);
     void PopulatingCompleted();
     void HomeMenuRequested(const QPoint& position);
+    void HomeThemeChanged();
     void ConfigureRequested();
     void FilesDropped(const QStringList& paths);
 #ifdef ENABLE_DEVELOPER_OPTIONS

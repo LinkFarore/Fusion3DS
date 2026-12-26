@@ -8,6 +8,7 @@
 #include "citra_qt/configuration/configuration_shared.h"
 #include "citra_qt/configuration/configure_debug.h"
 #include "citra_qt/debugger/console.h"
+#include "citra_qt/popups.h"
 #include "citra_qt/uisettings.h"
 #include "common/file_util.h"
 #include "common/logging/backend.h"
@@ -57,11 +58,11 @@ ConfigureDebug::ConfigureDebug(bool is_powered_on_, QWidget* parent)
                 Vulkan::Instance debug_inst{true};
             } catch (vk::LayerNotPresentError&) {
                 ui->toggle_renderer_debug->toggle();
-                QMessageBox::warning(this, tr("Validation layer not available"),
-                                     tr("Unable to enable debug renderer because the layer "
-                                        "<strong>VK_LAYER_KHRONOS_validation</strong> is missing. "
-                                        "Please install the Vulkan SDK or the appropriate package "
-                                        "of your distribution"));
+                Popups::Warning(this, tr("Validation layer not available"),
+                                tr("Unable to enable debug renderer because the layer "
+                                   "<strong>VK_LAYER_KHRONOS_validation</strong> is missing. "
+                                   "Please install the Vulkan SDK or the appropriate package "
+                                   "of your distribution"));
             }
         }
     });
@@ -72,19 +73,19 @@ ConfigureDebug::ConfigureDebug(bool is_powered_on_, QWidget* parent)
                 Vulkan::Instance debug_inst{false, true};
             } catch (vk::LayerNotPresentError&) {
                 ui->toggle_dump_command_buffers->toggle();
-                QMessageBox::warning(this, tr("Command buffer dumping not available"),
-                                     tr("Unable to enable command buffer dumping because the layer "
-                                        "<strong>VK_LAYER_LUNARG_api_dump</strong> is missing. "
-                                        "Please install the Vulkan SDK or the appropriate package "
-                                        "of your distribution"));
+                Popups::Warning(this, tr("Command buffer dumping not available"),
+                                tr("Unable to enable command buffer dumping because the layer "
+                                   "<strong>VK_LAYER_LUNARG_api_dump</strong> is missing. "
+                                   "Please install the Vulkan SDK or the appropriate package "
+                                   "of your distribution"));
             }
         }
     });
 #endif
 
     connect(ui->toggle_pica_debugging, &QCheckBox::clicked, this, [this](bool checked) {
-        QMessageBox::information(this, tr("Relaunch Required"),
-                                 tr("Please relaunch Fusion3DS for this setting to take effect."));
+        Popups::Information(this, tr("Relaunch Required"),
+                            tr("Please relaunch Fusion3DS for this setting to take effect."));
     });
 
     ui->toggle_cpu_jit->setEnabled(!is_powered_on);
@@ -95,9 +96,7 @@ ConfigureDebug::ConfigureDebug(bool is_powered_on_, QWidget* parent)
     ui->enable_rpc_server->setEnabled(!is_powered_on);
     ui->toggle_unique_data_console_type->setEnabled(!is_powered_on);
 
-    // Set a minimum width for the label to prevent the slider from changing size.
-    // This scales across DPIs. (This value should be enough for "xxx%")
-    ui->clock_display_label->setMinimumWidth(40);
+    ConfigurationShared::KeepRoomFor(ui->clock_display_label, {QStringLiteral("400%")});
 
     connect(ui->slider_clock_speed, &QSlider::valueChanged, this, [&](int value) {
         ui->clock_display_label->setText(QStringLiteral("%1%").arg(SliderToSettings(value)));

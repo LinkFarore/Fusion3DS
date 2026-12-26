@@ -9,7 +9,6 @@
 #include <QDir>
 #include <QFileInfo>
 #include <QMenu>
-#include <QScreen>
 #include <QSet>
 #include <QStandardItemModel>
 #include <QTimer>
@@ -18,6 +17,7 @@
 #include "citra_qt/citra_qt.h"
 #include "citra_qt/game_list.h"
 #include "citra_qt/game_list_p.h"
+#include "citra_qt/popups.h"
 #include "citra_qt/uisettings.h"
 #include "common/file_util.h"
 #include "common/play_time_manager.h"
@@ -98,6 +98,7 @@ void GameList::SetHomeScreen(bool enabled) {
         }
     });
     connect(home_screen, &HomeScreen::MenuRequested, this, &GameList::HomeMenuRequested);
+    connect(home_screen, &HomeScreen::ThemeChanged, this, &GameList::HomeThemeChanged);
     connect(home_screen, &HomeScreen::SettingsRequested, this, &GameList::ConfigureRequested);
     connect(home_screen, &HomeScreen::FilesDropped, this, &GameList::FilesDropped);
     connect(home_screen, &HomeScreen::GameMenuRequested, this,
@@ -110,16 +111,15 @@ void GameList::SetHomeScreen(bool enabled) {
                     return;
                 }
                 QMenu menu;
+                home_screen->AddArrangeActions(menu, path);
+                menu.addSeparator();
                 AddGamePopup(menu, path, game.data(GameListItemPath::TitleRole).toString(),
                              game.data(GameListItemPath::ProgramIdRole).toULongLong(),
                              game.data(GameListItemPath::ExtdataIdRole).toULongLong(),
                              static_cast<Service::FS::MediaType>(
                                  game.data(GameListItemPath::MediaTypeRole).toUInt()),
                              game.data(GameListItemPath::CanInsertRole).toUInt() != 0);
-                if (QScreen* screen = QGuiApplication::screenAt(position)) {
-                    menu.setScreen(screen);
-                }
-                menu.exec(position);
+                Popups::ShowMenu(this, menu, position);
                 RefreshHomeScreen();
             });
 
@@ -218,6 +218,10 @@ void GameList::SetHomeRunning(bool running) {
     if (home_screen) {
         home_screen->SetRunning(running);
     }
+}
+
+const Fusion::Launcher::Theme* GameList::HomeTheme() const {
+    return home_screen ? home_screen->CurrentTheme().get() : nullptr;
 }
 
 void GameList::UpdateHomeAudio() {

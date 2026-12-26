@@ -6,6 +6,7 @@
 #include <QMessageBox>
 #include "citra_qt/dumping/dumping_dialog.h"
 #include "citra_qt/dumping/options_dialog.h"
+#include "citra_qt/popups.h"
 #include "citra_qt/uisettings.h"
 #include "common/settings.h"
 #include "core/core.h"
@@ -22,8 +23,8 @@ DumpingDialog::DumpingDialog(QWidget* parent, Core::System& system_)
     connect(ui->pathExplore, &QToolButton::clicked, this, &DumpingDialog::OnToolButtonClicked);
     connect(ui->buttonBox, &QDialogButtonBox::accepted, [this] {
         if (ui->pathLineEdit->text().isEmpty()) {
-            QMessageBox::critical(this, QStringLiteral("Fusion3DS"),
-                                  tr("Please specify the output path."));
+            Popups::Critical(this, QStringLiteral("Fusion3DS"),
+                             tr("Please specify the output path."));
             return;
         }
         ApplyConfiguration();
@@ -83,10 +84,10 @@ void DumpingDialog::Populate() {
     }
 
     if (!missing.isEmpty()) {
-        QMessageBox::critical(this, QStringLiteral("Fusion3DS"),
-                              tr("Could not find any available %1.\nPlease check your FFmpeg "
-                                 "installation used for compilation.")
-                                  .arg(missing));
+        Popups::Critical(this, QStringLiteral("Fusion3DS"),
+                         tr("Could not find any available %1.\nPlease check your FFmpeg "
+                            "installation used for compilation.")
+                             .arg(missing));
         reject();
         return;
     }
@@ -187,7 +188,7 @@ void DumpingDialog::OpenOptionsDialog(const std::vector<VideoDumper::OptionInfo>
                                       const std::vector<VideoDumper::OptionInfo>& generic_options,
                                       QLineEdit* line_edit) {
     OptionsDialog dialog(this, specific_options, generic_options, line_edit->text().toStdString());
-    if (dialog.exec() != QDialog::DialogCode::Accepted) {
+    if (Popups::Exec(dialog) != QDialog::DialogCode::Accepted) {
         return;
     }
 

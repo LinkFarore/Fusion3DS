@@ -8,6 +8,7 @@
 #include <QString>
 #include <QVBoxLayout>
 #include "citra_qt/applets/mii_selector.h"
+#include "citra_qt/popups.h"
 #include "common/string_util.h"
 
 QtMiiSelectorDialog::QtMiiSelectorDialog(QWidget* parent, QtMiiSelector* mii_selector_)
@@ -60,7 +61,7 @@ void QtMiiSelector::OpenDialog() {
     dialog.setWindowFlags(Qt::Dialog | Qt::CustomizeWindowHint | Qt::WindowTitleHint |
                           Qt::WindowSystemMenuHint | Qt::WindowCloseButtonHint);
     dialog.setWindowModality(Qt::WindowModal);
-    dialog.exec();
+    Popups::Exec(dialog);
 
     const auto index = dialog.combobox->currentIndex();
     LOG_INFO(Frontend, "Mii Selector dialog finished (return_code={}, index={})",

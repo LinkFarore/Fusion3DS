@@ -7,6 +7,7 @@
 #include "citra_qt/configuration/configuration_shared.h"
 #include "citra_qt/configuration/configure_layout.h"
 #include "citra_qt/configuration/configure_layout_cycle.h"
+#include "citra_qt/popups.h"
 #include "common/settings.h"
 #include "ui_configure_layout.h"
 #ifdef ENABLE_OPENGL
@@ -23,23 +24,26 @@ ConfigureLayout::ConfigureLayout(QWidget* parent)
     ui->large_screen_proportion->setEnabled(
         (Settings::values.layout_option.GetValue() == Settings::LayoutOption::LargeScreen) ||
         (Settings::values.layout_option.GetValue() == Settings::LayoutOption::Overlay));
-    connect(ui->layout_combobox,
-            static_cast<void (QComboBox::*)(int)>(&QComboBox::currentIndexChanged), this,
-            [this](int currentIndex) {
-                ui->large_screen_proportion->setEnabled(
-                    currentIndex == (uint)(Settings::LayoutOption::LargeScreen) ||
-                    currentIndex == (uint)(Settings::LayoutOption::Overlay));
-            });
+    connect(
+        ui->layout_combobox, static_cast<void (QComboBox::*)(int)>(&QComboBox::currentIndexChanged),
+        this, [this](int index) {
+            const auto layout =
+                ConfigurationShared::GetComboboxSetting(index, &Settings::values.layout_option);
+            ui->large_screen_proportion->setEnabled(layout == Settings::LayoutOption::LargeScreen ||
+                                                    layout == Settings::LayoutOption::Overlay);
+        });
 
     ui->small_screen_position_combobox->setEnabled(
         (Settings::values.layout_option.GetValue() == Settings::LayoutOption::LargeScreen) ||
         (Settings::values.layout_option.GetValue() == Settings::LayoutOption::Overlay));
     connect(ui->layout_combobox,
             static_cast<void (QComboBox::*)(int)>(&QComboBox::currentIndexChanged), this,
-            [this](int currentIndex) {
+            [this](int index) {
+                const auto layout =
+                    ConfigurationShared::GetComboboxSetting(index, &Settings::values.layout_option);
                 ui->small_screen_position_combobox->setEnabled(
-                    currentIndex == (uint)(Settings::LayoutOption::LargeScreen) ||
-                    currentIndex == (uint)(Settings::LayoutOption::Overlay));
+                    layout == Settings::LayoutOption::LargeScreen ||
+                    layout == Settings::LayoutOption::Overlay);
             });
 
     ui->single_screen_layout_config_group->setEnabled(
@@ -47,19 +51,22 @@ ConfigureLayout::ConfigureLayout(QWidget* parent)
         (Settings::values.layout_option.GetValue() == Settings::LayoutOption::SeparateWindows));
     connect(ui->layout_combobox,
             static_cast<void (QComboBox::*)(int)>(&QComboBox::currentIndexChanged), this,
-            [this](int currentIndex) {
+            [this](int index) {
+                const auto layout =
+                    ConfigurationShared::GetComboboxSetting(index, &Settings::values.layout_option);
                 ui->single_screen_layout_config_group->setEnabled(
-                    (currentIndex == (uint)(Settings::LayoutOption::SingleScreen)) ||
-                    (currentIndex == (uint)(Settings::LayoutOption::SeparateWindows)));
+                    (layout == Settings::LayoutOption::SingleScreen) ||
+                    (layout == Settings::LayoutOption::SeparateWindows));
             });
 
     ui->custom_layout_group->setEnabled(
         (Settings::values.layout_option.GetValue() == Settings::LayoutOption::CustomLayout));
     connect(ui->layout_combobox,
             static_cast<void (QComboBox::*)(int)>(&QComboBox::currentIndexChanged), this,
-            [this](int currentIndex) {
-                ui->custom_layout_group->setEnabled(currentIndex ==
-                                                    (uint)(Settings::LayoutOption::CustomLayout));
+            [this](int index) {
+                const auto layout =
+                    ConfigurationShared::GetComboboxSetting(index, &Settings::values.layout_option);
+                ui->custom_layout_group->setEnabled(layout == Settings::LayoutOption::CustomLayout);
             });
 
     ui->screen_top_leftright_padding->setEnabled(Settings::values.screen_top_stretch.GetValue());
@@ -103,10 +110,8 @@ ConfigureLayout::ConfigureLayout(QWidget* parent)
 #endif
 
     connect(ui->bg_button, &QPushButton::clicked, this, [this] {
-        ui->bg_button->setEnabled(false);
-        const QColor new_bg_color = QColorDialog::getColor(bg_color);
+        const QColor new_bg_color = Popups::AskColor(this, bg_color);
         if (!new_bg_color.isValid()) {
-            ui->bg_button->setEnabled(true);
             return;
         }
         bg_color = new_bg_color;
@@ -114,14 +119,11 @@ ConfigureLayout::ConfigureLayout(QWidget* parent)
         pixmap.fill(bg_color);
         const QIcon color_icon(pixmap);
         ui->bg_button->setIcon(color_icon);
-        ui->bg_button->setEnabled(true);
     });
 
     connect(ui->customize_layouts_to_cycle, &QPushButton::clicked, this, [this] {
-        ui->customize_layouts_to_cycle->setEnabled(false);
         QDialog* layout_cycle_dialog = new ConfigureLayoutCycle(this);
-        layout_cycle_dialog->exec();
-        ui->customize_layouts_to_cycle->setEnabled(true);
+        Popups::Exec(*layout_cycle_dialog);
     });
 }
 
@@ -132,6 +134,8 @@ void ConfigureLayout::SetConfiguration() {
     if (!Settings::IsConfiguringGlobal()) {
         ConfigurationShared::SetPerGameSetting(ui->layout_combobox,
                                                &Settings::values.layout_option);
+        ConfigurationShared::SetHighlight(ui->widget_layout,
+                                          !Settings::values.layout_option.UsingGlobal());
     } else {
         ui->layout_combobox->setCurrentIndex(
             static_cast<int>(Settings::values.layout_option.GetValue()));

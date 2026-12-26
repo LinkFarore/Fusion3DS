@@ -2,14 +2,19 @@
 // Licensed under GPLv2 or any later version
 // Refer to the misc/licenses/gplv2.txt file included.
 
+#include <QApplication>
 #include <QCheckBox>
 #include <QMessageBox>
+#include <QScrollBar>
+#include <QSignalBlocker>
 #include <QTableWidgetItem>
 #include <QtGlobal>
+#include "citra_qt/popups.h"
 #include "configure_cheats.h"
 #include "core/cheats/cheat_base.h"
 #include "core/cheats/cheats.h"
 #include "core/cheats/gateway_cheat.h"
+#include "fusion/launcher/style.h"
 #include "ui_configure_cheats.h"
 
 ConfigureCheats::ConfigureCheats(Cheats::CheatEngine& cheat_engine_, u64 title_id_, QWidget* parent)
@@ -17,23 +22,25 @@ ConfigureCheats::ConfigureCheats(Cheats::CheatEngine& cheat_engine_, u64 title_i
       title_id{title_id_} {
     // Setup gui control settings
     ui->setupUi(this);
-    ui->tableCheats->setColumnWidth(0, 30);
-    ui->tableCheats->setColumnWidth(2, 85);
-    ui->tableCheats->horizontalHeader()->setSectionResizeMode(0, QHeaderView::Fixed);
+    ui->tableCheats->horizontalHeader()->setSectionResizeMode(0, QHeaderView::ResizeToContents);
     ui->tableCheats->horizontalHeader()->setSectionResizeMode(1, QHeaderView::Stretch);
-    ui->tableCheats->horizontalHeader()->setSectionResizeMode(2, QHeaderView::Fixed);
+    ui->tableCheats->horizontalHeader()->setSectionResizeMode(2, QHeaderView::ResizeToContents);
     ui->lineName->setEnabled(false);
     ui->textCode->setEnabled(false);
     ui->textNotes->setEnabled(false);
 
     connect(ui->buttonAddCheat, &QPushButton::clicked, this, &ConfigureCheats::OnAddCheat);
-    connect(ui->tableCheats, &QTableWidget::cellClicked, this, &ConfigureCheats::OnRowSelected);
+    // With the arrow keys, too: the fields and the buttons are for the row that is highlighted
+    // Once the table is done with the key or the click, because its rows may change then
+    connect(ui->tableCheats, &QTableWidget::currentCellChanged, this,
+            [this] { wait_timer.start(0); });
+    wait_timer.setSingleShot(true);
+    connect(&wait_timer, &QTimer::timeout, this, &ConfigureCheats::FollowCurrent);
     connect(ui->lineName, &QLineEdit::textEdited, this, &ConfigureCheats::OnTextEdited);
     connect(ui->textNotes, &QPlainTextEdit::textChanged, this, &ConfigureCheats::OnTextEdited);
     connect(ui->textCode, &QPlainTextEdit::textChanged, this, &ConfigureCheats::OnTextEdited);
 
-    connect(ui->buttonSave, &QPushButton::clicked, this,
-            [this] { SaveCheat(ui->tableCheats->currentRow()); });
+    connect(ui->buttonSave, &QPushButton::clicked, this, [this] { SaveCheat(last_row); });
     connect(ui->buttonDelete, &QPushButton::clicked, this, &ConfigureCheats::OnDeleteCheat);
 
     cheat_engine.LoadCheatFile(title_id);
@@ -42,7 +49,20 @@ ConfigureCheats::ConfigureCheats(Cheats::CheatEngine& cheat_engine_, u64 title_i
 
 ConfigureCheats::~ConfigureCheats() = default;
 
+void ConfigureCheats::FollowCurrent() {
+    const int row = ui->tableCheats->currentRow();
+    if (row < 0 || row == last_row) {
+        return;
+    }
+    if (QApplication::mouseButtons() != Qt::NoButton) {
+        wait_timer.start(30);
+        return;
+    }
+    OnRowSelected(row, ui->tableCheats->currentColumn());
+}
+
 void ConfigureCheats::LoadCheats() {
+    const QSignalBlocker blocker(ui->tableCheats);
     cheats = cheat_engine.GetCheats();
     const int cheats_count = static_cast<int>(cheats.size());
 
@@ -51,7 +71,9 @@ void ConfigureCheats::LoadCheats() {
     for (int i = 0; i < cheats_count; i++) {
         QCheckBox* enabled = new QCheckBox();
         enabled->setChecked(cheats[i]->IsEnabled());
-        enabled->setStyleSheet(QStringLiteral("margin-left:7px;"));
+        if (!Fusion::Launcher::CurrentStyle()) {
+            enabled->setStyleSheet(QStringLiteral("margin-left:7px;"));
+        }
         ui->tableCheats->setItem(i, 0, new QTableWidgetItem());
         ui->tableCheats->setCellWidget(i, 0, enabled);
         ui->tableCheats->setItem(
@@ -69,7 +91,7 @@ void ConfigureCheats::LoadCheats() {
 }
 
 bool ConfigureCheats::CheckSaveCheat() {
-    auto answer = QMessageBox::warning(
+    auto answer = Popups::Warning(
         this, tr("Cheats"), tr("Would you like to save the current cheat?"),
         QMessageBox::Yes | QMessageBox::No | QMessageBox::Cancel, QMessageBox::Cancel);
 
@@ -82,11 +104,11 @@ bool ConfigureCheats::CheckSaveCheat() {
 
 bool ConfigureCheats::SaveCheat(int row) {
     if (ui->lineName->text().isEmpty()) {
-        QMessageBox::critical(this, tr("Save Cheat"), tr("Please enter a cheat name."));
+        Popups::Critical(this, tr("Save Cheat"), tr("Please enter a cheat name."));
         return false;
     }
     if (ui->textCode->toPlainText().isEmpty()) {
-        QMessageBox::critical(this, tr("Save Cheat"), tr("Please enter the cheat code."));
+        Popups::Critical(this, tr("Save Cheat"), tr("Please enter the cheat code."));
         return false;
     }
 
@@ -97,7 +119,7 @@ bool ConfigureCheats::SaveCheat(int row) {
         if (cheat_line.valid)
             continue;
 
-        auto answer = QMessageBox::warning(
+        auto answer = Popups::Warning(
             this, tr("Save Cheat"),
             tr("Cheat code line %1 is not valid.\nWould you like to ignore the error and continue?")
                 .arg(i + 1),
@@ -110,6 +132,9 @@ bool ConfigureCheats::SaveCheat(int row) {
                                                         ui->textCode->toPlainText().toStdString(),
                                                         ui->textNotes->toPlainText().toStdString());
 
+    if (!newly_created && static_cast<std::size_t>(row) < cheats.size()) {
+        cheat->SetEnabled(cheats[row]->IsEnabled());
+    }
     if (newly_created) {
         cheat_engine.AddCheat(std::move(cheat));
         newly_created = false;
@@ -121,6 +146,7 @@ bool ConfigureCheats::SaveCheat(int row) {
     int previous_row = ui->tableCheats->currentRow();
     int previous_col = ui->tableCheats->currentColumn();
     LoadCheats();
+    const QSignalBlocker blocker(ui->tableCheats);
     ui->tableCheats->setCurrentCell(previous_row, previous_col);
 
     edited = false;
@@ -134,9 +160,11 @@ void ConfigureCheats::OnRowSelected(int row, int column) {
         return;
     }
     if (edited && !CheckSaveCheat()) {
+        const QSignalBlocker blocker(ui->tableCheats);
         ui->tableCheats->setCurrentCell(last_row, last_col);
         return;
     }
+    const QSignalBlocker blocker(ui->tableCheats);
     if (static_cast<std::size_t>(row) < cheats.size()) {
         if (newly_created) {
             // Remove the newly created dummy item
@@ -167,6 +195,13 @@ void ConfigureCheats::OnCheckChanged(int state) {
     int row = static_cast<int>(checkbox->property("row").toInt());
     cheats[row]->SetEnabled(state);
     cheat_engine.SaveCheatFile(title_id);
+    if (last_row >= 0 && ui->tableCheats->currentRow() != last_row) {
+        // The fields still show this one, and its buttons are for it
+        const QSignalBlocker blocker(ui->tableCheats);
+        const int place = ui->tableCheats->verticalScrollBar()->value();
+        ui->tableCheats->setCurrentCell(last_row, last_col);
+        ui->tableCheats->verticalScrollBar()->setValue(place);
+    }
 }
 
 void ConfigureCheats::OnTextEdited() {
@@ -178,11 +213,12 @@ void ConfigureCheats::OnDeleteCheat() {
     if (newly_created) {
         newly_created = false;
     } else {
-        cheat_engine.RemoveCheat(ui->tableCheats->currentRow());
+        cheat_engine.RemoveCheat(last_row);
         cheat_engine.SaveCheatFile(title_id);
     }
 
     LoadCheats();
+    const QSignalBlocker blocker(ui->tableCheats);
     if (cheats.empty()) {
         ui->lineName->clear();
         ui->textCode->clear();
@@ -211,7 +247,7 @@ void ConfigureCheats::OnDeleteCheat() {
 
 bool ConfigureCheats::ApplyConfiguration() {
     if (edited) {
-        return SaveCheat(ui->tableCheats->currentRow());
+        return SaveCheat(last_row);
     }
     return true;
 }
@@ -221,6 +257,7 @@ void ConfigureCheats::OnAddCheat() {
         return;
     }
 
+    const QSignalBlocker blocker(ui->tableCheats);
     int row = ui->tableCheats->rowCount();
     ui->tableCheats->setRowCount(row + 1);
     ui->tableCheats->setCurrentCell(row, 1);

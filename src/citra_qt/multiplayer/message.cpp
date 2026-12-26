@@ -6,6 +6,7 @@
 #include <QString>
 
 #include "citra_qt/multiplayer/message.h"
+#include "citra_qt/popups.h"
 
 namespace NetworkMessage {
 const ConnectionError ErrorManager::USERNAME_NOT_VALID(
@@ -55,25 +56,25 @@ const ConnectionError ErrorManager::PERMISSION_DENIED(
 const ConnectionError ErrorManager::NO_SUCH_USER(QT_TR_NOOP(
     "The user you are trying to kick/ban could not be found.\nThey may have left the room."));
 
-static bool WarnMessage(const std::string& title, const std::string& text) {
-    return QMessageBox::Ok == QMessageBox::warning(nullptr, QObject::tr(title.c_str()),
-                                                   QObject::tr(text.c_str()),
-                                                   QMessageBox::Ok | QMessageBox::Cancel);
+static bool WarnMessage(QWidget* parent, const std::string& title, const std::string& text) {
+    return QMessageBox::Ok == Popups::Warning(parent, QObject::tr(title.c_str()),
+                                              QObject::tr(text.c_str()),
+                                              QMessageBox::Ok | QMessageBox::Cancel);
 }
 
-void ErrorManager::ShowError(const ConnectionError& e) {
-    QMessageBox::critical(nullptr, tr("Error"), tr(e.GetString().c_str()));
+void ErrorManager::ShowError(const ConnectionError& e, QWidget* parent) {
+    Popups::Critical(parent, tr("Error"), tr(e.GetString().c_str()));
 }
 
-bool WarnCloseRoom() {
+bool WarnCloseRoom(QWidget* parent) {
     return WarnMessage(
-        QT_TR_NOOP("Leave Room"),
+        parent, QT_TR_NOOP("Leave Room"),
         QT_TR_NOOP("You are about to close the room. Any network connections will be closed."));
 }
 
 bool WarnDisconnect() {
     return WarnMessage(
-        QT_TR_NOOP("Disconnect"),
+        nullptr, QT_TR_NOOP("Disconnect"),
         QT_TR_NOOP("You are about to leave the room. Any network connections will be closed."));
 }
 

@@ -7,6 +7,7 @@
 #include <QShortcut>
 #include <QTimer>
 #include <QWidget>
+#include "citra_qt/popups.h"
 #include "core/frontend/input.h"
 #include "hotkey_monitor.h"
 #include "hotkeys.h"
@@ -40,6 +41,9 @@ void ControllerHotkeyMonitor::removeButton(const QString& name) {
 }
 
 void ControllerHotkeyMonitor::checkAllButtons() {
+    // Like the shortcuts of the keyboard, they rest while a window waits for an answer. Stopping a
+    // game that waits for a text from the player would wait for ever.
+    const bool resting = Popups::IsOpen() || QApplication::activeModalWidget();
     // Controller Hotkeys
     for (auto& [name, it] : *m_buttons) {
         bool trigger = false;
@@ -61,7 +65,7 @@ void ControllerHotkeyMonitor::checkAllButtons() {
             released = !currentStatus && it.lastStatus;
             it.lastStatus = currentStatus;
         }
-        if (trigger) {
+        if (trigger && !resting) {
             if (it.hk->action) {
                 it.hk->action->trigger();
             }

@@ -4,6 +4,11 @@ add_executable(citra_meta
     precompiled_headers.h
 )
 
+# Ninja does not know which files a resource script takes in, and would keep an old icon
+set_source_files_properties(citra.rc PROPERTIES OBJECT_DEPENDS
+    "${PROJECT_SOURCE_DIR}/dist/azahar.ico;${PROJECT_SOURCE_DIR}/dist/azahar.manifest"
+)
+
 set_target_properties(citra_meta PROPERTIES OUTPUT_NAME "fusion3ds")
 
 if (BSD STREQUAL "NetBSD")

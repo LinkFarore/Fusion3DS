@@ -10,6 +10,9 @@
     <height>500</height>
    </rect>
   </property>
+  <property name="windowTitle">
+   <string>Touch from Buttons</string>
+  </property>
   <layout class="QVBoxLayout">
    <item>
     <layout class="QHBoxLayout" name="horizontalLayout">

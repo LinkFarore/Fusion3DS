@@ -75,6 +75,9 @@ signals:
     void AnnounceFailed(const Common::WebResult&);
 
 private:
+    /// If it is open, its questions and messages belong there
+    QWidget* ChatWindow() const;
+
     Core::System& system;
     Lobby* lobby = nullptr;
     HostRoomWindow* host_room = nullptr;

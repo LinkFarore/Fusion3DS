@@ -8,6 +8,7 @@
 #include <memory>
 #include <vector>
 #include <QDialog>
+#include <QTimer>
 #include <QValidator>
 #include "core/frontend/applets/swkbd.h"
 #include "core/frontend/input.h"
@@ -16,7 +17,6 @@ class QDialogButtonBox;
 class QLabel;
 class QLineEdit;
 class QPushButton;
-class QTimer;
 class QVBoxLayout;
 class QtKeyboard;
 
@@ -75,6 +75,9 @@ public:
     QtKeyboardDialog(QWidget* parent, QtKeyboard* keyboard);
     void Submit();
 
+protected:
+    void keyPressEvent(QKeyEvent* event) override;
+
 private:
     QDialogButtonBox* buttons;
     QLabel* label;
@@ -82,7 +85,7 @@ private:
     QVBoxLayout* layout;
     QtKeyboard* keyboard;
     QString text;
-    u8 button;
+    u8 button = 0; ///< As after Cancel, if it is closed in another way
 
     friend class QtKeyboard;
 };
@@ -92,6 +95,9 @@ class QtSoftwareKeyboardDialog final : public QDialog {
 
 public:
     QtSoftwareKeyboardDialog(QWidget* parent, QtKeyboard* keyboard);
+
+protected:
+    void keyPressEvent(QKeyEvent* event) override;
 
 private:
     void AppendText(const QString& value);
@@ -121,7 +127,7 @@ private:
     QTimer* controller_poll_timer;
     QtKeyboard* keyboard;
     QString text;
-    u8 button;
+    u8 button = 0; ///< As after Cancel, if it is closed in another way
     std::vector<std::vector<QPushButton*>> key_buttons;
     std::vector<std::vector<QPushButton*>> button_rows;
     SoftwareKeyboardInputInterpreter input_interpreter;
@@ -148,6 +154,8 @@ private:
     Q_INVOKABLE void OpenInputDialog();
     Q_INVOKABLE void OpenSoftwareKeyboardDialog();
     Q_INVOKABLE void ShowErrorDialog(QString message);
+    void TakeAnswer(const QDialog& dialog, const QLineEdit& field, const QString& text, u8 button);
+    void AskAgain();
 
     /// Index of the buttons
     u8 ok_id;
@@ -158,6 +166,9 @@ private:
 
     std::string result_text;
     int result_button;
+    QString typed; ///< In a keyboard that was closed without an answer
+    bool unanswered = false;
+    QTimer again;
 
     friend class QtKeyboardDialog;
     friend class QtSoftwareKeyboardDialog;

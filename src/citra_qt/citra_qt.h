@@ -135,7 +135,7 @@ public:
     explicit GMainWindow(Core::System& system);
     ~GMainWindow();
 
-    GameList* game_list;
+    GameList* game_list = nullptr;
     std::unique_ptr<PlayTime::PlayTimeManager> play_time_manager;
     RecompileDialog* recompile_dialog = nullptr;
 #ifdef ENABLE_DISCORD_RPC
@@ -239,6 +239,8 @@ private:
      * @return true if the user confirmed
      */
     bool ConfirmClose();
+    bool ConfirmExit(); ///< All that has to be asked before the program ends
+    bool IsConverting() const;
     bool ConfirmChangeGame();
     void closeEvent(QCloseEvent* event) override;
 
@@ -408,6 +410,10 @@ private:
     bool message_label_used_for_movie = false;
 
     MultiplayerState* multiplayer_state = nullptr;
+
+    enum class ExitState { None, Asking, Confirmed };
+    ExitState exit_state = ExitState::None;
+    int dumps = 0; ///< That are being written right now
 
     LedWidget* notification_led = nullptr;
 

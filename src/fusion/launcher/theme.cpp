@@ -381,6 +381,152 @@ QImage TileFromColors(const ConsoleTheme::Shaded& colors) {
     return tile;
 }
 
+// Folders. The console has pictures of 74x64 (closed) and 82x64 (open) for them and cuts them out
+// in these shapes. Fusion3DS draws its own in the same shapes.
+
+constexpr double FOLDER_STEP = 0.82 / 74; // One of these pixels, as a part of the tile
+
+struct FolderColors {
+    QColor dark, main, light;
+};
+
+QSizeF FolderSize(bool open) {
+    return QSizeF(open ? 82 : 74, 64);
+}
+
+/// The side at the back with its tab.
+QPainterPath FolderBack(bool open) {
+    const double left = open ? 5.5 : 1.5, right = open ? 76.5 : 72.5;
+    constexpr double TOP = 1, SHOULDER = 5.5, ROUND = 3;
+    QPainterPath path;
+    path.moveTo(left, 58);
+    path.lineTo(left, TOP + ROUND);
+    path.quadTo(left, TOP, left + ROUND, TOP);
+    path.lineTo(left + 24, TOP);
+    path.cubicTo(left + 28, TOP, left + 28, SHOULDER, left + 32, SHOULDER);
+    path.lineTo(right - ROUND, SHOULDER);
+    path.quadTo(right, SHOULDER, right, SHOULDER + ROUND);
+    path.lineTo(right, 58);
+    path.closeSubpath();
+    return path;
+}
+
+QPainterPath FolderFlap(bool open) {
+    QPainterPath path;
+    if (!open) {
+        path.addRoundedRect(QRectF(1, 9, 72, 54), 4, 4);
+        return path;
+    }
+    // It leans towards the player
+    path.moveTo(5, 21.5);
+    path.lineTo(77, 21.5);
+    path.quadTo(81, 21.5, 80.4, 25.5);
+    path.lineTo(76.2, 59.5);
+    path.quadTo(75.6, 63, 72, 63);
+    path.lineTo(10, 63);
+    path.quadTo(6.4, 63, 5.8, 59.5);
+    path.lineTo(1.6, 25.5);
+    path.quadTo(1, 21.5, 5, 21.5);
+    path.closeSubpath();
+    return path;
+}
+
+/// `art` is a picture from the console. Without one, the colors are used.
+QImage FolderPicture(const QImage& tile, bool open, const QImage& art, const FolderColors& colors) {
+    const double scale = FOLDER_STEP * TILE_SIZE;
+    const QSizeF size = FolderSize(open);
+    QImage picture(TILE_SIZE, TILE_SIZE, QImage::Format_ARGB32_Premultiplied);
+    picture.fill(Qt::transparent);
+    QPainter painter(&picture);
+    painter.setRenderHints(QPainter::Antialiasing | QPainter::SmoothPixmapTransform);
+    // Many tiles have a hole for the icon, and its edge would look out around the folder. A plate
+    // in the colors that the frame has above and below it closes it.
+    const auto frame = [&tile](double y) {
+        const QRect strip(TILE_SIZE * 3 / 8, static_cast<int>(TILE_SIZE * y), TILE_SIZE / 4,
+                          TILE_SIZE / 50);
+        return Average(tile.copy(strip).convertToFormat(QImage::Format_RGB32));
+    };
+    QLinearGradient plate(0, TILE_SIZE * 0.12, 0, TILE_SIZE * 0.88);
+    plate.setColorAt(0, frame(0.115));
+    plate.setColorAt(1, frame(0.875));
+    painter.setPen(Qt::NoPen);
+    painter.setBrush(plate);
+    for (const double more : {0.012, 0.008, 0.004, 0.0}) { // With soft edges
+        const double side = 0.374 + more;
+        painter.setOpacity(more > 0 ? 0.35 : 1);
+        painter.drawRoundedRect(QRectF(TILE_SIZE * (0.5 - side), TILE_SIZE * (0.5 - side),
+                                       TILE_SIZE * 2 * side, TILE_SIZE * 2 * side),
+                                TILE_SIZE * 0.075, TILE_SIZE * 0.075);
+    }
+    painter.translate((TILE_SIZE - size.width() * scale) / 2,
+                      (TILE_SIZE - size.height() * scale) / 2);
+    painter.scale(scale, scale);
+    const QPainterPath back = FolderBack(open), flap = FolderFlap(open);
+
+    // A soft shadow on the tile
+    const QPainterPath whole = back.united(flap);
+    painter.setBrush(Qt::NoBrush);
+    for (int i = 1; i <= 7; ++i) {
+        painter.setPen(
+            QPen(QColor(0, 0, 0, 15), i * 0.9, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+        painter.drawPath(whole.translated(0, 0.9));
+    }
+
+    if (!art.isNull()) {
+        QBrush brush(Enlarge(art, (size * scale).toSize(), true));
+        brush.setTransform(QTransform::fromScale(1 / scale, 1 / scale));
+        painter.setPen(Qt::NoPen);
+        painter.setBrush(brush);
+        painter.drawPath(whole);
+    } else {
+        QLinearGradient behind(0, 0, 0, open ? 24 : 12);
+        behind.setColorAt(0, colors.main);
+        behind.setColorAt(1, colors.dark);
+        painter.setPen(Qt::NoPen);
+        painter.setBrush(behind);
+        painter.drawPath(back);
+        QLinearGradient front(0, flap.boundingRect().top(), 0, 63);
+        front.setColorAt(0, colors.light);
+        front.setColorAt(0.5, colors.main);
+        front.setColorAt(1, Mix(colors.main, colors.dark, 0.35));
+        painter.setBrush(front);
+        painter.drawPath(flap);
+    }
+    // Light on the upper edges, and a thin line around everything
+    painter.setBrush(Qt::NoBrush);
+    if (art.isNull()) {
+        painter.save();
+        painter.setClipPath(back.subtracted(flap));
+        painter.setPen(QPen(QColor(255, 255, 255, 90), 1.6));
+        painter.drawPath(back.translated(0, 0.3));
+        painter.setClipPath(flap);
+        painter.setPen(QPen(QColor(255, 255, 255, 120), 1.6));
+        painter.drawPath(flap.translated(0, 0.3));
+        painter.restore();
+    }
+    painter.setPen(QPen(QColor(0, 0, 0, 70), 0.5));
+    painter.drawPath(whole);
+    if (art.isNull()) {
+        painter.setPen(QPen(QColor(0, 0, 0, 40), 0.4));
+        painter.drawPath(flap);
+    }
+    return picture;
+}
+
+void MakeFolders(Theme& theme, const FolderColors& colors, const QImage& closed = {},
+                 const QImage& open = {}) {
+    theme.folder = FolderPicture(theme.tile, false, closed, colors);
+    theme.folder_open = FolderPicture(theme.tile, true, open, colors);
+}
+
+/// The three from a light and a dark one, or from one alone.
+FolderColors FolderFrom(const Gradient& given, const QColor& other) {
+    if (given.top.isValid() && given.bottom.isValid()) {
+        return {Mix(given.bottom, Qt::black, 0.25), Mix(given.top, given.bottom, 0.5), given.top};
+    }
+    return {Mix(other, Qt::black, 0.32), other, Mix(other, Qt::white, 0.34)};
+}
+
 Theme::Motion ToMotion(ConsoleTheme::BottomFrame frame) {
     switch (frame) {
     case ConsoleTheme::BottomFrame::Scroll:
@@ -465,7 +611,18 @@ std::shared_ptr<Theme> LoadOwnFormat(const ThemeEntry& entry, Quality quality) {
     theme->card_text = color("card_text");
     theme->card_muted = color("card_muted");
     theme->accent = color("accent");
-    return complete ? theme : nullptr;
+    if (!complete) {
+        return nullptr;
+    }
+    // Only for themes that want something else than the accent
+    const FolderColors folders =
+        FolderFrom(ParseGradient(json.value(QLatin1String("folder"))), theme->accent);
+    theme->folder_panel = WithAlpha(Mix(folders.main, theme->panel, 0.4), 130);
+    theme->folder_border = WithAlpha(Mix(folders.light, theme->panel_border, 0.5), 190);
+    if (quality == Quality::Full) {
+        MakeFolders(*theme, folders);
+    }
+    return theme;
 }
 
 SoundStyle ParseStyle(const QString& name) {
@@ -674,6 +831,18 @@ QImage Enlarge(const QImage& picture, QSize size, bool smooth_steps) {
     return out;
 }
 
+QRectF FolderFront(bool open) {
+    const auto front = [](bool is_open) {
+        const QSizeF size = FolderSize(is_open);
+        const QRectF flap = FolderFlap(is_open).boundingRect();
+        return QRectF(0.5 + (flap.x() - size.width() / 2) * FOLDER_STEP,
+                      0.5 + (flap.y() - size.height() / 2) * FOLDER_STEP,
+                      flap.width() * FOLDER_STEP, flap.height() * FOLDER_STEP);
+    };
+    static const QRectF closed_front = front(false), open_front = front(true);
+    return open ? open_front : closed_front;
+}
+
 QString UserThemeFolder() {
     return QDir::cleanPath(
         QString::fromStdString(FileUtil::GetUserPath(FileUtil::UserPath::UserDir) + "themes"));
@@ -733,6 +902,8 @@ std::shared_ptr<Theme> MakeTheme(const ConsoleTheme& console, Quality quality) {
         ConsoleTheme::Cursor{{0, 120, 128}, {0, 176, 184}, {120, 232, 232}, {150, 240, 240}});
     const ConsoleTheme::Shaded file = console.file.value_or(
         ConsoleTheme::Shaded{{176, 180, 184}, {232, 234, 236}, {255, 255, 255}, {150, 154, 158}});
+    const ConsoleTheme::Shaded folder = console.folder.value_or(
+        ConsoleTheme::Shaded{{188, 140, 44}, {240, 200, 104}, {255, 234, 172}, {120, 90, 30}});
     const ConsoleTheme::Shaded inner = console.bottom_inner.value_or(
         ConsoleTheme::Shaded{{196, 200, 206}, {222, 225, 229}, {248, 249, 250}, {170, 174, 180}});
     const ConsoleTheme::Outer outer = console.bottom_outer.value_or(
@@ -759,35 +930,43 @@ std::shared_ptr<Theme> MakeTheme(const ConsoleTheme& console, Quality quality) {
     const ConsoleTheme::Title title = console.title.value_or(
         ConsoleTheme::Title{{250, 250, 250}, {255, 255, 255}, {190, 194, 200}, {50, 56, 64}});
 
-    const QImage bottom = ToQt(console.bottom), top = ToQt(console.top);
-    if (console.bottom_draw == ConsoleTheme::Draw::Picture && !bottom.isNull()) {
-        theme->home = EnlargeToHeight(bottom, height);
+    // The picture of the top screen, because it is larger. That of the bottom screen is only for
+    // themes without one.
+    const bool use_top = console.top_draw == ConsoleTheme::Draw::Picture && !console.top.Empty();
+    const bool use_bottom =
+        !use_top && console.bottom_draw == ConsoleTheme::Draw::Picture && !console.bottom.Empty();
+    const QImage picture = ToQt(use_top ? console.top : console.bottom);
+    if (use_top) {
+        theme->home = EnlargeToHeight(picture, height);
+        theme->home_motion = console.top_frame != ConsoleTheme::TopFrame::Single &&
+                                     picture.width() > picture.height() * 2
+                                 ? Theme::Motion::Pan
+                                 : Theme::Motion::Still;
+    } else if (use_bottom) {
+        theme->home = EnlargeToHeight(picture, height);
         theme->home_motion = ToMotion(console.bottom_frame);
-        const double shape = static_cast<double>(bottom.width()) / bottom.height();
+        const double shape = static_cast<double>(picture.width()) / picture.height();
         if ((theme->home_motion == Theme::Motion::Pan && shape < 2.0) ||
             (theme->home_motion != Theme::Motion::Pan && shape < 3.0)) {
             theme->home_motion = Theme::Motion::Still;
         }
+    } else if (console.top_color) {
+        const QColor color = ToQt(console.top_color->color);
+        theme->home =
+            PlainBackground(height, Mix(color, Qt::white, 0.25), Mix(color, Qt::black, 0.12),
+                            ToQt(console.top), console.top_color->pattern_opacity / 255.0);
     } else {
         theme->home = PlainBackground(height, ToQt(outer.light), ToQt(outer.main));
     }
-    if (preview) {
-        // Not in the preview
-    } else if (console.top_draw == ConsoleTheme::Draw::Picture && !top.isNull()) {
-        theme->details = EnlargeToHeight(top, height);
-        theme->details_motion =
-            console.top_frame != ConsoleTheme::TopFrame::Single && top.width() > top.height() * 2
-                ? Theme::Motion::Pan
-                : Theme::Motion::Still;
-    } else if (console.top_color) {
-        const QColor color = ToQt(console.top_color->color);
+    const bool one_picture =
+        theme->home_motion == Theme::Motion::Still || theme->home_motion == Theme::Motion::Pan;
+    if (!preview) {
+        // The page of a game does not change its picture, as pages do on the bottom screen
         theme->details =
-            PlainBackground(height, Mix(color, Qt::white, 0.25), Mix(color, Qt::black, 0.12), top,
-                            console.top_color->pattern_opacity / 255.0);
-    } else {
-        theme->details = theme->home_motion == Theme::Motion::Still
-                             ? theme->home
-                             : PlainBackground(height, ToQt(outer.light), ToQt(outer.main));
+            one_picture ? theme->home
+                        : EnlargeToHeight(picture.copy(0, 0, picture.width() / 3, picture.height()),
+                                          height);
+        theme->details_motion = one_picture ? theme->home_motion : Theme::Motion::Still;
     }
 
     if (!console.file_large.Empty()) {
@@ -797,10 +976,18 @@ std::shared_ptr<Theme> MakeTheme(const ConsoleTheme& console, Quality quality) {
     }
     theme->tile_icon = 48.0 / 72.0 * (TILE_SIZE - 2 * TILE_MARGIN) / TILE_SIZE;
 
-    const QColor behind = Average(bottom.isNull() ? theme->home : bottom);
+    const QColor behind = Average(use_top || use_bottom ? picture : theme->home);
     theme->panel = WithAlpha(ToQt(inner.main), 70);
     theme->panel_border = WithAlpha(ToQt(inner.light), 130);
     theme->slot = WithAlpha(Mix(ToQt(inner.dark), Qt::black, 0.2), 60);
+
+    const ConsoleTheme::Shaded inside = console.folder_background.value_or(inner);
+    theme->folder_panel = WithAlpha(ToQt(inside.main), 130);
+    theme->folder_border = WithAlpha(ToQt(inside.light), 190);
+    if (!preview) {
+        MakeFolders(*theme, {ToQt(folder.dark), ToQt(folder.main), ToQt(folder.light)},
+                    ToQt(console.folder_closed), ToQt(console.folder_open));
+    }
 
     const QColor bar = ToQt(corner.main);
     theme->bar = WithAlpha(bar, 235);
@@ -813,8 +1000,7 @@ std::shared_ptr<Theme> MakeTheme(const ConsoleTheme& console, Quality quality) {
     theme->title_text = Readable(own_title ? ToQt(title.text) : theme->bar_text,
                                  Mix(behind, title_bar, 235 / 255.0));
 
-    const QColor behind_details = Average(top.isNull() ? theme->home : top);
-    theme->text = Readable(Qt::white, behind_details, 3.0);
+    theme->text = Readable(Qt::white, behind, 3.0);
     theme->text_shadow =
         WithAlpha(Luminance(theme->text) > 0.5 ? QColor(Qt::black) : QColor(Qt::white), 130);
 
@@ -831,7 +1017,7 @@ std::shared_ptr<Theme> MakeTheme(const ConsoleTheme& console, Quality quality) {
     theme->button_border = WithAlpha(ToQt(open.light), 200);
 
     const QColor card = own_title ? ToQt(title.main) : ToQt(inner.main);
-    const QColor card_seen = Mix(behind_details, card, 0.9);
+    const QColor card_seen = Mix(behind, card, 0.9);
     theme->card = WithAlpha(card, 230);
     theme->card_text = Readable(own_title ? ToQt(title.text) : QColor(Qt::black), card_seen, 7.0);
     theme->card_muted = Readable(Mix(theme->card_text, card, 0.35), card_seen);

@@ -28,8 +28,7 @@ ConfigureGraphics::ConfigureGraphics(QString gl_renderer, std::span<const QStrin
     // Set the index to -1 to ensure the below lambda is called with setCurrentIndex
     ui->graphics_api_combo->setCurrentIndex(-1);
 
-    const auto width = static_cast<int>(QString::fromStdString("000000000").size() * 6);
-    ui->delay_render_display_label->setMinimumWidth(width);
+    ConfigurationShared::KeepRoomFor(ui->delay_render_display_label, {QStringLiteral("00.000 ms")});
     ui->delay_render_combo->setVisible(!Settings::IsConfiguringGlobal());
 
     auto graphics_api_combo_model =
@@ -131,6 +130,8 @@ void ConfigureGraphics::SetConfiguration() {
             ui->delay_render_combo->setCurrentIndex(1);
             ui->delay_render_slider->setEnabled(true);
         }
+        // SetHighlight has shown it
+        SetPhysicalDeviceComboVisibility(ui->graphics_api_combo->currentIndex());
     } else {
         ui->graphics_api_combo->setCurrentIndex(
             static_cast<int>(Settings::values.graphics_api.GetValue()));

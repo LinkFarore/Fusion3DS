@@ -58,7 +58,7 @@ CubebSink::CubebSink(std::string_view target_device_name) : impl(std::make_uniqu
 
     cubeb_devid output_device = nullptr;
     if (target_device_name != auto_device_name && !target_device_name.empty()) {
-        cubeb_device_collection collection;
+        cubeb_device_collection collection{};
         if (cubeb_enumerate_devices(impl->ctx, CUBEB_DEVICE_TYPE_OUTPUT, &collection) == CUBEB_OK) {
             const auto collection_end{collection.device + collection.count};
             const auto device{
@@ -177,7 +177,7 @@ std::vector<std::string> ListCubebSinkDevices() {
         return {};
     }
 
-    cubeb_device_collection collection;
+    cubeb_device_collection collection{};
     if (cubeb_enumerate_devices(ctx, CUBEB_DEVICE_TYPE_OUTPUT, &collection) == CUBEB_OK) {
         for (std::size_t i = 0; i < collection.count; i++) {
             const cubeb_device_info& device = collection.device[i];

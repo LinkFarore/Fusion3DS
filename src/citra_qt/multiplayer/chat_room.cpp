@@ -4,6 +4,7 @@
 
 #include <array>
 #include <future>
+#include <QApplication>
 #include <QColor>
 #include <QDesktopServices>
 #include <QFutureWatcher>
@@ -19,12 +20,30 @@
 #include "citra_qt/game_list_p.h"
 #include "citra_qt/multiplayer/chat_room.h"
 #include "citra_qt/multiplayer/message.h"
+#include "citra_qt/popups.h"
 #include "common/logging/log.h"
+#include "fusion/launcher/look.h"
+#include "fusion/launcher/style.h"
 #include "network/announce_multiplayer_session.h"
 #include "ui_chat_room.h"
 #ifdef ENABLE_WEB_SERVICE
 #include "web_service/web_backend.h"
 #endif
+
+namespace {
+
+/// The home screen has light and dark themes, and the text has to be readable on all of them.
+QString ReadableColor(const char* color) {
+    const QString name = QString::fromLatin1(color);
+    if (!Fusion::Launcher::CurrentStyle()) {
+        return name;
+    }
+    return Fusion::Launcher::Tone::Readable(QColor(name),
+                                            {QApplication::palette().color(QPalette::Base)}, 4.5)
+        .name();
+}
+
+} // Anonymous namespace
 
 class ChatMessage {
 public:
@@ -79,14 +98,14 @@ public:
 
         return QStringLiteral("[%1] <font color='%2'>&lt;%3&gt;</font> <font style='%4' "
                               "%5>%6</font>")
-            .arg(timestamp, QString::fromStdString(color), name.toHtmlEscaped(), style, text_color,
+            .arg(timestamp, ReadableColor(color), name.toHtmlEscaped(), style, text_color,
                  message.toHtmlEscaped());
     }
 
 private:
     static constexpr std::array<const char*, 16> player_color = {
         {"#0000FF", "#FF0000", "#8A2BE2", "#FF69B4", "#1E90FF", "#008000", "#00FF7F", "#B22222",
-         "#DAA520", "#FF4500", "#2E8B57", "#5F9EA0", "#D2691E", "#9ACD32", "#FF7F50", "FFFF00"}};
+         "#DAA520", "#FF4500", "#2E8B57", "#5F9EA0", "#D2691E", "#9ACD32", "#FF7F50", "#FFFF00"}};
     static constexpr char ping_color[] = "#FFFF00";
 
     QString timestamp;
@@ -107,7 +126,7 @@ public:
 
     QString GetSystemChatMessage() const {
         return QStringLiteral("[%1] <font color='%2'>* %3</font>")
-            .arg(timestamp, QString::fromStdString(system_color), message);
+            .arg(timestamp, ReadableColor(system_color), message);
     }
 
 private:
@@ -226,7 +245,8 @@ void ChatRoom::SendModerationRequest(Network::RoomMessageTypes type, const std::
                                    return member.nickname == nickname;
                                });
         if (it == members.end()) {
-            NetworkMessage::ErrorManager::ShowError(NetworkMessage::ErrorManager::NO_SUCH_USER);
+            NetworkMessage::ErrorManager::ShowError(NetworkMessage::ErrorManager::NO_SUCH_USER,
+                                                    this);
             return;
         }
         room->SendModerationRequest(type, nickname);
@@ -440,7 +460,7 @@ void ChatRoom::PopupContextMenu(const QPoint& menu_location) {
             if (block_list.count(nickname)) {
                 block_list.erase(nickname);
             } else {
-                QMessageBox::StandardButton result = QMessageBox::question(
+                QMessageBox::StandardButton result = Popups::Question(
                     this, tr("Block Player"),
                     tr("When you block a player, you will no longer receive chat messages from "
                        "them.<br><br>Are you sure you would like to block %1?")
@@ -463,15 +483,15 @@ void ChatRoom::PopupContextMenu(const QPoint& menu_location) {
 
         connect(kick_action, &QAction::triggered, [this, nickname] {
             QMessageBox::StandardButton result =
-                QMessageBox::question(this, tr("Kick Player"),
-                                      tr("Are you sure you would like to <b>kick</b> %1?")
-                                          .arg(QString::fromStdString(nickname)),
-                                      QMessageBox::Yes | QMessageBox::No);
+                Popups::Question(this, tr("Kick Player"),
+                                 tr("Are you sure you would like to <b>kick</b> %1?")
+                                     .arg(QString::fromStdString(nickname)),
+                                 QMessageBox::Yes | QMessageBox::No);
             if (result == QMessageBox::Yes)
                 SendModerationRequest(Network::IdModKick, nickname);
         });
         connect(ban_action, &QAction::triggered, [this, nickname] {
-            QMessageBox::StandardButton result = QMessageBox::question(
+            QMessageBox::StandardButton result = Popups::Question(
                 this, tr("Ban Player"),
                 tr("Are you sure you would like to <b>kick and ban</b> %1?\n\nThis would "
                    "ban both their forum username and their IP address.")
@@ -482,5 +502,5 @@ void ChatRoom::PopupContextMenu(const QPoint& menu_location) {
         });
     }
 
-    context_menu.exec(ui->player_view->viewport()->mapToGlobal(menu_location));
+    Popups::ShowMenu(this, context_menu, ui->player_view->viewport()->mapToGlobal(menu_location));
 }

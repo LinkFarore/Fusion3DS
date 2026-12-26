@@ -2,9 +2,18 @@
 // Licensed under GPLv3 or any later version
 // Refer to the LICENSE.txt file included.
 
-// Draws the home screen with made-up games into PNG files, to look at themes without any game:
-//   fusion_launcher_preview <folder> [--themes id,id] [--size 1280x720] [--rows 3] [--games 30]
-//                           [--pages games,details,themes] [--ratio 1] [--import file]
+// Draws the home screen with made-up games into PNG files, to look at themes
+// without any game:
+//   fusion_launcher_preview <folder> [--themes id,id] [--size 1280x720] [--rows
+//   3] [--games 30]
+//                           [--pages games,details,themes] [--ratio 1]
+//                           [--import file]
+// More pages: folders (the grid with folders in it), folder (an open one),
+// empty (one without games), drag (a tile in the player's hand) and drop (over
+// a folder, over a game and on the way out of a folder). With any of these, the
+// other pages show the folders, too. "controls" has all controls of windows in
+// all states, and prints texts that are hard to read in the colors of a theme.
+// "switch" goes through the themes while windows and menus are open.
 
 #include <array>
 #include <cmath>
@@ -13,12 +22,18 @@
 #include <QCommandLineParser>
 #include <QDir>
 #include <QElapsedTimer>
+#include <QEventLoop>
 #include <QKeyEvent>
+#include <QMouseEvent>
 #include <QPainter>
 #include <QPainterPath>
+#include <QTimer>
 #include "common/file_util.h"
 #include "common/logging/backend.h"
+#include "controls.h"
+#include "fusion/launcher/arrangement.h"
 #include "fusion/launcher/home_screen.h"
+#include "fusion/launcher/style.h"
 
 using namespace Fusion::Launcher;
 
@@ -102,6 +117,57 @@ std::vector<Game> MakeGames(int count) {
     return games;
 }
 
+/// An own order with folders in it, in the file that the home screen reads.
+void WriteFolders(const std::string& path, const std::vector<Game>& games) {
+    std::vector<Arrangement::GameFile> files;
+    std::vector<int> order;
+    for (const Game& game : games) {
+        order.push_back(static_cast<int>(files.size()));
+        files.push_back({game.path.toStdString(), game.program_id});
+    }
+    Arrangement arrangement;
+    arrangement.Update(std::move(files), order, true);
+    const auto fill = [&](const char* name, int place, std::initializer_list<int> inside) {
+        const int folder = arrangement.MakeFolder(name, place);
+        for (const int game : inside) {
+            arrangement.Move({.folder = 0, .game = game}, folder, 1000);
+        }
+    };
+    fill("Role Playing", 2, {3, 9, 12, 14, 17, 18, 19});
+    fill("Puzzles", 4, {11, 13});
+    fill("Racing", 9, {7});
+    fill("To Finish", 10, {15, 16, 20});
+    fill("Empty One", 13, {});
+    arrangement.SetOrder(arrangement.Grid());
+    SaveArrangement(path, arrangement.Write());
+}
+
+void Wait(int milliseconds) {
+    QEventLoop loop;
+    QTimer::singleShot(milliseconds, &loop, &QEventLoop::quit);
+    loop.exec();
+}
+
+void Mouse(QWidget& widget, QEvent::Type type, const QPointF& position) {
+    const Qt::MouseButton button = type == QEvent::MouseMove ? Qt::NoButton : Qt::LeftButton;
+    const Qt::MouseButtons held =
+        type == QEvent::MouseButtonRelease ? Qt::NoButton : Qt::LeftButton;
+    QMouseEvent event(type, position, widget.mapToGlobal(position), button, held, Qt::NoModifier);
+    QCoreApplication::sendEvent(&widget, &event);
+}
+
+/// Takes the tile at one place and holds it at another one.
+void Drag(QWidget& widget, const QPointF& from, const QPointF& to, int rest) {
+    Wait(300); // Right after a change of the page, clicks do not count
+    Mouse(widget, QEvent::MouseButtonPress, from);
+    Wait(450);
+    for (int i = 1; i <= 8; ++i) {
+        Mouse(widget, QEvent::MouseMove, from + (to - from) * i / 8);
+        Wait(12);
+    }
+    Wait(rest);
+}
+
 } // Anonymous namespace
 
 int main(int argc, char** argv) {
@@ -134,7 +200,8 @@ int main(int argc, char** argv) {
         QElapsedTimer clock;
         clock.start();
         const ImportResult result = ImportThemes(parser.value(import).split(QLatin1Char(',')));
-        std::printf("added %zu, there %d, encrypted %d, damaged %d, not written %d in %lld ms\n",
+        std::printf("added %zu, there %d, encrypted %d, damaged %d, not written %d "
+                    "in %lld ms\n",
                     result.added.size(), result.already_there, result.encrypted, result.damaged,
                     result.not_written, static_cast<long long>(clock.elapsed()));
     }
@@ -149,10 +216,26 @@ int main(int argc, char** argv) {
             }
         }
     }
+    // Nothing is changed in a folder with themes that is only looked at
+    const QString config = folder.absoluteFilePath(QStringLiteral("config")) + QLatin1Char('/');
+    folder.mkpath(QStringLiteral("config"));
+    FileUtil::UpdateUserPath(FileUtil::UserPath::ConfigDir, config.toStdString());
+    const std::string arrangement_file = config.toStdString() + "home_screen.json";
+    FileUtil::Delete(arrangement_file);
+    const QStringList wanted = parser.value(pages).split(QLatin1Char(','));
+    const auto wants = [&wanted](const char* page) { return wanted.contains(QLatin1String(page)); };
+    const bool with_folders =
+        wants("folders") || wants("folder") || wants("empty") || wants("drag") || wants("drop");
+    const std::vector<Game> games = MakeGames(parser.value(count).toInt());
+    if (with_folders) {
+        WriteFolders(arrangement_file, games);
+    }
+
     const QStringList parts = parser.value(size).split(QLatin1Char('x'));
     HomeOptions options;
     options.theme = ids.front();
     options.rows = parser.value(rows).toInt();
+    options.sort = with_folders ? SortOrder::Own : SortOrder::Title;
     HomeScreen home(options, [](const Game& game) {
         GameDetails details;
         details.play_time =
@@ -165,8 +248,17 @@ int main(int argc, char** argv) {
     });
     home.resize(parts[0].toInt(), parts[1].toInt());
     home.show();
-    home.SetGames(MakeGames(parser.value(count).toInt()), true);
-    const QStringList wanted = parser.value(pages).split(QLatin1Char(','));
+    home.SetGames(games, true);
+    if (wanted.contains(QStringLiteral("switch"))) {
+        std::vector<Theme> list;
+        for (const QString& id : ids) {
+            home.SetTheme(id);
+            list.push_back(*home.CurrentTheme());
+        }
+        for (const QString& line : CheckSwitching(list)) {
+            std::printf("%s\n", line.toUtf8().constData());
+        }
+    }
     for (const QString& id : ids) {
         home.SetTheme(id);
         home.Settle();
@@ -182,7 +274,7 @@ int main(int argc, char** argv) {
             QKeyEvent down(QEvent::KeyPress, key, Qt::NoModifier);
             QCoreApplication::sendEvent(&home, &down);
         };
-        if (wanted.contains(QStringLiteral("games"))) {
+        if (wants("games")) {
             if (parser.value(count).toInt() > 8) {
                 home.OpenGame(QStringLiteral("/games/4.cci"));
                 home.Settle();
@@ -201,17 +293,111 @@ int main(int argc, char** argv) {
             std::printf("%.2f ms for a picture\n",
                         static_cast<double>(clock.nsecsElapsed()) / 1e6 / frames);
         }
-        if (wanted.contains(QStringLiteral("details"))) {
+        const auto tile = [&home](const char* title) {
+            return home.TileOf(QString::fromUtf8(title));
+        };
+        const auto in_sight = [&home](const QRectF& area) {
+            return !area.isEmpty() && home.rect().contains(area.center().toPoint());
+        };
+        const auto show = [&](const char* title) {
+            press(Qt::Key_Home);
+            home.Settle();
+            for (int i = 0; i < 100 && !in_sight(tile(title)); ++i) {
+                press(Qt::Key_Right);
+                home.Settle();
+            }
+            return tile(title);
+        };
+        // The game to drag to `target`: this one if it can be seen, otherwise one
+        // that is near
+        const auto game_for = [&](const char* title, const QRectF& target) {
+            QRectF best = tile(title);
+            double way = in_sight(best) ? 0 : 1e9;
+            for (const Game& game : games) {
+                const QRectF area = home.TileOf(game.title);
+                const double length = (area.center() - target.center()).manhattanLength();
+                if (in_sight(area) && length > 1 && length < way) {
+                    best = area;
+                    way = length;
+                }
+            }
+            return best.center();
+        };
+        const auto open = [&](const char* title) {
+            const QPointF place = show(title).center();
+            Wait(300);
+            Mouse(home, QEvent::MouseButtonPress, place);
+            Mouse(home, QEvent::MouseButtonRelease, place);
+            home.Settle();
+        };
+        const auto put_back = [&] {
+            press(Qt::Key_Escape);
+            Mouse(home, QEvent::MouseButtonRelease, {});
+            home.Settle();
+        };
+        if (wants("folders")) {
+            show("Role Playing");
+            save("folders");
+        }
+        if (wants("folder")) {
+            open("Role Playing");
+            save("folder");
+            press(Qt::Key_Escape);
+            home.Settle();
+        }
+        if (wants("empty")) {
+            open("Empty One");
+            save("empty");
+            press(Qt::Key_Escape);
+            home.Settle();
+        }
+        if (wants("drag")) {
+            const QRectF to = show("Little Lantern");
+            Drag(home, game_for("Paper Kingdom", to),
+                 to.topLeft() + QPointF(to.width() * 0.1, to.height() * 0.6), 400);
+            save("drag");
+            put_back();
+        }
+        if (wants("drop")) {
+            QRectF to = show("Puzzles");
+            Drag(home, game_for("Paper Kingdom", to), to.center(), 300);
+            save("drop-folder");
+            put_back();
+            to = show("Little Lantern"); // Beside another game, also in a grid with one row
+            Drag(home, game_for("Paper Kingdom", to), to.center(), 600);
+            save("drop-game");
+            put_back();
+            open("Role Playing");
+            to = tile("Moss & Marble");
+            Drag(home, to.center(), to.topLeft() + QPointF(180, -46) * (to.left() / 48), 300);
+            save("drop-out");
+            put_back();
+            press(Qt::Key_Escape);
+            home.Settle();
+        }
+        if (wants("details")) {
             home.OpenGame(QStringLiteral("/games/0.cci"));
             save("details");
             press(Qt::Key_Escape);
             home.Settle();
         }
-        if (wanted.contains(QStringLiteral("themes"))) {
+        if (wants("themes")) {
             home.OpenThemes();
             save("themes");
             press(Qt::Key_Escape);
             home.Settle();
+        }
+        if (wanted.contains(QStringLiteral("controls"))) {
+            QElapsedTimer clock;
+            clock.start();
+            UseStyle(*home.CurrentTheme());
+            const double used = static_cast<double>(clock.nsecsElapsed()) / 1e6;
+            const QString file = folder.filePath(name + QStringLiteral("-controls.png"));
+            PaintControls().save(file);
+            std::printf("%s (%.1f ms to change the style)\n", file.toUtf8().constData(), used);
+            for (const QString& line : CheckLook(CurrentStyle()->GetLook())) {
+                std::printf("  %s\n", line.toUtf8().constData());
+            }
         }
     }
     return 0;

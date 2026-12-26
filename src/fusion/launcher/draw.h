@@ -26,6 +26,9 @@ enum class Glyph {
     Right,
     Plus,
     Folder,
+    NewFolder,
+    Pencil,
+    Out,
     Play,
     Lightning,
     More,
@@ -34,6 +37,9 @@ enum class Glyph {
     Note,
     Speaker,
     Close,
+    Console,
+    Picture,
+    Controller,
 };
 
 /// Fills a square area with a symbol.

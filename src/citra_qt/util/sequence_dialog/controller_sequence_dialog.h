@@ -6,6 +6,7 @@
 
 #include <memory>
 #include <QDialog>
+#include <QElapsedTimer>
 #include <QLabel>
 #include "common/param_package.h"
 #include "input_common/main.h"
@@ -29,4 +30,5 @@ private:
     bool focusNextPrevChild(bool next) override;
     std::vector<std::unique_ptr<InputCommon::Polling::DevicePoller>> device_pollers;
     std::unique_ptr<QTimer> poll_timer;
+    QElapsedTimer since_input;
 };

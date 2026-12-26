@@ -10,6 +10,7 @@
 #include <QDialogButtonBox>
 #include <QGridLayout>
 #include <QHBoxLayout>
+#include <QKeyEvent>
 #include <QLabel>
 #include <QLineEdit>
 #include <QMessageBox>
@@ -19,6 +20,7 @@
 #include <QTimer>
 #include <QVBoxLayout>
 #include "citra_qt/applets/swkbd.h"
+#include "citra_qt/popups.h"
 #include "citra_qt/uisettings.h"
 #include "common/param_package.h"
 #include "common/settings.h"
@@ -77,8 +79,8 @@ QString GetValidationErrorMessage(Frontend::ValidationError error, int max_text_
 }
 
 void ShowValidationError(QWidget* parent, Frontend::ValidationError error, int max_text_length) {
-    QMessageBox::critical(parent, QObject::tr("Validation error"),
-                          GetValidationErrorMessage(error, max_text_length));
+    Popups::Critical(parent, QObject::tr("Validation error"),
+                     GetValidationErrorMessage(error, max_text_length));
 }
 
 QString GetButtonText(const Frontend::KeyboardConfig& config, std::size_t index,
@@ -180,6 +182,15 @@ std::vector<SoftwareKeyboardInputInterpreter::Action> SoftwareKeyboardInputInter
     return actions;
 }
 
+/// A game that offers only OK waits until it has a text.
+static bool NeedsText(const Frontend::KeyboardConfig& config) {
+    return config.button_config == Frontend::ButtonConfig::Single;
+}
+
+static bool IgnoresEscape(const QKeyEvent& event, const Frontend::KeyboardConfig& config) {
+    return event.matches(QKeySequence::Cancel) && NeedsText(config);
+}
+
 QtKeyboardDialog::QtKeyboardDialog(QWidget* parent, QtKeyboard* keyboard_)
     : QDialog(parent), keyboard(keyboard_) {
     using namespace Frontend;
@@ -225,6 +236,13 @@ QtKeyboardDialog::QtKeyboardDialog(QWidget* parent, QtKeyboard* keyboard_)
     layout->addWidget(line_edit);
     layout->addWidget(buttons);
     setLayout(layout);
+    line_edit->setText(keyboard->typed);
+}
+
+void QtKeyboardDialog::keyPressEvent(QKeyEvent* event) {
+    if (!IgnoresEscape(*event, keyboard->config)) {
+        QDialog::keyPressEvent(event);
+    }
 }
 
 void QtKeyboardDialog::Submit() {
@@ -357,6 +375,7 @@ QtSoftwareKeyboardDialog::QtSoftwareKeyboardDialog(QWidget* parent, QtKeyboard* 
     layout->addLayout(keys);
     layout->addLayout(controls);
     setLayout(layout);
+    line_edit->setText(keyboard->typed);
     UpdateLengthLabel();
     SetSelectedButton(0, 0);
     line_edit->setFocus();
@@ -380,6 +399,12 @@ void QtSoftwareKeyboardDialog::AppendText(const QString& value) {
 
 void QtSoftwareKeyboardDialog::Backspace() {
     line_edit->backspace();
+}
+
+void QtSoftwareKeyboardDialog::keyPressEvent(QKeyEvent* event) {
+    if (!IgnoresEscape(*event, keyboard->config)) {
+        QDialog::keyPressEvent(event);
+    }
 }
 
 void QtSoftwareKeyboardDialog::Cancel() {
@@ -579,10 +604,16 @@ void QtSoftwareKeyboardDialog::PollControllerInput() {
     }
 }
 
-QtKeyboard::QtKeyboard(QWidget& parent_) : parent(parent_) {}
+QtKeyboard::QtKeyboard(QWidget& parent_) : parent(parent_) {
+    again.setSingleShot(true);
+    connect(&again, &QTimer::timeout, this, &QtKeyboard::AskAgain);
+    connect(&parent, SIGNAL(EmulationStopping()), &again, SLOT(stop()));
+}
 
 void QtKeyboard::Execute(const Frontend::KeyboardConfig& config) {
     SoftwareKeyboard::Execute(config);
+    data_ready = false;
+    typed.clear();
     if (this->config.button_config != Frontend::ButtonConfig::None) {
         ok_id = static_cast<u8>(this->config.button_config);
     }
@@ -591,7 +622,36 @@ void QtKeyboard::Execute(const Frontend::KeyboardConfig& config) {
     } else {
         QMetaObject::invokeMethod(this, "OpenInputDialog", Qt::BlockingQueuedConnection);
     }
-    Finalize(result_text, result_button);
+    if (!unanswered) {
+        Finalize(result_text, result_button);
+    }
+}
+
+void QtKeyboard::TakeAnswer(const QDialog& dialog, const QLineEdit& field, const QString& text,
+                            u8 button) {
+    result_text = text.toStdString();
+    result_button = button;
+    // Closed in another way than with its buttons, such as with the main window, which then stayed
+    unanswered = dialog.result() != QDialog::Accepted && NeedsText(config);
+    if (unanswered) {
+        typed = field.text();
+        again.start(200);
+    }
+}
+
+void QtKeyboard::AskAgain() {
+    if (Popups::IsOpen()) { // The question whether to exit
+        again.start(200);
+        return;
+    }
+    if (UISettings::values.use_on_screen_software_keyboard.GetValue()) {
+        OpenSoftwareKeyboardDialog();
+    } else {
+        OpenInputDialog();
+    }
+    if (!unanswered) {
+        Finalize(result_text, result_button);
+    }
 }
 
 void QtKeyboard::ShowError(const std::string& error) {
@@ -605,10 +665,9 @@ void QtKeyboard::OpenInputDialog() {
     dialog.setWindowFlags(dialog.windowFlags() &
                           ~(Qt::WindowCloseButtonHint | Qt::WindowContextHelpButtonHint));
     dialog.setWindowModality(Qt::WindowModal);
-    dialog.exec();
+    Popups::Exec(dialog);
 
-    result_text = dialog.text.toStdString();
-    result_button = dialog.button;
+    TakeAnswer(dialog, *dialog.line_edit, dialog.text, dialog.button);
     LOG_INFO(Frontend, "SWKBD input dialog finished, text={}, button={}", result_text,
              result_button);
 }
@@ -618,14 +677,13 @@ void QtKeyboard::OpenSoftwareKeyboardDialog() {
     dialog.setWindowFlags(dialog.windowFlags() &
                           ~(Qt::WindowCloseButtonHint | Qt::WindowContextHelpButtonHint));
     dialog.setWindowModality(Qt::WindowModal);
-    dialog.exec();
+    Popups::Exec(dialog);
 
-    result_text = dialog.text.toStdString();
-    result_button = dialog.button;
+    TakeAnswer(dialog, *dialog.line_edit, dialog.text, dialog.button);
     LOG_INFO(Frontend, "SWKBD software keyboard dialog finished, text={}, button={}", result_text,
              result_button);
 }
 
 void QtKeyboard::ShowErrorDialog(QString message) {
-    QMessageBox::critical(&parent, tr("Software Keyboard"), message);
+    Popups::Critical(&parent, tr("Software Keyboard"), message);
 }

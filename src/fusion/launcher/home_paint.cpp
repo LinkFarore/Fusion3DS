@@ -22,6 +22,11 @@ namespace {
 
 constexpr double SEARCH_WIDTH = 330;
 constexpr double ROUND_BUTTON = 42;
+constexpr double HEADER_HEIGHT = 48;  // Of the tab of an open folder
+constexpr double HEADER_SLOPE = 34;   // At its right side
+constexpr double CHOSEN_LIFT = 0.035; // How much a tile under the mouse grows
+constexpr int FOLDER_COLUMNS = 3;     // Of the small icons on a folder
+constexpr int FOLDER_ICONS = 2 * FOLDER_COLUMNS;
 
 QColor Faded(QColor color, double alpha) {
     color.setAlphaF(static_cast<float>(color.alphaF() * std::clamp(alpha, 0.0, 1.0)));
@@ -32,6 +37,21 @@ QRectF Between(const QRectF& a, const QRectF& b, double t) {
     return QRectF(a.x() + (b.x() - a.x()) * t, a.y() + (b.y() - a.y()) * t,
                   a.width() + (b.width() - a.width()) * t,
                   a.height() + (b.height() - a.height()) * t);
+}
+
+/// A small icon on a folder, as parts of its tile. `open` is how far the folder is open.
+QRectF FolderIcon(int index, double open) {
+    const QRectF front = Between(FolderFront(false), FolderFront(true), open);
+    const double side = front.height() * 0.375, space = front.height() * 0.05;
+    const double left =
+        front.center().x() - (FOLDER_COLUMNS * side + (FOLDER_COLUMNS - 1) * space) / 2;
+    return QRectF(left + index % FOLDER_COLUMNS * (side + space),
+                  front.top() + front.height() * 0.105 + index / FOLDER_COLUMNS * (side + space),
+                  side, side);
+}
+
+QRectF Around(const QPointF& center, double side) {
+    return QRectF(center.x() - side / 2, center.y() - side / 2, side, side);
 }
 
 /// Breaks a text into lines, the last one shortened with dots.
@@ -61,8 +81,8 @@ QStringList Lines(const QString& text, const QFont& font, double width, int max_
 
 int HomeScreen::Columns() const {
     // One more place adds games
-    const int places =
-        static_cast<int>(shown.size()) + (search && search->text().isEmpty() ? 1 : 0);
+    const int places = static_cast<int>(shown.size()) +
+                       (search && search->text().isEmpty() && ShownFolder() == 0 ? 1 : 0);
     return (places + options.rows - 1) / options.rows;
 }
 
@@ -132,7 +152,8 @@ void HomeScreen::Arrange() {
     unit = raw < 1 ? std::max(0.55, raw) : 1 + (raw - 1) * 0.8;
 
     const double bar = 58 * unit, foot = 54 * unit;
-    const double top = bar + 13 * unit;
+    const bool inside = search && ShownFolder() != 0; // The panel gets a tab with its name
+    const double top = bar + (inside ? 9 + HEADER_HEIGHT : 13) * unit;
     panel = QRectF(24 * unit, top, width() + 60 * unit, height() - top - foot - 14 * unit);
     pad = 14 * unit;
     gap = 3 * unit;
@@ -159,6 +180,31 @@ void HomeScreen::Arrange() {
     spots = &layouts[static_cast<std::size_t>(page)];
 }
 
+void HomeScreen::ArrangeHeader() {
+    header = {};
+    if (ShownFolder() == 0) {
+        return;
+    }
+    const double round = 38 * unit, space = 8 * unit, inset = 12 * unit;
+    const double glyphs = 82 * unit; // And the room around them
+    const double wanted = QFontMetricsF(Draw::Font(20 * unit, Draw::Weight::Heavy))
+                              .horizontalAdvance(FolderTitle(open_folder)) +
+                          glyphs;
+    const double most = std::max(120 * unit, std::min(520 * unit, width() - panel.left() -
+                                                                      2 * (round + space + inset) -
+                                                                      (HEADER_SLOPE + 10) * unit));
+    const double name = std::clamp(wanted, std::min(most, 236 * unit), most);
+    const double y = panel.top() - HEADER_HEIGHT * unit + 7 * unit;
+    double x = panel.left() + inset;
+    spots->push_back({FOLDER_BACK, QRectF(x, y, round, round), tr("Back to all games")});
+    x += round + space;
+    spots->push_back({FOLDER_NAME, QRectF(x, y, name, round), tr("Rename this folder")});
+    x += name + space;
+    spots->push_back({FOLDER_MENU, QRectF(x, y, round, round), tr("More")});
+    header = QRectF(panel.left(), panel.top() - HEADER_HEIGHT * unit,
+                    x + round + inset - panel.left(), HEADER_HEIGHT * unit);
+}
+
 void HomeScreen::ArrangeGames() {
     const double bar = 58 * unit;
     if (panel.height() > 0) {
@@ -173,12 +219,12 @@ void HomeScreen::ArrangeGames() {
                 spots->push_back({FIRST_TILE + place, seen, {}});
             }
         }
-        if (search->text().isEmpty() && !shown.empty()) {
+        if (search->text().isEmpty() && !shown.empty() && ShownFolder() == 0) {
             spots->push_back({ADD_GAMES, TileArea(static_cast<int>(shown.size())),
                               tr("Add a folder with games")});
         }
     }
-    if (shown.empty() && complete && games.empty()) {
+    if (shown.empty() && complete && games.empty() && ShownFolder() == 0) {
         const double w = 260 * unit, h = 54 * unit;
         spots->push_back(
             {ADD_GAMES, QRectF((width() - w) / 2, panel.center().y() + 36 * unit, w, h), {}});
@@ -194,20 +240,23 @@ void HomeScreen::ArrangeGames() {
                           {}});
     }
 
+    ArrangeHeader();
+
     const double left_tab = 128 * unit, right_tab = 224 * unit;
     spots->push_back({MENU, QRectF(0, 0, 66 * unit, bar), tr("Menu")});
     spots->push_back({SETTINGS, QRectF(66 * unit, 0, 62 * unit, bar), tr("Settings")});
 
     const double round = ROUND_BUTTON * unit, space = 9 * unit;
-    const double room = width() - left_tab - right_tab - 24 * unit - 3 * (round + space);
+    const double room = width() - left_tab - right_tab - 24 * unit - 4 * (round + space);
     const double field = std::clamp(room, 90 * unit, SEARCH_WIDTH * unit);
-    double x = left_tab + (width() - left_tab - right_tab - field - 3 * (round + space)) / 2;
+    double x = left_tab + (width() - left_tab - right_tab - field - 4 * (round + space)) / 2;
     const double y = (bar - round) / 2 + 2 * unit;
     spots->push_back({SEARCH, QRectF(x, y, field, round), {}});
     x += field + space;
     for (const auto& [id, tip] :
          {std::pair{FAVORITES, only_favorites ? tr("Show all games") : tr("Show favorites only")},
-          std::pair{SORT, tr("Sort")}, std::pair{THEMES, tr("Themes")}}) {
+          std::pair{SORT, tr("Sort")}, std::pair{NEW_FOLDER, tr("New folder")},
+          std::pair{THEMES, tr("Themes")}}) {
         spots->push_back({id, QRectF(x, y, round, round), tip});
         x += round + space;
     }
@@ -383,30 +432,61 @@ bool HomeScreen::Dirty(const QRectF& area) const {
 
 void HomeScreen::ForgetPictures() {
     icon_cache.clear();
-    tile_frames.clear();
+    tile_pictures.clear();
+    held_shadow = {};
     home_backdrops = {};
     details_backdrop = {};
 }
 
-const QPixmap& HomeScreen::TileFrame(int pixels) {
-    if (hurried && !tile_frames.empty()) {
+const QPixmap& HomeScreen::TilePicture(TilePart part, int pixels) {
+    if (hurried) {
         // While the window changes its size, the picture of the size before is stretched
-        const auto nearest = std::ranges::min_element(
-            tile_frames, {}, [pixels](const auto& pair) { return std::abs(pair.first - pixels); });
-        return nearest->second;
+        const std::pair<TilePart, int>* nearest = nullptr;
+        for (const auto& [key, picture] : tile_pictures) {
+            if (key.first == part &&
+                (!nearest || std::abs(key.second - pixels) < std::abs(nearest->second - pixels))) {
+                nearest = &key;
+            }
+        }
+        if (nearest) {
+            return tile_pictures[*nearest];
+        }
     }
-    const auto it = tile_frames.find(pixels);
-    if (it != tile_frames.end()) {
+    if (const auto it = tile_pictures.find({part, pixels}); it != tile_pictures.end()) {
         return it->second;
     }
-    if (tile_frames.size() > 6) {
-        tile_frames.clear();
+    if (tile_pictures.size() > 18) {
+        tile_pictures.clear();
     }
-    return tile_frames
-        .emplace(pixels,
-                 QPixmap::fromImage(theme->tile.scaled(QSize(pixels, pixels), Qt::IgnoreAspectRatio,
-                                                       Qt::SmoothTransformation)))
+    const QImage& picture = part == TilePart::Frame    ? theme->tile
+                            : part == TilePart::Folder ? theme->folder
+                                                       : theme->folder_open;
+    return tile_pictures
+        .emplace(std::pair{part, pixels},
+                 QPixmap::fromImage(picture.scaled(QSize(pixels, pixels), Qt::IgnoreAspectRatio,
+                                                   Qt::SmoothTransformation)))
         .first->second;
+}
+
+const QPixmap& HomeScreen::HeldShadow() {
+    if (held_shadow.isNull()) {
+        constexpr int SIDE = 224, MARGIN = 32; // Of a tile of 160
+        QImage picture(SIDE, SIDE, QImage::Format_ARGB32_Premultiplied);
+        picture.fill(Qt::transparent);
+        QPainter painter(&picture);
+        painter.setRenderHint(QPainter::Antialiasing);
+        painter.setPen(Qt::NoPen);
+        for (int i = 0; i < MARGIN; ++i) {
+            const double inset = MARGIN * 0.3 + i;
+            const double round = 30 + MARGIN * 0.7 - i;
+            painter.setBrush(QColor(0, 0, 0, 1 + i * 9 / MARGIN)); // Fades away softly
+            painter.drawRoundedRect(QRectF(inset, inset, SIDE - 2 * inset, SIDE - 2 * inset), round,
+                                    round);
+        }
+        painter.end();
+        held_shadow = QPixmap::fromImage(picture);
+    }
+    return held_shadow;
 }
 
 const QPixmap& HomeScreen::Icon(int game, int pixels) {
@@ -441,7 +521,11 @@ const QPixmap& HomeScreen::Icon(int game, int pixels) {
                    Draw::Font(pixels * 0.5, Draw::Weight::Heavy), QColor(255, 255, 255, 220),
                    Qt::AlignCenter);
     } else {
-        painter.setBrush(QBrush(Enlarge(source, QSize(pixels, pixels), true)));
+        // Those on folders are smaller than the picture
+        painter.setBrush(QBrush(
+            pixels < source.width()
+                ? source.scaled(pixels, pixels, Qt::IgnoreAspectRatio, Qt::SmoothTransformation)
+                : Enlarge(source, QSize(pixels, pixels), true)));
         painter.drawRoundedRect(area, pixels * 0.07, pixels * 0.07);
     }
     painter.end();
@@ -451,16 +535,16 @@ const QPixmap& HomeScreen::Icon(int game, int pixels) {
     return *added;
 }
 
-void HomeScreen::PaintTile(QPainter& painter, const QRectF& area, int game, double lift) {
+void HomeScreen::PaintTile(QPainter& painter, const QRectF& area, int game, double scale) {
     const double ratio = devicePixelRatioF();
     const QPointF center = area.center();
-    const double side = area.width() * (1 + 0.035 * lift);
+    const double side = area.width() * scale;
     const int frame_pixels = std::max(1, static_cast<int>(std::lround(area.width() * ratio)));
     const int icon_pixels =
         std::max(1, static_cast<int>(std::lround(area.width() * theme->tile_icon * ratio)));
     const auto draw = [&](const QPixmap& picture, int pixels, double size) {
-        QRectF target(center.x() - size / 2, center.y() - size / 2, size, size);
-        if (lift == 0 && picture.width() == pixels) {
+        QRectF target = Around(center, size);
+        if (scale == 1 && picture.width() == pixels) {
             // On whole pixels, so that it stays sharp
             target = QRectF(std::round(target.x() * ratio) / ratio,
                             std::round(target.y() * ratio) / ratio, picture.width() / ratio,
@@ -468,8 +552,133 @@ void HomeScreen::PaintTile(QPainter& painter, const QRectF& area, int game, doub
         }
         painter.drawPixmap(target, picture, QRectF(picture.rect()));
     };
-    draw(TileFrame(frame_pixels), frame_pixels, side);
+    draw(TilePicture(TilePart::Frame, frame_pixels), frame_pixels, side);
     draw(Icon(game, icon_pixels), icon_pixels, side * theme->tile_icon);
+}
+
+void HomeScreen::PaintFolder(QPainter& painter, const QRectF& area, int folder, double scale,
+                             double open, int joined, double part) {
+    const double ratio = devicePixelRatioF();
+    const double opacity = painter.opacity();
+    const int pixels = std::max(1, static_cast<int>(std::lround(area.width() * ratio)));
+    const QRectF tile = Around(area.center(), area.width() * scale);
+    const auto draw = [&](TilePart which, double size, double alpha) {
+        if (alpha <= 0) {
+            return;
+        }
+        painter.setOpacity(opacity * alpha);
+        const QPixmap& picture = TilePicture(which, pixels);
+        QRectF target = Around(tile.center(), tile.width() * size);
+        if (scale == 1 && size == 1 && picture.width() == pixels) {
+            target = QRectF(std::round(target.x() * ratio) / ratio,
+                            std::round(target.y() * ratio) / ratio, picture.width() / ratio,
+                            picture.height() / ratio);
+        }
+        painter.drawPixmap(target, picture, QRectF(picture.rect()));
+    };
+    draw(TilePart::Frame, 1, 1);
+    const double grown = 0.7 + 0.3 * part;
+    draw(TilePart::Folder, grown, (1 - open) * part);
+    draw(TilePart::OpenFolder, grown, open * part);
+    painter.setOpacity(opacity);
+
+    const auto draw_icon = [&](int game, const QRectF& place) {
+        const QRectF target(tile.x() + place.x() * tile.width(),
+                            tile.y() + place.y() * tile.width(), place.width() * tile.width(),
+                            place.height() * tile.width());
+        // In the size that it has on a closed folder, and stretched from there
+        const double side = joined >= 0 && part < 0.5 ? theme->tile_icon : FolderIcon(0, 0).width();
+        const int icon_pixels =
+            std::max(4, static_cast<int>(std::lround(area.width() * side * ratio)));
+        const double round = target.width() * 0.09, edge = std::max(0.6, target.width() * 0.02);
+        painter.setPen(Qt::NoPen);
+        painter.setBrush(QColor(0, 0, 0, static_cast<int>(70 * part)));
+        painter.drawRoundedRect(target.adjusted(-edge, -edge, edge, edge * 2), round, round);
+        const QPixmap& icon = Icon(game, icon_pixels);
+        painter.drawPixmap(target, icon, QRectF(icon.rect()));
+    };
+    if (joined >= 0) {
+        const double side = theme->tile_icon;
+        draw_icon(joined, Between(Around(QPointF(0.5, 0.5), side), FolderIcon(0, open), part));
+        return;
+    }
+    const auto inside = contents.find(folder);
+    if (inside == contents.end()) {
+        return;
+    }
+    int index = 0;
+    for (const int game : inside->second) {
+        if (index == FOLDER_ICONS) {
+            break;
+        }
+        // One that is on its way to its place on the folder is not there yet
+        const bool comes = landing && landing->into == folder && landing->what.game == game &&
+                           landing->part.at < 0.8;
+        if (!comes) {
+            draw_icon(game, FolderIcon(index, open));
+        }
+        ++index;
+    }
+}
+
+void HomeScreen::PaintEntry(QPainter& painter, const QRectF& area, const Entry& entry,
+                            double scale) {
+    const auto aimed = aim_levels.empty() ? aim_levels.end() : aim_levels.find(KeyOf(entry));
+    const double level = aimed == aim_levels.end() ? 0.0 : aimed->second;
+    if (entry.folder != 0) {
+        PaintFolder(painter, area, entry.folder, scale * (1 + 0.06 * level), level);
+    } else if (entry.game >= 0 && level > 0) {
+        PaintFolder(painter, area, 0, scale * (1 + 0.06 * level), level, entry.game, level);
+    } else if (entry.game >= 0) {
+        PaintTile(painter, area, entry.game, scale);
+    }
+}
+
+void HomeScreen::PaintGap(QPainter& painter, const QRectF& area) {
+    const double inset = area.width() * 0.06;
+    const QRectF slot = area.adjusted(inset, inset, -inset, -inset);
+    painter.setPen(QPen(Faded(theme->cursor, 0.75), std::max(1.5, 2.4 * unit)));
+    painter.setBrush(theme->slot);
+    painter.drawRoundedRect(slot, slot.width() * 0.17, slot.width() * 0.17);
+}
+
+void HomeScreen::PaintInHand(QPainter& painter, const QPointF& center, const Entry& entry,
+                             double scale, double lift) {
+    if (lift > 0) {
+        // The shadow falls further the higher the tile is
+        const double side = cell * scale * 224 / 160;
+        const double opacity = painter.opacity();
+        painter.setOpacity(opacity * lift);
+        const QPixmap& shadow = HeldShadow();
+        painter.drawPixmap(Around(center + QPointF(0, cell * scale * 0.06 * lift), side), shadow,
+                           QRectF(shadow.rect()));
+        painter.setOpacity(opacity);
+    }
+    PaintEntry(painter, Around(center, cell), entry, scale);
+}
+
+void HomeScreen::PaintHeld(QPainter& painter) {
+    if (landing) {
+        const double part = 1 - std::pow(1 - landing->part.at, 3);
+        const bool vanishes = landing->into != 0 || PlaceOf(NameOf(landing->what)) < 0;
+        const double end = vanishes ? FolderIcon(0, 0).width() / theme->tile_icon : 1.0;
+        painter.setOpacity(vanishes ? 1 - std::clamp((landing->part.at - 0.45) / 0.5, 0.0, 1.0)
+                                    : 1.0);
+        landing->painted |= HeldRect(LandingCenter(), 1.1);
+        PaintInHand(painter, LandingCenter(), landing->what,
+                    landing->scale + (end - landing->scale) * part, landing->lift * (1 - part));
+        painter.setOpacity(1);
+    }
+    if (held) {
+        const QPointF center = HeldCenter();
+        const double scale = HeldScale();
+        held->painted |= HeldRect(center, scale);
+        PaintInHand(painter, center, held->what, scale, held->lift.Eased());
+        if (!held->by_pointer) {
+            Draw::Cursor(painter, Around(center, cell * scale), *theme,
+                         std::max(2.0, std::min(cell * 0.038, 9 * unit)), 1.0);
+        }
+    }
 }
 
 void HomeScreen::PaintBackdrop(QPainter& painter, const QImage& picture, Theme::Motion motion,
@@ -597,7 +806,7 @@ void HomeScreen::PaintTopBar(QPainter& painter) {
                  QRectF(field->area.left() + field->area.height() * 0.36,
                         field->area.center().y() - glass / 2, glass, glass),
                  Faded(theme->bar_text, 0.75));
-    for (const int id : {FAVORITES, SORT, THEMES}) {
+    for (const int id : {FAVORITES, SORT, NEW_FOLDER, THEMES}) {
         const Spot* spot = FindSpot(id);
         if (!spot) {
             continue;
@@ -609,36 +818,130 @@ void HomeScreen::PaintTopBar(QPainter& painter) {
     symbol(FAVORITES, only_favorites ? Draw::Glyph::Star : Draw::Glyph::StarOutline, 25,
            only_favorites ? Draw::ReadableOn(theme->accent) : theme->bar_text);
     symbol(SORT, Draw::Glyph::Sort, 23, theme->bar_text);
+    symbol(NEW_FOLDER, Draw::Glyph::NewFolder, 25,
+           Faded(theme->bar_text, ShownFolder() != 0 ? 0.35 : 1));
     symbol(THEMES, Draw::Glyph::Themes, 25, theme->bar_text);
 }
 
-void HomeScreen::PaintGames(QPainter& painter) {
-    Draw::Panel(painter, panel, 26 * unit, theme->panel, theme->panel_border, 2 * unit);
+void HomeScreen::PaintHeader(QPainter& painter) {
+    const Spot* const back = FindSpot(FOLDER_BACK);
+    const Spot* const name = FindSpot(FOLDER_NAME);
+    const Spot* const menu = FindSpot(FOLDER_MENU);
+    if (!back || !name || !menu) {
+        return;
+    }
+    const bool takes_out = held && held->by_pointer;
+    const bool aimed = takes_out && held->target.aim == Aim::Out;
+    for (const Spot* const spot : {back, name, menu}) {
+        Draw::Panel(painter, spot->area, spot->area.height() / 2, theme->bar,
+                    aimed && spot != menu ? theme->accent
+                                          : Faded(theme->bar_text, 0.12 + 0.2 * Hover(spot->id)),
+                    aimed && spot != menu ? 2.4 * unit : 1.4 * unit);
+    }
+    const auto symbol = [&](const Spot* spot, Draw::Glyph glyph, double size) {
+        size *= unit * (1 + 0.10 * Hover(spot->id) - 0.08 * Press(spot->id));
+        Draw::Symbol(painter, glyph, Around(spot->area.center(), size),
+                     Faded(theme->bar_text, 0.86 + 0.14 * Hover(spot->id)));
+    };
+    symbol(back, Draw::Glyph::Left, 22);
+    symbol(menu, Draw::Glyph::More, 22);
+
+    QColor color = theme->bar_text;
+    if (aimed) {
+        // Fills up until the folder closes
+        const double part =
+            std::clamp(static_cast<double>(held->target_age.elapsed()) / CARRY_MS, 0.0, 1.0);
+        painter.save();
+        QPainterPath pill;
+        pill.addRoundedRect(name->area, name->area.height() / 2, name->area.height() / 2);
+        painter.setClipPath(pill, Qt::IntersectClip);
+        painter.fillRect(QRectF(name->area.left(), name->area.top(), name->area.width() * part,
+                                name->area.height()),
+                         Faded(theme->accent, 0.35));
+        painter.restore();
+    }
+    const double glyph = 21 * unit;
+    const QRectF text = name->area.adjusted(43 * unit, 0, -36 * unit, 0);
+    const QPointF left(name->area.left() + 26 * unit, name->area.center().y());
+    if (takes_out) {
+        Draw::Symbol(painter, Draw::Glyph::Out, Around(left, glyph), color);
+        Draw::Text(painter, tr("Take it out"), text.adjusted(0, 0, 24 * unit, 0),
+                   Draw::Font(19 * unit, Draw::Weight::Heavy), color);
+        return;
+    }
+    Draw::Symbol(painter, Draw::Glyph::Folder, Around(left, glyph), Faded(color, 0.75));
+    Draw::Text(painter, FolderTitle(open_folder), text, Draw::Font(20 * unit, Draw::Weight::Heavy),
+               color);
+    Draw::Symbol(painter, Draw::Glyph::Pencil,
+                 Around(QPointF(name->area.right() - 20 * unit, left.y()), 16 * unit),
+                 Faded(color, 0.35 + 0.65 * Hover(FOLDER_NAME)));
+}
+
+void HomeScreen::PaintGrid(QPainter& painter) {
+    const bool inside_folder = !header.isEmpty();
+    QPainterPath plate;
+    if (inside_folder) {
+        // In the shape of a folder
+        const double round = 20 * unit, corner = 26 * unit, slope = HEADER_SLOPE * unit;
+        const double top = header.top();
+        plate.moveTo(panel.left(), panel.bottom() - corner);
+        plate.lineTo(panel.left(), top + round);
+        plate.quadTo(panel.left(), top, panel.left() + round, top);
+        plate.lineTo(header.right() - 4 * unit, top);
+        plate.cubicTo(header.right() + slope * 0.5, top, header.right() + slope * 0.4, panel.top(),
+                      header.right() + slope, panel.top());
+        plate.lineTo(panel.right(), panel.top());
+        plate.lineTo(panel.right(), panel.bottom());
+        plate.lineTo(panel.left() + corner, panel.bottom());
+        plate.quadTo(panel.left(), panel.bottom(), panel.left(), panel.bottom() - corner);
+        painter.setPen(QPen(theme->folder_border, 2 * unit));
+        painter.setBrush(theme->folder_panel);
+        painter.drawPath(plate);
+        PaintHeader(painter);
+    } else {
+        Draw::Panel(painter, panel, 26 * unit, theme->panel, theme->panel_border, 2 * unit);
+        plate.addRoundedRect(panel.adjusted(unit, unit, -unit, -unit), 25 * unit, 25 * unit);
+    }
 
     painter.save();
-    QPainterPath inside;
-    inside.addRoundedRect(panel.adjusted(unit, unit, -unit, -unit), 25 * unit, 25 * unit);
-    painter.setClipPath(inside, Qt::IntersectClip);
+    if (inside_folder) {
+        painter.setClipRect(panel.adjusted(unit, unit, 0, -unit), Qt::IntersectClip);
+    } else {
+        painter.setClipPath(plate, Qt::IntersectClip);
+    }
 
     const int first_column = std::max(0, static_cast<int>(scroll.at / (cell + gap)) - 1);
     const int columns = VisibleColumns() + 3;
+    const int first = first_column * options.rows, end = (first_column + columns) * options.rows;
     const int count = static_cast<int>(shown.size());
-    const bool can_add = search->text().isEmpty() && count > 0;
+    const bool can_add = search->text().isEmpty() && count > 0 && !inside_folder;
     const QRectF window(rect());
     const int flying = opened ? PlaceOf(opened->path) : -1;
-    for (int place = first_column * options.rows; place < (first_column + columns) * options.rows;
-         ++place) {
+    const auto seen = [&](const QRectF& area) {
+        const double grown = area.width() * 0.04;
+        return area.intersects(window) && Dirty(area.adjusted(-grown, -grown, grown, grown));
+    };
+    // The tile of the opened game flies between the grid and its page, and others between the grid
+    // and the player's hand
+    const auto away = [&](int place) {
+        return (to_details.at != 0 && place == flying) || (held && place == held->place) ||
+               (landing && EntryAt(place) == landing->what);
+    };
+    for (int place = first; place < end; ++place) {
         const QRectF area = TileArea(place);
-        const double lifted = area.width() * 0.02;
-        if (!area.intersects(window) || !Dirty(area.adjusted(-lifted, -lifted, lifted, lifted))) {
+        if (place < count) {
+            const Entry entry = EntryAt(place);
+            if (!seen(area) || slides.contains(KeyOf(entry))) {
+                continue;
+            }
+            if (!away(place)) {
+                PaintEntry(painter, area, entry, 1 + CHOSEN_LIFT * Hover(FIRST_TILE + place));
+            } else if (held && place == held->place) {
+                PaintGap(painter, area);
+            }
             continue;
         }
-        if (place < count) {
-            // The tile of the opened game flies between the grid and its page
-            if (to_details.at == 0 || place != flying) {
-                PaintTile(painter, area, shown[static_cast<std::size_t>(place)],
-                          Hover(FIRST_TILE + place));
-            }
+        if (!seen(area)) {
             continue;
         }
         const double inset = area.width() * 0.06;
@@ -652,17 +955,20 @@ void HomeScreen::PaintGames(QPainter& painter) {
             painter.setPen(QPen(Faded(theme->bar_text, 0.15), 1.4 * unit));
             painter.setBrush(theme->bar);
             painter.drawEllipse(slot.center(), disc, disc);
-            const double size = disc * 1.15;
-            Draw::Symbol(
-                painter, Draw::Glyph::Plus,
-                QRectF(slot.center().x() - size / 2, slot.center().y() - size / 2, size, size),
-                Faded(theme->bar_text, 0.7 + 0.3 * Hover(ADD_GAMES)));
+            Draw::Symbol(painter, Draw::Glyph::Plus, Around(slot.center(), disc * 1.15),
+                         Faded(theme->bar_text, 0.7 + 0.3 * Hover(ADD_GAMES)));
+        }
+    }
+    // Those that move lie on top of the others
+    for (const auto& [key, slide] : slides) {
+        if (const QRectF area = SeenArea(slide.place); seen(area) && !away(slide.place)) {
+            PaintEntry(painter, area, EntryAt(slide.place), 1);
         }
     }
 
     const bool grid_has_focus = focused == NONE || !by_keys;
-    if (count > 0 && chosen < count && to_details.at == 0) {
-        const QRectF area = TileArea(chosen);
+    if (count > 0 && chosen < count && !away(chosen)) {
+        const QRectF area = SeenArea(chosen);
         const double inset = area.width() * 0.012;
         const double pulse = 0.5 + 0.5 * std::sin(static_cast<double>(pulse_clock.elapsed()) /
                                                   1000.0 * 2 * std::numbers::pi / 1.6);
@@ -673,33 +979,93 @@ void HomeScreen::PaintGames(QPainter& painter) {
     painter.restore();
 
     if (count == 0) {
-        QString title, text;
-        if (!complete) {
-            title = tr("Looking for your games…");
-        } else if (games.empty()) {
-            title = tr("Welcome to Fusion3DS");
-            text = tr("Choose the folder that holds your games, or drop it on this window.");
+        PaintHint(painter);
+    }
+}
+
+void HomeScreen::PaintHint(QPainter& painter) {
+    QString title, text;
+    const bool no_games = games.empty() && ShownFolder() == 0;
+    if (ShownFolder() != 0) {
+        if (arrangement.MissingIn(open_folder) == 0) {
+            title = tr("This folder is empty");
+            text = tr("Hold a game until you can move it, and drop it on the folder.");
+        } else if (complete) {
+            title = tr("These games are not there right now");
+            text = tr("They come back when their files do.");
         } else {
-            title = only_favorites && search->text().isEmpty() ? tr("No favorites yet")
-                                                               : tr("No game found");
-            text = only_favorites && search->text().isEmpty()
-                       ? tr("Open a game and press the star to add it here.")
-                       : tr("No game matches your search.");
+            title = tr("Looking for your games…");
         }
-        const double w = std::min(width() - 60 * unit, 640 * unit);
-        const double h = games.empty() && complete ? 210 * unit : 120 * unit;
-        const QRectF plate((width() - w) / 2, panel.center().y() - 96 * unit, w, h);
-        Draw::Panel(painter, plate, 22 * unit, theme->card, theme->panel_border, 1.5 * unit);
-        Draw::Text(painter, title, QRectF(plate.left(), plate.top() + 22 * unit, w, 40 * unit),
-                   Draw::Font(27 * unit, Draw::Weight::Heavy), theme->card_text, Qt::AlignCenter);
-        Draw::Text(
-            painter, text,
-            QRectF(plate.left() + 16 * unit, plate.top() + 66 * unit, w - 32 * unit, 30 * unit),
-            Draw::Font(16.5 * unit), theme->card_muted, Qt::AlignCenter);
-        if (games.empty()) {
-            PaintButton(painter, ADD_GAMES, tr("Add games"), Draw::Glyph::Folder, theme->button,
-                        theme->button_text, 20, Draw::Weight::Heavy);
+    } else if (!complete) {
+        title = tr("Looking for your games…");
+    } else if (games.empty()) {
+        title = tr("Welcome to Fusion3DS");
+        text = tr("Choose the folder that holds your games, or drop it on this window.");
+    } else {
+        title = only_favorites && search->text().isEmpty() ? tr("No favorites yet")
+                                                           : tr("No game found");
+        text = only_favorites && search->text().isEmpty()
+                   ? tr("Open a game and press the star to add it here.")
+                   : tr("No game matches your search.");
+    }
+    const double w = std::min(width() - 60 * unit, 640 * unit);
+    const double h = no_games && complete ? 210 * unit : 120 * unit;
+    const QRectF plate((width() - w) / 2, panel.center().y() - (no_games ? 96 : 60) * unit, w, h);
+    Draw::Panel(painter, plate, 22 * unit, theme->card, theme->panel_border, 1.5 * unit);
+    Draw::Text(painter, title, QRectF(plate.left(), plate.top() + 22 * unit, w, 40 * unit),
+               Draw::Font(27 * unit, Draw::Weight::Heavy), theme->card_text, Qt::AlignCenter);
+    Draw::Text(painter, text,
+               QRectF(plate.left() + 16 * unit, plate.top() + 66 * unit, w - 32 * unit, 30 * unit),
+               Draw::Font(16.5 * unit), theme->card_muted, Qt::AlignCenter);
+    if (no_games) {
+        PaintButton(painter, ADD_GAMES, tr("Add games"), Draw::Glyph::Folder, theme->button,
+                    theme->button_text, 20, Draw::Weight::Heavy);
+    }
+}
+
+QPixmap HomeScreen::GridPicture() {
+    const double ratio = devicePixelRatioF();
+    QPixmap picture((QSizeF(size()) * ratio).toSize());
+    picture.setDevicePixelRatio(ratio);
+    picture.fill(Qt::transparent);
+    QPainter painter(&picture);
+    painter.setRenderHints(QPainter::Antialiasing | QPainter::SmoothPixmapTransform |
+                           QPainter::TextAntialiasing);
+    const QRegion before = std::exchange(dirty, QRegion(rect()));
+    PaintGrid(painter);
+    dirty = before;
+    return picture;
+}
+
+void HomeScreen::PaintGames(QPainter& painter) {
+    const double part = to_grid.Eased();
+    if (part >= 1 || grid_before.isNull()) {
+        PaintGrid(painter);
+    } else {
+        // The panel of a folder grows out of its tile and goes back into it
+        const double opacity = painter.opacity();
+        const bool opens = !header.isEmpty();
+        const auto place = [&](const QRectF& whole, double grown) {
+            const QRectF area = Between(folder_tile, whole, grown);
+            painter.translate(area.topLeft());
+            painter.scale(area.width() / whole.width(), area.height() / whole.height());
+            painter.translate(-whole.topLeft());
+        };
+        painter.save();
+        if (opens) {
+            painter.setOpacity(opacity * (1 - part));
+            painter.drawPixmap(QPointF(), grid_before);
+            place(panel.united(header), part);
+            painter.setOpacity(opacity * std::min(1.0, part * 2));
+            PaintGrid(painter);
+        } else {
+            painter.setOpacity(opacity * part);
+            PaintGrid(painter);
+            place(panel_before, 1 - part);
+            painter.setOpacity(opacity * std::min(1.0, (1 - part) * 1.6));
+            painter.drawPixmap(QPointF(), grid_before);
         }
+        painter.restore();
     }
 
     // Half circles at the edges turn the page
@@ -713,16 +1079,18 @@ void HomeScreen::PaintGames(QPainter& painter) {
         painter.setPen(QPen(Faded(theme->bar_text, 0.18), 1.4 * unit));
         painter.setBrush(theme->bar);
         painter.drawEllipse(center, radius, radius);
-        const double size = radius * 0.72;
         const double x = id == PAGE_LEFT ? radius * 0.44 : width() - radius * 0.44;
         Draw::Symbol(painter, id == PAGE_LEFT ? Draw::Glyph::Left : Draw::Glyph::Right,
-                     QRectF(x - size / 2, center.y() - size / 2, size, size), theme->bar_text);
+                     Around(QPointF(x, center.y()), radius * 0.72), theme->bar_text);
     }
 
     if (Dirty(QRectF(0, 0, width(), 62 * unit))) {
         PaintTopBar(painter);
     }
+    PaintBottomBar(painter);
+}
 
+void HomeScreen::PaintBottomBar(QPainter& painter) {
     const double foot = 54 * unit;
     const QRectF strip(0, height() - foot, width(), foot);
     if (!Dirty(strip)) {
@@ -730,18 +1098,72 @@ void HomeScreen::PaintGames(QPainter& painter) {
     }
     painter.fillRect(strip, theme->title_bar);
     painter.fillRect(QRectF(0, strip.top(), width(), 1.4 * unit), Faded(theme->title_text, 0.12));
-    if (count > 0 && chosen < count) {
-        const Game& game = games[static_cast<std::size_t>(shown[static_cast<std::size_t>(chosen)])];
-        Draw::Text(painter, game.title, strip.adjusted(150 * unit, 0, -150 * unit, 0),
-                   Draw::Font(24 * unit, Draw::Weight::Heavy), theme->title_text, Qt::AlignCenter);
-        if (width() > 760 * unit) {
-            Draw::Text(
-                painter,
-                tr("%n game(s)", nullptr, count)
-                    .replace(QStringLiteral("(s)"), count == 1 ? QString{} : QStringLiteral("s")),
-                strip.adjusted(0, 0, -26 * unit, 0), Draw::Font(15 * unit),
-                Faded(theme->title_text, 0.72), Qt::AlignRight | Qt::AlignVCenter);
+    const auto number_of_games = [](int number) {
+        return tr("%n game(s)", nullptr, number)
+            .replace(QStringLiteral("(s)"), number == 1 ? QString{} : QStringLiteral("s"));
+    };
+    const auto title_of = [this](const Entry& thing) {
+        return thing.folder != 0 ? FolderTitle(thing.folder) : GameAt(thing.game).title;
+    };
+
+    const Entry entry = EntryAt(chosen);
+    if (width() > 760 * unit && (entry != Entry{} || ShownFolder() != 0)) {
+        const bool all = ShownFolder() == 0 && !Filtering();
+        const std::size_t number = all ? games.size() : shown.size();
+        Draw::Text(painter, number_of_games(static_cast<int>(number)),
+                   strip.adjusted(0, 0, -26 * unit, 0), Draw::Font(15 * unit), count_color,
+                   Qt::AlignRight | Qt::AlignVCenter);
+    }
+    if (entry == Entry{}) {
+        return;
+    }
+
+    QString title = title_of(entry), more;
+    if (held && !held->by_pointer) {
+        more = tr("Arrows move it, Enter (A) puts it down, Esc (B) puts it back");
+    } else if (held) {
+        const Entry over = EntryAt(held->target.place);
+        if (held->target.aim == Aim::Folder) {
+            more = tr("Into the folder “%1”").arg(title_of(over));
+        } else if (Joins()) {
+            more = tr("Into a new folder with “%1”").arg(title_of(over));
+        } else if (held->target.aim == Aim::Out) {
+            more = tr("Out of the folder “%1”").arg(FolderTitle(open_folder));
+        } else if (!held->button) {
+            more = tr("Click to put it down, Esc to put it back");
         }
+    } else if (entry.folder != 0) {
+        const auto inside = contents.find(entry.folder);
+        const int number = inside == contents.end() ? 0 : static_cast<int>(inside->second.size());
+        more = number > 0                                 ? number_of_games(number)
+               : arrangement.MissingIn(entry.folder) == 0 ? tr("Empty folder")
+               : complete                                 ? tr("Its games are not there right now")
+                                                          : tr("Looking for your games…");
+    } else if (const int folder = arrangement.FolderOf(entry.game);
+               folder != 0 && ShownFolder() == 0) {
+        more = tr("In the folder “%1”").arg(FolderTitle(folder)); // Found by the search
+    }
+
+    // The name, and behind it in small letters what there is to say about it
+    const double side = (width() > 760 * unit ? 150 : 24) * unit;
+    const QRectF room = strip.adjusted(side, 0, -side, 0);
+    const QFont large = Draw::Font(24 * unit, Draw::Weight::Heavy);
+    if (more.isEmpty()) {
+        Draw::Text(painter, title, room, large, theme->title_text, Qt::AlignCenter);
+    } else {
+        const QFont small = Draw::Font(16.5 * unit, Draw::Weight::Bold);
+        const double space = 16 * unit;
+        const double more_width =
+            std::min(room.width() * 0.75, QFontMetricsF(small).horizontalAdvance(more) + 1);
+        const double title_width = std::min(room.width() - more_width - space,
+                                            QFontMetricsF(large).horizontalAdvance(title) + 1);
+        const double x = room.center().x() - (title_width + space + more_width) / 2;
+        Draw::Text(painter, title, QRectF(x, room.top(), title_width, room.height()), large,
+                   theme->title_text);
+        Draw::Text(
+            painter, more,
+            QRectF(x + title_width + space, room.top() + 2 * unit, more_width, room.height()),
+            small, Faded(theme->title_text, 0.78));
     }
 }
 
@@ -1046,8 +1468,10 @@ void HomeScreen::PaintFocus(QPainter& painter, double opacity) {
         return;
     }
     const double grow = 3 * unit;
-    const bool round = focused == FAVORITES || focused == SORT || focused == THEMES ||
-                       focused == SEARCH || focused == FAVORITE || focused >= FIRST_DELETE;
+    const bool round = focused == FAVORITES || focused == SORT || focused == NEW_FOLDER ||
+                       focused == THEMES || focused == SEARCH || focused == FAVORITE ||
+                       (focused >= FOLDER_BACK && focused <= FOLDER_MENU) ||
+                       focused >= FIRST_DELETE;
     QRectF area = spot->area.adjusted(-grow, -grow, grow, grow);
     if (area.top() < 3 * unit) {
         area = spot->area.adjusted(4 * unit, 6 * unit, -4 * unit, -6 * unit);
@@ -1110,7 +1534,9 @@ void HomeScreen::paintEvent(QPaintEvent* event) {
     const double game_page = to_details.Eased();
     const double theme_page = to_themes.Eased();
     const double most = MaxScroll();
-    const double pan = most > 0 ? std::clamp(scroll.at / most, 0.0, 1.0) : 0.0;
+    const double pan = open_folder != 0 ? outer_pan // A folder opens in front of it
+                       : most > 0       ? std::clamp(scroll.at / most, 0.0, 1.0)
+                                        : 0.0;
 
     if (game_page < 1) {
         PaintBackdrop(painter, theme->home, theme->home_motion,
@@ -1154,8 +1580,8 @@ void HomeScreen::paintEvent(QPaintEvent* event) {
         if (game_page < 1 || zoom > 0) {
             // Moving: stretched from the size that it will have
             const double ratio = devicePixelRatioF();
-            const QPixmap& frame =
-                TileFrame(static_cast<int>(std::lround(details_tile.width() * ratio)));
+            const QPixmap& frame = TilePicture(
+                TilePart::Frame, static_cast<int>(std::lround(details_tile.width() * ratio)));
             const QPixmap& icon = Icon(game, static_cast<int>(std::lround(
                                                  details_tile.width() * theme->tile_icon * ratio)));
             painter.drawPixmap(area, frame, QRectF(frame.rect()));
@@ -1164,13 +1590,16 @@ void HomeScreen::paintEvent(QPaintEvent* event) {
                 QRectF(area.center().x() - side / 2, area.center().y() - side / 2, side, side),
                 icon, QRectF(icon.rect()));
         } else {
-            PaintTile(painter, area, game, 0);
+            PaintTile(painter, area, game, 1);
         }
         painter.setOpacity(1);
     }
     PaintFocus(painter, page == Page::Games     ? std::pow(std::max(grid, 0.0), 1.6)
                         : page == Page::Details ? std::pow(game_page, 1.4)
                                                 : theme_page);
+    if (page == Page::Games) {
+        PaintHeld(painter);
+    }
     PaintMessage(painter);
 
     if (theme_change.at < 1 && !before_theme.isNull()) {

@@ -11,6 +11,7 @@
 #include <QTimer>
 #include "citra_qt/configuration/configure_touch_from_button.h"
 #include "citra_qt/configuration/configure_touch_widget.h"
+#include "citra_qt/popups.h"
 #include "common/param_package.h"
 #include "core/3ds.h"
 #include "input_common/main.h"
@@ -165,7 +166,12 @@ void ConfigureTouchFromButton::ConnectEvents() {
         Common::ParamPackage params;
         for (auto& poller : device_pollers) {
             params = poller->GetNextInput();
-            if (params.Has("engine")) {
+            if (params.Has("down")) {
+                press_seen = true;
+            } else if (params.Has("engine")) {
+                if (!press_seen && params.Has("button") && params.Get("engine", "") == "sdl") {
+                    continue; // This is the button that has chosen the line
+                }
                 SetPollingResult(params, false);
                 return;
             }
@@ -196,7 +202,8 @@ void ConfigureTouchFromButton::SaveCurrentMapping() {
 
 void ConfigureTouchFromButton::NewMapping() {
     const QString name =
-        QInputDialog::getText(this, tr("New Profile"), tr("Enter the name for the new profile."));
+        Popups::AskText(this, tr("New Profile"), tr("Enter the name for the new profile."))
+            .value_or(QString{});
     if (name.isEmpty()) {
         return;
     }
@@ -206,8 +213,8 @@ void ConfigureTouchFromButton::NewMapping() {
 }
 
 void ConfigureTouchFromButton::DeleteMapping() {
-    const auto answer = QMessageBox::question(
-        this, tr("Delete Profile"), tr("Delete profile %1?").arg(ui->mapping->currentText()));
+    const auto answer = Popups::Question(this, tr("Delete Profile"),
+                                         tr("Delete profile %1?").arg(ui->mapping->currentText()));
     if (answer != QMessageBox::Yes) {
         return;
     }
@@ -220,7 +227,8 @@ void ConfigureTouchFromButton::DeleteMapping() {
 }
 
 void ConfigureTouchFromButton::RenameMapping() {
-    const QString new_name = QInputDialog::getText(this, tr("Rename Profile"), tr("New name:"));
+    const QString new_name =
+        Popups::AskText(this, tr("Rename Profile"), tr("New name:")).value_or(QString{});
     if (new_name.isEmpty()) {
         return;
     }
@@ -249,6 +257,7 @@ void ConfigureTouchFromButton::GetButtonInput(const int row_index, const bool is
 
     device_pollers = InputCommon::Polling::GetPollers(InputCommon::Polling::DeviceType::Button);
 
+    press_seen = false;
     for (auto& poller : device_pollers) {
         poller->Start();
     }

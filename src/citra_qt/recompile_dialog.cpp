@@ -14,6 +14,7 @@
 #include <QRegularExpression>
 #include <QStorageInfo>
 #include <QVBoxLayout>
+#include "citra_qt/popups.h"
 #include "citra_qt/recompile_dialog.h"
 #include "common/file_util.h"
 #include "common/logging/log.h"
@@ -123,18 +124,17 @@ bool RecompileDialog::IsWorking() const {
 
 void RecompileDialog::Start(const QString& game_path, const QString& name, u64 program_id) {
     if (IsWorking()) {
-        show();
-        raise();
-        QMessageBox::information(
+        Popups::Show(this);
+        Popups::Information(
             this, windowTitle(),
             tr("'%1' is still being recompiled. Start the next one when it is done.")
                 .arg(game_name));
         return;
     }
     if (!QFileInfo::exists(RecompilerPath())) {
-        QMessageBox::critical(parentWidget(), windowTitle(),
-                              tr("The recompiler is missing. It belongs here:\n%1")
-                                  .arg(QDir::toNativeSeparators(RecompilerPath())));
+        Popups::Critical(parentWidget(), windowTitle(),
+                         tr("The recompiler is missing. It belongs here:\n%1")
+                             .arg(QDir::toNativeSeparators(RecompilerPath())));
         return;
     }
     const QString library_folder = QString::fromStdString(Fusion::Recomp::LibraryDirectory());
@@ -142,7 +142,7 @@ void RecompileDialog::Start(const QString& game_path, const QString& name, u64 p
         QStringLiteral("work/") +
         QStringLiteral("%1").arg(program_id, 16, 16, QLatin1Char('0')).toUpper());
     if (!QDir{}.mkpath(work_folder)) {
-        QMessageBox::critical(
+        Popups::Critical(
             parentWidget(), windowTitle(),
             tr("This folder could not be made:\n%1").arg(QDir::toNativeSeparators(work_folder)));
         return;
@@ -161,9 +161,9 @@ void RecompileDialog::Start(const QString& game_path, const QString& name, u64 p
         question += QStringLiteral("\n\n") +
                     tr("The drive has little space left. Up to 4 GB may be needed while it works.");
     }
-    if (QMessageBox::question(parentWidget(), windowTitle(), question,
-                              QMessageBox::Yes | QMessageBox::No,
-                              QMessageBox::Yes) != QMessageBox::Yes) {
+    if (Popups::Question(parentWidget(), windowTitle(), question,
+                         QMessageBox::Yes | QMessageBox::No,
+                         QMessageBox::Yes) != QMessageBox::Yes) {
         RemoveWorkFolder();
         return;
     }
@@ -196,8 +196,7 @@ void RecompileDialog::Start(const QString& game_path, const QString& name, u64 p
     stop_button->setVisible(true);
     close_button->setText(tr("Hide"));
     elapsed.start();
-    show();
-    raise();
+    Popups::Show(this);
     process.start(RecompilerPath(), arguments);
 }
 
@@ -205,7 +204,7 @@ bool RecompileDialog::ConfirmStop() {
     if (!IsWorking()) {
         return true;
     }
-    return QMessageBox::question(
+    return Popups::Question(
                parentWidget(), windowTitle(),
                tr("'%1' is still being recompiled. Closing Fusion3DS stops that, and it has to "
                   "start over next time. Close anyway?")
@@ -286,8 +285,7 @@ void RecompileDialog::ShowEnd(const QString& text) {
     stop_button->setVisible(false);
     close_button->setFocus();
     close_button->setText(tr("Close"));
-    show();
-    raise();
+    Popups::ShowLater(this);
 }
 
 void RecompileDialog::RemoveWorkFolder() {

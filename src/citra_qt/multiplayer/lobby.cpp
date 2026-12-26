@@ -11,6 +11,7 @@
 #include "citra_qt/multiplayer/lobby_p.h"
 #include "citra_qt/multiplayer/message.h"
 #include "citra_qt/multiplayer/validation.h"
+#include "citra_qt/popups.h"
 #include "citra_qt/uisettings.h"
 #include "common/logging/log.h"
 #include "core/hle/service/cfg/cfg.h"
@@ -105,11 +106,7 @@ void Lobby::showEvent(QShowEvent* event) {
 }
 
 QString Lobby::PasswordPrompt() {
-    bool ok;
-    const QString text =
-        QInputDialog::getText(this, tr("Password Required to Join"), tr("Password:"),
-                              QLineEdit::Password, QString(), &ok);
-    return ok ? text : QString();
+    return Popups::AskPassword(this, tr("Password Required to Join"), tr("Password:"));
 }
 
 void Lobby::OnExpandRoom(const QModelIndex& index) {
@@ -267,9 +264,7 @@ void Lobby::OnRefreshLobby() {
     ui->refresh_list->setEnabled(true);
     ui->refresh_list->setText(tr("Refresh List"));
     ui->room_list->header()->stretchLastSection();
-    for (int i = 0; i < Column::TOTAL - 1; ++i) {
-        ui->room_list->resizeColumnToContents(i);
-    }
+    ResizeColumns();
 
     // Set the member list child items to span all columns
     for (int i = 0; i < proxy->rowCount(); i++) {
@@ -278,6 +273,19 @@ void Lobby::OnRefreshLobby() {
             ui->room_list->setFirstColumnSpanned(j, proxy->index(i, 0), true);
         }
     }
+}
+
+void Lobby::ResizeColumns() {
+    for (int i = 0; i < Column::TOTAL - 1; ++i) {
+        ui->room_list->resizeColumnToContents(i);
+    }
+}
+
+void Lobby::changeEvent(QEvent* event) {
+    if (model && event->type() == QEvent::FontChange) {
+        ResizeColumns();
+    }
+    QDialog::changeEvent(event);
 }
 
 LobbyFilterProxyModel::LobbyFilterProxyModel(QWidget* parent, QStandardItemModel* list)

@@ -28,6 +28,7 @@ public:
 
 protected:
     void showEvent(QShowEvent* event) override;
+    void changeEvent(QEvent* event) override;
 
 signals:
     /**
@@ -43,6 +44,7 @@ private:
     void Connect();
     void BeginConnecting();
     void EndConnecting();
+    void FitPort(); ///< Five digits have to be seen
 
     QFutureWatcher<void>* watcher;
     std::unique_ptr<Ui::DirectConnect> ui;

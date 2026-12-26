@@ -17,6 +17,14 @@ ConfigureUi::ConfigureUi(QWidget* parent)
                                     QString::fromUtf8(theme.second));
     }
 
+    // The home screen has its own page for themes, and these are the options of the old list
+    if (UISettings::values.home_screen.GetValue()) {
+        ui->theme_label->hide();
+        ui->theme_combobox->hide();
+        ui->game_list_groupBox->hide();
+        ui->language_combobox->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+    }
+
     SetConfiguration();
 }
 

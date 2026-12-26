@@ -163,6 +163,35 @@ void Symbol(QPainter& painter, Glyph glyph, const QRectF& area, const QColor& co
         fill();
         painter.drawPath(FolderShape());
         break;
+    case Glyph::NewFolder: {
+        fill();
+        QPainterPath plus;
+        plus.setFillRule(Qt::WindingFill);
+        plus.addRoundedRect(QRectF(0.455, 0.40, 0.09, 0.32), 0.045, 0.045);
+        plus.addRoundedRect(QRectF(0.34, 0.515, 0.32, 0.09), 0.045, 0.045);
+        painter.drawPath(FolderShape().subtracted(plus));
+        break;
+    }
+    case Glyph::Pencil:
+        painter.setPen(QPen(color, 0.05, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+        painter.setBrush(color);
+        for (const auto& points : {std::array{QPointF(0.60, 0.21), QPointF(0.79, 0.40),
+                                              QPointF(0.37, 0.82), QPointF(0.18, 0.63)},
+                                   std::array{QPointF(0.67, 0.14), QPointF(0.73, 0.10),
+                                              QPointF(0.90, 0.27), QPointF(0.86, 0.33)},
+                                   std::array{QPointF(0.13, 0.70), QPointF(0.30, 0.87),
+                                              QPointF(0.11, 0.89), QPointF(0.11, 0.89)}}) {
+            painter.drawPolygon(points.data(), static_cast<int>(points.size()));
+        }
+        break;
+    case Glyph::Out:
+        // An arrow that leaves a box
+        line(0.10);
+        polyline(
+            {{0.36, 0.40}, {0.16, 0.40}, {0.16, 0.86}, {0.84, 0.86}, {0.84, 0.40}, {0.64, 0.40}});
+        polyline({{0.50, 0.66}, {0.50, 0.14}});
+        polyline({{0.32, 0.31}, {0.50, 0.13}, {0.68, 0.31}});
+        break;
     case Glyph::Play: {
         painter.setPen(QPen(color, 0.12, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
         painter.setBrush(color);
@@ -219,6 +248,51 @@ void Symbol(QPainter& painter, Glyph glyph, const QRectF& area, const QColor& co
         painter.drawLine(QPointF(0.24, 0.24), QPointF(0.76, 0.76));
         painter.drawLine(QPointF(0.76, 0.24), QPointF(0.24, 0.76));
         break;
+    case Glyph::Console: {
+        // Two halves with a screen in each
+        fill();
+        QPainterPath path;
+        path.addRoundedRect(QRectF(0.14, 0.08, 0.72, 0.40), 0.08, 0.08);
+        path.addRoundedRect(QRectF(0.14, 0.52, 0.72, 0.40), 0.08, 0.08);
+        QPainterPath screens;
+        screens.addRoundedRect(QRectF(0.25, 0.15, 0.50, 0.26), 0.03, 0.03);
+        screens.addRoundedRect(QRectF(0.34, 0.59, 0.32, 0.24), 0.03, 0.03);
+        painter.drawPath(path.subtracted(screens));
+        break;
+    }
+    case Glyph::Picture: {
+        // Hills and a sun in a frame
+        line(0.09);
+        painter.drawRoundedRect(QRectF(0.11, 0.17, 0.78, 0.66), 0.10, 0.10);
+        fill();
+        painter.drawEllipse(QPointF(0.33, 0.37), 0.075, 0.075);
+        painter.setPen(QPen(color, 0.05, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+        const std::array points{QPointF(0.20, 0.73), QPointF(0.37, 0.54), QPointF(0.47, 0.63),
+                                QPointF(0.64, 0.41), QPointF(0.80, 0.62), QPointF(0.80, 0.73)};
+        painter.drawPolygon(points.data(), static_cast<int>(points.size()));
+        break;
+    }
+    case Glyph::Controller: {
+        fill();
+        QPainterPath path;
+        path.moveTo(0.28, 0.25);
+        path.lineTo(0.72, 0.25);
+        path.cubicTo(0.88, 0.25, 0.92, 0.42, 0.955, 0.62);
+        path.cubicTo(0.99, 0.82, 0.86, 0.86, 0.77, 0.75);
+        path.lineTo(0.68, 0.64);
+        path.lineTo(0.32, 0.64);
+        path.lineTo(0.23, 0.75);
+        path.cubicTo(0.14, 0.86, 0.01, 0.82, 0.045, 0.62);
+        path.cubicTo(0.08, 0.42, 0.12, 0.25, 0.28, 0.25);
+        QPainterPath holes;
+        holes.setFillRule(Qt::WindingFill);
+        holes.addRoundedRect(QRectF(0.265, 0.34, 0.07, 0.21), 0.02, 0.02);
+        holes.addRoundedRect(QRectF(0.195, 0.41, 0.21, 0.07), 0.02, 0.02);
+        holes.addEllipse(QPointF(0.63, 0.49), 0.05, 0.05);
+        holes.addEllipse(QPointF(0.75, 0.40), 0.05, 0.05);
+        painter.drawPath(path.subtracted(holes));
+        break;
+    }
     }
     painter.restore();
 }

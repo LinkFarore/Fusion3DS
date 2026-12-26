@@ -1,15 +1,33 @@
 # The home screen of the Qt application. src/tests also compiles some of these files by itself.
 add_library(fusion_launcher STATIC EXCLUDE_FROM_ALL
+    arrangement.cpp
+    arrangement.h
     audio.cpp
     audio.h
     draw.cpp
     draw.h
     gamepad.cpp
     gamepad.h
+    home_arrange.cpp
     home_paint.cpp
     home_screen.cpp
     home_screen.h
+    look.cpp
+    look.h
+    popups.cpp
+    popups.h
+    sheet.cpp
+    sheet.h
     sound.h
+    style.cpp
+    style.h
+    style_icons.cpp
+    style_icons.h
+    style_motion.cpp
+    style_motion.h
+    style_paint.cpp
+    style_parts.cpp
+    style_parts.h
     synth.cpp
     synth.h
     theme.cpp
@@ -36,7 +54,7 @@ create_target_directory_groups(fusion_launcher)
 
 target_link_libraries(fusion_launcher PUBLIC Qt6::Widgets)
 target_link_libraries(fusion_launcher PRIVATE audio_core citra_common citra_core input_common
-                                              lodepng Qt6::Concurrent Threads::Threads)
+                                              json-headers lodepng Qt6::Concurrent Threads::Threads)
 if (ENABLE_SDL2)
     target_link_libraries(fusion_launcher PRIVATE SDL2::SDL2)
     target_compile_definitions(fusion_launcher PRIVATE HAVE_SDL2)
@@ -51,7 +69,8 @@ target_compile_definitions(fusion_launcher PRIVATE
 option(ENABLE_LAUNCHER_PREVIEW
        "Build fusion_launcher_preview, which draws the home screen with made-up games into files" OFF)
 if (ENABLE_LAUNCHER_PREVIEW)
-    add_executable(fusion_launcher_preview ${PROJECT_SOURCE_DIR}/tools/launcher-preview/main.cpp)
+    set(PREVIEW ${PROJECT_SOURCE_DIR}/tools/launcher-preview)
+    add_executable(fusion_launcher_preview ${PREVIEW}/controls.cpp ${PREVIEW}/controls.h ${PREVIEW}/main.cpp)
     target_link_libraries(fusion_launcher_preview PRIVATE fusion_launcher citra_common citra_core
                                                           Qt6::Widgets ${PLATFORM_LIBRARIES}
                                                           Threads::Threads)

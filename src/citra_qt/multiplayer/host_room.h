@@ -24,6 +24,7 @@ class AnnounceMultiplayerSession;
 }
 
 class ConnectionError;
+class MultiplayerState;
 class ComboBoxProxyModel;
 
 class ChatMessage;
@@ -36,7 +37,8 @@ class HostRoomWindow : public QDialog {
     Q_OBJECT
 
 public:
-    explicit HostRoomWindow(Core::System& system, QWidget* parent, QStandardItemModel* list,
+    explicit HostRoomWindow(Core::System& system, MultiplayerState* parent,
+                            QStandardItemModel* list,
                             std::shared_ptr<Network::AnnounceMultiplayerSession> session);
     ~HostRoomWindow();
 
@@ -49,12 +51,16 @@ public:
 
 protected:
     void showEvent(QShowEvent* event) override;
+    void changeEvent(QEvent* event) override;
 
 private:
     void Host();
+    void FitPassword(); ///< So that its hint can be read
     std::unique_ptr<Network::VerifyUser::Backend> CreateVerifyBackend(bool use_validation) const;
 
     std::unique_ptr<Ui::HostRoom> ui;
+    /// Not parentWidget(), which changes when the window opens inside the main window.
+    MultiplayerState* const state;
     Core::System& system;
     std::weak_ptr<Network::AnnounceMultiplayerSession> announce_multiplayer_session;
     QStandardItemModel* game_list;

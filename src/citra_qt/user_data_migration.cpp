@@ -6,6 +6,7 @@
 #include <QPushButton>
 #include <QString>
 #include <QTranslator>
+#include "citra_qt/popups.h"
 #include "citra_qt/util/util.h"
 #include "common/file_util.h"
 #include "user_data_migration.h"
@@ -62,18 +63,18 @@ void UserDataMigrator::ShowMigrationPrompt(QMainWindow* main_window) {
     }
 
     else if (citra_dir_found) {
-        if (QMessageBox::information(
-                main_window, main_window->tr("Migration"),
-                main_window->tr("Fusion3DS has detected user data for Citra.\n\n") +
-                    migration_prompt_message,
-                QMessageBox::Yes | QMessageBox::No, QMessageBox::Yes) == QMessageBox::Yes) {
+        if (Popups::Information(main_window, main_window->tr("Migration"),
+                                main_window->tr("Fusion3DS has detected user data for Citra.\n\n") +
+                                    migration_prompt_message,
+                                QMessageBox::Yes | QMessageBox::No,
+                                QMessageBox::Yes) == QMessageBox::Yes) {
             MigrateUserData(main_window, LegacyEmu::Citra);
             return;
         }
     }
 
     else if (lime3ds_dir_found) {
-        if (QMessageBox::information(
+        if (Popups::Information(
                 main_window, main_window->tr("Migration"),
                 main_window->tr("Fusion3DS has detected user data for Lime3DS.\n\n") +
                     migration_prompt_message,
@@ -92,7 +93,7 @@ void UserDataMigrator::ShowMigrationPrompt(QMainWindow* main_window) {
 }
 
 void UserDataMigrator::ShowMigrationCancelledMessage(QMainWindow* main_window) {
-    QMessageBox::information(
+    Popups::Information(
         main_window, main_window->tr("Migration"),
         main_window
             ->tr("You can manually re-trigger this prompt by deleting the "
@@ -132,7 +133,7 @@ void UserDataMigrator::MigrateUserData(QMainWindow* main_window,
                  PathFromUTF8(FileUtil::GetUserPath(FileUtil::UserPath::CacheDir)), copy_options);
     }
 
-    QMessageBox::information(
+    Popups::Information(
         main_window, main_window->tr("Migration"),
         main_window
             ->tr("Data was migrated successfully.\n\n"

@@ -17,6 +17,7 @@
 ControllerSequenceDialog::ControllerSequenceDialog(QWidget* parent)
     : QDialog(parent), poll_timer(std::make_unique<QTimer>()) {
     setWindowTitle(tr("Press then release one or two controller buttons"));
+    setProperty("reads_controller", true); // It must not press the buttons of this window, too
 
     auto* const buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
     buttons->setCenterButtons(true);
@@ -54,11 +55,25 @@ void ControllerSequenceDialog::LaunchPollers() {
         poller->Start();
     }
 
+    since_input.start();
     connect(poll_timer.get(), &QTimer::timeout, this, [this, downCount = 0]() mutable {
+        // With a controller there is no other way out of this window
+        if (downCount == 0 && !key_sequence.isEmpty() && since_input.elapsed() > 2000) {
+            accept();
+            return;
+        }
+        if (downCount == 0 && since_input.elapsed() > 10000) {
+            reject();
+            return;
+        }
         Common::ParamPackage params;
         for (auto& poller : device_pollers) {
             params = poller->GetNextInput();
             if (params.Has("engine")) {
+                if (downCount == 0 && !params.Has("down")) {
+                    continue; // The button that has opened this window
+                }
+                since_input.restart();
                 if (params.Has("down")) {
                     downCount++;
                     if (downCount == 1) {

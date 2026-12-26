@@ -46,6 +46,7 @@ public:
 
 protected:
     void showEvent(QShowEvent* event) override;
+    void changeEvent(QEvent* event) override;
 
 public slots:
     /**
@@ -84,6 +85,9 @@ private:
      * Removes all entries in the Lobby before refreshing.
      */
     void ResetModel();
+
+    /// As wide as their contents.
+    void ResizeColumns();
 
     /**
      * Prompts for a password. Returns an empty QString if the user either did not provide a

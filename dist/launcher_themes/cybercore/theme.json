@@ -18,5 +18,6 @@
   "card": "#04123cc7",
   "card_text": "#e8faff",
   "card_muted": "#8ec8ec",
+  "folder": ["#45d3ff", "#0a7fdc"],
   "accent": "#0a6ae0"
 }

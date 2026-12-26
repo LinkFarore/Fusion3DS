@@ -9,6 +9,7 @@
 #include <vector>
 #include <QColor>
 #include <QImage>
+#include <QRectF>
 #include <QString>
 #include "fusion/launcher/sound.h"
 #include "fusion/launcher/synth.h"
@@ -42,7 +43,12 @@ struct Theme {
     QImage tile;             ///< Square, transparent around its rounded corners
     double tile_icon = 0.65; ///< Width of a game's icon, as a part of the tile
 
+    /// Folders lie on a tile, and these pictures have its size. The open one is for a folder that
+    /// waits for the game in the player's hand. A preview has none.
+    QImage folder, folder_open;
+
     QColor panel, panel_border, slot;
+    QColor folder_panel, folder_border; ///< The panel with the games of a folder
     QColor bar, bar_text;
     QColor title_bar, title_text; ///< The strip below the grid with the name of the chosen game
     QColor text, text_shadow;
@@ -54,6 +60,9 @@ struct Theme {
     QColor card, card_text, card_muted;
     QColor accent;
 };
+
+/// The front of a folder, where its games are shown, as parts of the tile.
+QRectF FolderFront(bool open);
 
 enum class ThemeGroup { Colors, Styles, Yours };
 

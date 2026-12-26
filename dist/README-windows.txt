@@ -27,6 +27,10 @@ The slider at the top right makes the tiles larger or smaller. A controller work
 arrow keys, Enter and Esc. "Menu" at the top left has all other options. If you would rather have a
 plain list, switch View > Home Screen off there.
 
+Press and hold a tile to pick it up, and drag it where you want it. Drop it on another game to make a
+folder of both, or on a folder to put it in. The button with a folder at the top makes an empty one.
+Right-click a game or a folder for more, such as taking a game out of its folder.
+
 Settings and saves go to %APPDATA%\Fusion3DS. To keep them next to the program instead, make a
 folder named "user" beside fusion3ds.exe before you start it the first time.
 

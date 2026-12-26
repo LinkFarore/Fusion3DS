@@ -6,6 +6,7 @@
 
 #include <memory>
 #include <span>
+#include <QTimer>
 #include <QWidget>
 #include "common/common_types.h"
 
@@ -52,6 +53,7 @@ private:
     bool SaveCheat(int row);
 
 private slots:
+    void FollowCurrent();
     void OnRowSelected(int row, int column);
     void OnCheckChanged(int state);
     void OnTextEdited();
@@ -64,5 +66,6 @@ private:
     std::span<const std::shared_ptr<Cheats::CheatBase>> cheats;
     bool edited = false, newly_created = false;
     int last_row = -1, last_col = -1;
+    QTimer wait_timer;
     u64 title_id;
 };

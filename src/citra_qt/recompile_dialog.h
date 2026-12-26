@@ -32,6 +32,7 @@ public:
 
     /// Called before the application closes. Returns false when the player wants to keep it open.
     bool ConfirmStop();
+    bool IsWorking() const;
 
     /// Hides the window. The work goes on.
     void reject() override;
@@ -40,7 +41,6 @@ signals:
     void Recompiled();
 
 private:
-    bool IsWorking() const;
     void Stop();
     void OnOutput();
     void OnLine(const QString& line);

@@ -83,13 +83,6 @@
       </property>
       <layout class="QVBoxLayout" name="vertLayout">
        <item>
-        <widget class="Line" name="line">
-         <property name="orientation">
-          <enum>Qt::Horizontal</enum>
-         </property>
-        </widget>
-       </item>
-       <item>
         <widget class="QCheckBox" name="defaultCheck">
          <property name="text">
           <string>Default</string>

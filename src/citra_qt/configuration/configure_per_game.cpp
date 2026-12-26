@@ -6,13 +6,16 @@
 // Licensed under GPLv2 or any later version
 // Refer to the misc/licenses/gplv2.txt file included.
 
+#include <algorithm>
 #include <utility>
 #include <vector>
 #include <QMessageBox>
 #include <QPushButton>
 #include <QString>
+#include <QTabBar>
 #include <fmt/format.h>
 #include "citra_qt/configuration/config.h"
+#include "citra_qt/configuration/configuration_shared.h"
 #include "citra_qt/configuration/configure_audio.h"
 #include "citra_qt/configuration/configure_cheats.h"
 #include "citra_qt/configuration/configure_debug.h"
@@ -22,6 +25,7 @@
 #include "citra_qt/configuration/configure_layout.h"
 #include "citra_qt/configuration/configure_per_game.h"
 #include "citra_qt/configuration/configure_system.h"
+#include "citra_qt/popups.h"
 #include "citra_qt/util/util.h"
 #include "common/file_util.h"
 #include "core/core.h"
@@ -51,14 +55,18 @@ ConfigurePerGame::ConfigurePerGame(QWidget* parent, u64 title_id_, const QString
 
     ui->setupUi(this);
 
-    ui->tabWidget->addTab(general_tab.get(), tr("General"));
+    ui->tabWidget->addTab(ConfigurationShared::Scrollable(general_tab.get()), tr("General"));
     ui->tabWidget->addTab(system_tab.get(), tr("System"));
-    ui->tabWidget->addTab(enhancements_tab.get(), tr("Enhancements"));
+    ui->tabWidget->addTab(ConfigurationShared::Scrollable(enhancements_tab.get()),
+                          tr("Enhancements"));
     ui->tabWidget->addTab(layout_tab.get(), tr("Layout"));
-    ui->tabWidget->addTab(graphics_tab.get(), tr("Graphics"));
-    ui->tabWidget->addTab(audio_tab.get(), tr("Audio"));
-    ui->tabWidget->addTab(debug_tab.get(), tr("Debug"));
+    ui->tabWidget->addTab(ConfigurationShared::Scrollable(graphics_tab.get()), tr("Graphics"));
+    ui->tabWidget->addTab(ConfigurationShared::Scrollable(audio_tab.get()), tr("Audio"));
+    ui->tabWidget->addTab(ConfigurationShared::Scrollable(debug_tab.get()), tr("Debug"));
     ui->tabWidget->addTab(cheat_tab.get(), tr("Cheats"));
+    // Not wider, or the window would be too narrow for some languages with large texts. The bar has
+    // arrows if there is no room for all names.
+    ui->tabWidget->setMinimumWidth(std::min(ui->tabWidget->tabBar()->sizeHint().width(), 480));
 
     setFocusPolicy(Qt::ClickFocus);
     setWindowTitle(tr("Properties"));
@@ -85,7 +93,7 @@ ConfigurePerGame::~ConfigurePerGame() = default;
 
 void ConfigurePerGame::ResetDefaults() {
     const auto config_file_name = title_id == 0 ? filename : fmt::format("{:016X}", title_id);
-    QMessageBox::StandardButton answer = QMessageBox::question(
+    QMessageBox::StandardButton answer = Popups::Question(
         this, QStringLiteral("Fusion3DS"),
         tr("Are you sure you want to <b>reset your settings for this application</b>?"),
         QMessageBox::Yes | QMessageBox::No, QMessageBox::No);

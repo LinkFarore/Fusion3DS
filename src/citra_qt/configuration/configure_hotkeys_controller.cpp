@@ -10,6 +10,7 @@
 #include "citra_qt/configuration/configure_hotkeys_controller.h"
 #include "citra_qt/configuration/configure_input.h"
 #include "citra_qt/hotkeys.h"
+#include "citra_qt/popups.h"
 #include "citra_qt/util/sequence_dialog/controller_sequence_dialog.h"
 #include "ui_configure_hotkeys_controller.h"
 
@@ -24,8 +25,9 @@ ConfigureControllerHotkeys::ConfigureControllerHotkeys(QWidget* parent)
     ui->comboBoxMappingType->setCurrentIndex(
         static_cast<int>(UISettings::values.controller_hotkey_maptype.GetValue()));
     model = new QStandardItemModel(this);
-    model->setColumnCount(2);
-    model->setHorizontalHeaderLabels({tr("Action"), tr("Controller Hotkey")});
+    // The third one is only for the program, but the view has to know that the rows have it
+    model->setColumnCount(3);
+    model->setHorizontalHeaderLabels({tr("Action"), tr("Controller Hotkey"), QString{}});
 
     connect(ui->hotkey_list, &QTreeView::doubleClicked, this,
             &ConfigureControllerHotkeys::Configure);
@@ -33,9 +35,7 @@ ConfigureControllerHotkeys::ConfigureControllerHotkeys(QWidget* parent)
             &ConfigureControllerHotkeys::PopupContextMenu);
     ui->hotkey_list->setContextMenuPolicy(Qt::CustomContextMenu);
     ui->hotkey_list->setModel(model);
-
-    ui->hotkey_list->setColumnWidth(0, 300);
-    ui->hotkey_list->resizeColumnToContents(readable_hotkey_column);
+    ui->hotkey_list->setColumnHidden(hotkey_column, true);
 
     connect(ui->button_clear_all, &QPushButton::clicked, this,
             &ConfigureControllerHotkeys::ClearAll);
@@ -60,6 +60,21 @@ void ConfigureControllerHotkeys::Populate(const HotkeyRegistry& registry) {
     }
 
     ui->hotkey_list->expandAll();
+    FitColumns();
+}
+
+void ConfigureControllerHotkeys::FitColumns() {
+    // The last column gets the rest
+    ui->hotkey_list->resizeColumnToContents(0);
+    ui->hotkey_list->setColumnWidth(0, ui->hotkey_list->columnWidth(0) +
+                                           ui->hotkey_list->fontMetrics().height() * 2);
+}
+
+void ConfigureControllerHotkeys::changeEvent(QEvent* event) {
+    if (model && event->type() == QEvent::FontChange) {
+        FitColumns();
+    }
+    QWidget::changeEvent(event);
 }
 
 void ConfigureControllerHotkeys::Configure(QModelIndex index) {
@@ -75,7 +90,7 @@ void ConfigureControllerHotkeys::Configure(QModelIndex index) {
 
     ControllerSequenceDialog hotkey_dialog{this};
 
-    const int return_code = hotkey_dialog.exec();
+    const int return_code = Popups::Exec(hotkey_dialog);
     const auto key_sequence = hotkey_dialog.GetSequence();
     if (return_code == QDialog::Rejected || key_sequence.isEmpty()) {
         return;
@@ -160,7 +175,7 @@ void ConfigureControllerHotkeys::PopupContextMenu(const QPoint& menu_location) {
         model->setData(readable_hotkey_index, QString{});
     });
 
-    context_menu.exec(ui->hotkey_list->viewport()->mapToGlobal(menu_location));
+    Popups::ShowMenu(this, context_menu, ui->hotkey_list->viewport()->mapToGlobal(menu_location));
 }
 
 void ConfigureControllerHotkeys::RetranslateUI() {

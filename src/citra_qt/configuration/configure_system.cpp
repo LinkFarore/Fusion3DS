@@ -10,6 +10,7 @@
 #include <QtConcurrent/QtConcurrentMap>
 #include "citra_qt/configuration/configuration_shared.h"
 #include "citra_qt/configuration/configure_system.h"
+#include "citra_qt/popups.h"
 #include "common/file_util.h"
 #include "common/settings.h"
 #include "core/core.h"
@@ -229,6 +230,7 @@ static const std::array<const char*, 187> country_names = {
 ConfigureSystem::ConfigureSystem(Core::System& system_, QWidget* parent)
     : QWidget(parent), ui(std::make_unique<Ui::ConfigureSystem>()), system{system_} {
     ui->setupUi(this);
+    ConfigurationShared::KeepWidthOf(ui->scrollArea);
     connect(ui->combo_birthmonth, qOverload<int>(&QComboBox::currentIndexChanged), this,
             &ConfigureSystem::UpdateBirthdayComboBox);
     connect(ui->combo_init_clock, qOverload<int>(&QComboBox::currentIndexChanged), this,
@@ -586,17 +588,14 @@ void ConfigureSystem::UpdateBatterySource(int battery_source) {
 }
 
 void ConfigureSystem::RefreshConsoleID() {
-    ui->button_regenerate_console_id->setEnabled(false);
     QMessageBox::StandardButton reply;
     QString warning_text =
         tr("This will replace your current virtual 3DS console ID with a new one. "
            "Your current virtual 3DS console ID will not be recoverable. "
            "This might have unexpected effects in applications. This might fail "
            "if you use an outdated config save. Continue?");
-    reply =
-        QMessageBox::warning(this, tr("Warning"), warning_text, QMessageBox::No | QMessageBox::Yes);
+    reply = Popups::Warning(this, tr("Warning"), warning_text, QMessageBox::No | QMessageBox::Yes);
     if (reply == QMessageBox::No) {
-        ui->button_regenerate_console_id->setEnabled(true);
         return;
     }
 
@@ -605,47 +604,38 @@ void ConfigureSystem::RefreshConsoleID() {
     cfg->UpdateConfigNANDSavegame();
     ui->label_console_id->setText(
         tr("Console ID: 0x%1").arg(QString::number(console_id, 16).toUpper()));
-    ui->button_regenerate_console_id->setEnabled(true);
 }
 
 void ConfigureSystem::RefreshMAC() {
-    ui->button_regenerate_mac->setEnabled(false);
     QMessageBox::StandardButton reply;
     QString warning_text = tr("This will replace your current MAC address with a new one. "
                               "It is not recommended to do this if you got the MAC address from "
                               "your real console using the setup tool. Continue?");
-    reply =
-        QMessageBox::warning(this, tr("Warning"), warning_text, QMessageBox::No | QMessageBox::Yes);
+    reply = Popups::Warning(this, tr("Warning"), warning_text, QMessageBox::No | QMessageBox::Yes);
     if (reply == QMessageBox::No) {
-        ui->button_regenerate_mac->setEnabled(true);
         return;
     }
 
     mac_address = Service::CFG::GenerateRandomMAC();
     ui->label_mac->setText(tr("MAC: %1").arg(QString::fromStdString(mac_address)));
-    ui->button_regenerate_mac->setEnabled(true);
 }
 
 void ConfigureSystem::UnlinkConsole() {
-    ui->button_unlink_console->setEnabled(false);
     QMessageBox::StandardButton reply;
-    QString warning_text =
-        tr("This action will unlink your real console from Fusion3DS, with the following "
-           "consequences:<br><ul><li>Your OTP, SecureInfo and LocalFriendCodeSeed will be removed "
-           "from Fusion3DS.</li><li>Your friend list will reset and you will be logged out of your "
-           "NNID/PNID account.</li><li>System files and eshop titles obtained through Fusion3DS will "
-           "become inaccessible until the same console is linked again (save data will not be "
-           "lost).</li></ul><br>Continue?");
-    reply =
-        QMessageBox::warning(this, tr("Warning"), warning_text, QMessageBox::No | QMessageBox::Yes);
+    QString warning_text = tr(
+        "This action will unlink your real console from Fusion3DS, with the following "
+        "consequences:<br><ul><li>Your OTP, SecureInfo and LocalFriendCodeSeed will be removed "
+        "from Fusion3DS.</li><li>Your friend list will reset and you will be logged out of your "
+        "NNID/PNID account.</li><li>System files and eshop titles obtained through Fusion3DS will "
+        "become inaccessible until the same console is linked again (save data will not be "
+        "lost).</li></ul><br>Continue?");
+    reply = Popups::Warning(this, tr("Warning"), warning_text, QMessageBox::No | QMessageBox::Yes);
     if (reply == QMessageBox::No) {
-        ui->button_unlink_console->setEnabled(true);
         return;
     }
 
     HW::UniqueData::UnlinkConsole();
     RefreshSecureDataStatus();
-    ui->button_unlink_console->setEnabled(true);
 }
 
 void ConfigureSystem::CheckCountryValid(u8 country) {

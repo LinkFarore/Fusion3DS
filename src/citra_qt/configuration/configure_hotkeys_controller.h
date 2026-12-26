@@ -31,12 +31,16 @@ public:
      */
     void Populate(const HotkeyRegistry& registry);
 
+protected:
+    void changeEvent(QEvent* event) override;
+
 private:
+    void FitColumns(); ///< To their texts
     void Configure(QModelIndex index);
     void ClearAll();
     void PopupContextMenu(const QPoint& menu_location);
 
     std::unique_ptr<Ui::ConfigureControllerHotkeys> ui;
 
-    QStandardItemModel* model;
+    QStandardItemModel* model = nullptr;
 };

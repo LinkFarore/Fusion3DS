@@ -11,6 +11,7 @@
 #include <QVBoxLayout>
 #include "citra_qt/configuration/configure_motion_touch.h"
 #include "citra_qt/configuration/configure_touch_from_button.h"
+#include "citra_qt/popups.h"
 #include "common/logging/log.h"
 #include "input_common/main.h"
 #include "ui_configure_motion_touch.h"
@@ -19,6 +20,7 @@ CalibrationConfigurationDialog::CalibrationConfigurationDialog(QWidget* parent,
                                                                const std::string& host, u16 port,
                                                                u8 pad_index, u16 client_id)
     : QDialog(parent) {
+    setWindowTitle(tr("Touch Calibration"));
     layout = new QVBoxLayout;
     status_label = new QLabel(tr("Communicating with the server..."));
     cancel_button = new QPushButton(tr("Cancel"));
@@ -102,7 +104,8 @@ ConfigureMotionTouch::ConfigureMotionTouch(QWidget* parent)
     ui->udp_learn_more->setText(
         tr("<a "
            "href='https://wiki.cemu.info/wiki/Cemuhook'><span "
-           "style=\"text-decoration: underline; color:#039be5;\">Learn More</span></a>"));
+           "style=\"text-decoration: underline; color:#039be5;\">Learn More</span></a>")
+            .replace(QStringLiteral("#039be5"), palette().color(QPalette::Link).name()));
 
     timeout_timer->setSingleShot(true);
     connect(timeout_timer.get(), &QTimer::timeout, this, [this]() { SetPollingResult({}, true); });
@@ -113,7 +116,12 @@ ConfigureMotionTouch::ConfigureMotionTouch(QWidget* parent)
             params = poller->GetNextInput();
             // We want all the input systems to be in a "polling" state, but we only care about the
             // input from SDL.
-            if (params.Has("engine") && params.Get("engine", "") == "sdl") {
+            if (params.Has("down")) {
+                press_seen = true;
+            } else if (params.Has("engine") && params.Get("engine", "") == "sdl") {
+                if (!press_seen && params.Has("button")) {
+                    continue; // This is the button that has answered the question
+                }
                 SetPollingResult(params, false);
                 return;
             }
@@ -207,10 +215,10 @@ void ConfigureMotionTouch::ConnectEvents() {
     connect(ui->touch_provider, qOverload<int>(&QComboBox::currentIndexChanged), this,
             [this]([[maybe_unused]] int index) { UpdateUiDisplay(); });
     connect(ui->motion_controller_button, &QPushButton::clicked, this, [this]() {
-        if (QMessageBox::information(this, tr("Information"),
-                                     tr("After pressing OK, press a button on the controller whose "
-                                        "motion you want to track."),
-                                     QMessageBox::Ok | QMessageBox::Cancel) == QMessageBox::Ok) {
+        if (Popups::Information(this, tr("Information"),
+                                tr("After pressing OK, press a button on the controller whose "
+                                   "motion you want to track."),
+                                QMessageBox::Ok | QMessageBox::Cancel) == QMessageBox::Ok) {
             ui->motion_controller_button->setText(tr("[press button]"));
             ui->motion_controller_button->setFocus();
 
@@ -221,11 +229,13 @@ void ConfigureMotionTouch::ConnectEvents() {
 
             device_pollers =
                 InputCommon::Polling::GetPollers(InputCommon::Polling::DeviceType::Button);
+            press_seen = false;
 
             for (auto& poller : device_pollers) {
                 poller->Start();
             }
 
+            grabKeyboard(); // Until then the controller does not use this window, either
             timeout_timer->start(5000); // Cancel after 5 seconds
             poll_timer->start(200);     // Check for new inputs every 200ms
         }
@@ -238,10 +248,10 @@ void ConfigureMotionTouch::ConnectEvents() {
 #endif
 
     connect(ui->touchpad_config_btn, &QPushButton::clicked, this, [this]() {
-        if (QMessageBox::information(this, tr("Information"),
-                                     tr("After pressing OK, tap the touchpad on the controller "
-                                        "you want to track."),
-                                     QMessageBox::Ok | QMessageBox::Cancel) == QMessageBox::Ok) {
+        if (Popups::Information(this, tr("Information"),
+                                tr("After pressing OK, tap the touchpad on the controller "
+                                   "you want to track."),
+                                QMessageBox::Ok | QMessageBox::Cancel) == QMessageBox::Ok) {
             ui->touchpad_config_btn->setText(tr("[press touchpad]"));
             ui->touchpad_config_btn->setFocus();
 
@@ -258,6 +268,7 @@ void ConfigureMotionTouch::ConnectEvents() {
                 poller->Start();
             }
 
+            grabKeyboard(); // Until then the controller does not use this window, either
             timeout_timer->start(5000); // Cancel after 5 seconds
             poll_timer->start(200);     // Check for new inputs every 200ms
         }
@@ -269,14 +280,12 @@ void ConfigureMotionTouch::ConnectEvents() {
             &ConfigureMotionTouch::OnConfigureTouchFromButton);
     connect(ui->buttonBox, &QDialogButtonBox::accepted, this,
             &ConfigureMotionTouch::ApplyConfiguration);
-    connect(ui->buttonBox, &QDialogButtonBox::rejected, this, [this] {
-        if (CanCloseDialog()) {
-            reject();
-        }
-    });
+    connect(ui->buttonBox, &QDialogButtonBox::rejected, this, &QDialog::reject);
+    connect(this, &QDialog::finished, this, [this] { SetPollingResult({}, true); });
 }
 
 void ConfigureMotionTouch::SetPollingResult(const Common::ParamPackage& params, bool abort) {
+    releaseKeyboard();
     timeout_timer->stop();
     poll_timer->stop();
     for (auto& poller : device_pollers) {
@@ -314,7 +323,7 @@ void ConfigureMotionTouch::OnConfigureTouchCalibration() {
     CalibrationConfigurationDialog dialog(
         this, ui->udp_server->text().toStdString(), static_cast<u16>(ui->udp_port->text().toUInt()),
         static_cast<u8>(ui->udp_pad_index->currentIndex()), 24872);
-    dialog.exec();
+    Popups::Exec(dialog);
     if (dialog.completed) {
         min_x = dialog.min_x;
         min_y = dialog.min_y;
@@ -330,24 +339,22 @@ void ConfigureMotionTouch::OnConfigureTouchCalibration() {
     ui->touch_calibration_config->setText(tr("Configure"));
 }
 
-void ConfigureMotionTouch::closeEvent(QCloseEvent* event) {
-    if (CanCloseDialog()) {
-        event->accept();
-    } else {
-        event->ignore();
+void ConfigureMotionTouch::reject() {
+    if (CanCloseDialog()) { // Closing the window and the Escape key come here, too
+        QDialog::reject();
     }
 }
 
 void ConfigureMotionTouch::ShowUDPTestResult(bool result) {
     udp_test_in_progress = false;
     if (result) {
-        QMessageBox::information(this, tr("Test Successful"),
-                                 tr("Successfully received data from the server."));
+        Popups::Information(this, tr("Test Successful"),
+                            tr("Successfully received data from the server."));
     } else {
-        QMessageBox::warning(this, tr("Test Failed"),
-                             tr("Could not receive valid data from the server.<br>Please verify "
-                                "that the server is set up correctly and "
-                                "the address and port are correct."));
+        Popups::Warning(this, tr("Test Failed"),
+                        tr("Could not receive valid data from the server.<br>Please verify "
+                           "that the server is set up correctly and "
+                           "the address and port are correct."));
     }
     ui->udp_test->setEnabled(true);
     ui->udp_test->setText(tr("Test"));
@@ -356,7 +363,7 @@ void ConfigureMotionTouch::ShowUDPTestResult(bool result) {
 void ConfigureMotionTouch::OnConfigureTouchFromButton() {
     ConfigureTouchFromButton dialog{this, touch_from_button_maps,
                                     ui->touch_from_button_map->currentIndex()};
-    if (dialog.exec() != QDialog::Accepted) {
+    if (Popups::Exec(dialog) != QDialog::Accepted) {
         return;
     }
     touch_from_button_maps = dialog.GetMaps();
@@ -372,9 +379,9 @@ void ConfigureMotionTouch::OnConfigureTouchFromButton() {
 
 bool ConfigureMotionTouch::CanCloseDialog() {
     if (udp_test_in_progress) {
-        QMessageBox::warning(this, QStringLiteral("Fusion3DS"),
-                             tr("UDP Test or calibration configuration is in progress.<br>Please "
-                                "wait for them to finish."));
+        Popups::Warning(this, QStringLiteral("Fusion3DS"),
+                        tr("UDP Test or calibration configuration is in progress.<br>Please "
+                           "wait for them to finish."));
         return false;
     }
     return true;

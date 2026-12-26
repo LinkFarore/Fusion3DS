@@ -80,6 +80,8 @@ private:
     std::unique_ptr<QTimer> poll_timer;
     std::vector<std::unique_ptr<InputCommon::Polling::DevicePoller>> device_pollers;
     std::optional<std::function<void(const Common::ParamPackage&, bool)>> input_setter;
+    /// Whether a controller button was pressed since then, not only let go of
+    bool press_seen = false;
 
     static constexpr int DataRoleDot = Qt::ItemDataRole::UserRole + 2;
 };

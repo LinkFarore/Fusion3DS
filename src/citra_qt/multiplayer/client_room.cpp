@@ -15,13 +15,14 @@
 #include "citra_qt/multiplayer/message.h"
 #include "citra_qt/multiplayer/moderation_dialog.h"
 #include "citra_qt/multiplayer/state.h"
+#include "citra_qt/popups.h"
 #include "common/logging/log.h"
 #include "network/announce_multiplayer_session.h"
 #include "ui_client_room.h"
 
-ClientRoomWindow::ClientRoomWindow(QWidget* parent)
+ClientRoomWindow::ClientRoomWindow(MultiplayerState* parent)
     : QDialog(parent, Qt::WindowTitleHint | Qt::WindowCloseButtonHint | Qt::WindowSystemMenuHint),
-      ui(std::make_unique<Ui::ClientRoom>()) {
+      ui(std::make_unique<Ui::ClientRoom>()), state{parent} {
     ui->setupUi(this);
 
     // setup the callbacks for network updates
@@ -43,9 +44,10 @@ ClientRoomWindow::ClientRoomWindow(QWidget* parent)
     connect(ui->disconnect, &QPushButton::clicked, this, &ClientRoomWindow::Disconnect);
     ui->disconnect->setDefault(false);
     ui->disconnect->setAutoDefault(false);
+    ui->moderation->setAutoDefault(false);
     connect(ui->moderation, &QPushButton::clicked, [this] {
         ModerationDialog dialog(this);
-        dialog.exec();
+        Popups::Exec(dialog);
     });
     connect(ui->chat, &ChatRoom::UserPinged, this, &ClientRoomWindow::ShowNotification);
     UpdateView();
@@ -79,8 +81,7 @@ void ClientRoomWindow::OnStateChange(const Network::RoomMember::State& state) {
 }
 
 void ClientRoomWindow::Disconnect() {
-    auto parent = static_cast<MultiplayerState*>(parentWidget());
-    if (parent->OnCloseRoom()) {
+    if (state->OnCloseRoom()) {
         ui->chat->AppendStatusMessage(tr("Disconnected"));
         close();
     }

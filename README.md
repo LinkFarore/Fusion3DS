@@ -26,6 +26,9 @@ code, so do not share it.
 Your games are tiles on a grid that you can make larger or smaller. A click opens a game's page, with
 *Launch* on it. Mouse, keyboard and controller all work.
 
+Hold a tile for a moment to pick it up and move it. Drop a game on another one and both go into a
+folder, which you can name. Right-click a tile for the same and more.
+
 There are ten plain colors and six styles to choose from: Frutiger Aero, Vaporwave, Wood, Stone,
 Cybercore and Metalheart. You can also add Nintendo 3DS themes, homebrew or dumped from your own
 console: Fusion3DS takes the background, tile frames, colors, sounds and music from them. No such

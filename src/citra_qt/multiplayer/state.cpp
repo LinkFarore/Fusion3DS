@@ -13,6 +13,7 @@
 #include "citra_qt/multiplayer/lobby.h"
 #include "citra_qt/multiplayer/message.h"
 #include "citra_qt/multiplayer/state.h"
+#include "citra_qt/popups.h"
 #include "citra_qt/uisettings.h"
 #include "citra_qt/util/clickable_label.h"
 #include "common/logging/log.h"
@@ -139,55 +140,67 @@ void MultiplayerState::OnNetworkError(const Network::RoomMember::Error& error) {
     LOG_DEBUG(Frontend, "Network Error: {}", Network::GetErrorStr(error));
     switch (error) {
     case Network::RoomMember::Error::LostConnection:
-        NetworkMessage::ErrorManager::ShowError(NetworkMessage::ErrorManager::LOST_CONNECTION);
+        NetworkMessage::ErrorManager::ShowError(NetworkMessage::ErrorManager::LOST_CONNECTION,
+                                                ChatWindow());
         break;
     case Network::RoomMember::Error::HostKicked:
-        NetworkMessage::ErrorManager::ShowError(NetworkMessage::ErrorManager::HOST_KICKED);
+        NetworkMessage::ErrorManager::ShowError(NetworkMessage::ErrorManager::HOST_KICKED,
+                                                ChatWindow());
         break;
     case Network::RoomMember::Error::CouldNotConnect:
-        NetworkMessage::ErrorManager::ShowError(NetworkMessage::ErrorManager::UNABLE_TO_CONNECT);
+        NetworkMessage::ErrorManager::ShowError(NetworkMessage::ErrorManager::UNABLE_TO_CONNECT,
+                                                ChatWindow());
         break;
     case Network::RoomMember::Error::NameCollision:
         NetworkMessage::ErrorManager::ShowError(
-            NetworkMessage::ErrorManager::USERNAME_NOT_VALID_SERVER);
+            NetworkMessage::ErrorManager::USERNAME_NOT_VALID_SERVER, ChatWindow());
         break;
     case Network::RoomMember::Error::MacCollision:
-        NetworkMessage::ErrorManager::ShowError(NetworkMessage::ErrorManager::MAC_COLLISION);
+        NetworkMessage::ErrorManager::ShowError(NetworkMessage::ErrorManager::MAC_COLLISION,
+                                                ChatWindow());
         break;
     case Network::RoomMember::Error::ConsoleIdCollision:
-        NetworkMessage::ErrorManager::ShowError(NetworkMessage::ErrorManager::CONSOLE_ID_COLLISION);
+        NetworkMessage::ErrorManager::ShowError(NetworkMessage::ErrorManager::CONSOLE_ID_COLLISION,
+                                                ChatWindow());
         break;
     case Network::RoomMember::Error::RoomIsFull:
-        NetworkMessage::ErrorManager::ShowError(NetworkMessage::ErrorManager::ROOM_IS_FULL);
+        NetworkMessage::ErrorManager::ShowError(NetworkMessage::ErrorManager::ROOM_IS_FULL,
+                                                ChatWindow());
         break;
     case Network::RoomMember::Error::WrongPassword:
-        NetworkMessage::ErrorManager::ShowError(NetworkMessage::ErrorManager::WRONG_PASSWORD);
+        NetworkMessage::ErrorManager::ShowError(NetworkMessage::ErrorManager::WRONG_PASSWORD,
+                                                ChatWindow());
         break;
     case Network::RoomMember::Error::WrongVersion:
-        NetworkMessage::ErrorManager::ShowError(NetworkMessage::ErrorManager::WRONG_VERSION);
+        NetworkMessage::ErrorManager::ShowError(NetworkMessage::ErrorManager::WRONG_VERSION,
+                                                ChatWindow());
         break;
     case Network::RoomMember::Error::HostBanned:
-        NetworkMessage::ErrorManager::ShowError(NetworkMessage::ErrorManager::HOST_BANNED);
+        NetworkMessage::ErrorManager::ShowError(NetworkMessage::ErrorManager::HOST_BANNED,
+                                                ChatWindow());
         break;
     case Network::RoomMember::Error::UnknownError:
-        NetworkMessage::ErrorManager::ShowError(NetworkMessage::ErrorManager::UNABLE_TO_CONNECT);
+        NetworkMessage::ErrorManager::ShowError(NetworkMessage::ErrorManager::UNABLE_TO_CONNECT,
+                                                ChatWindow());
         break;
     case Network::RoomMember::Error::PermissionDenied:
-        NetworkMessage::ErrorManager::ShowError(NetworkMessage::ErrorManager::PERMISSION_DENIED);
+        NetworkMessage::ErrorManager::ShowError(NetworkMessage::ErrorManager::PERMISSION_DENIED,
+                                                ChatWindow());
         break;
     case Network::RoomMember::Error::NoSuchUser:
-        NetworkMessage::ErrorManager::ShowError(NetworkMessage::ErrorManager::NO_SUCH_USER);
+        NetworkMessage::ErrorManager::ShowError(NetworkMessage::ErrorManager::NO_SUCH_USER,
+                                                ChatWindow());
         break;
     }
 }
 
 void MultiplayerState::OnAnnounceFailed(const Common::WebResult& result) {
     announce_multiplayer_session->Stop();
-    QMessageBox::warning(this, tr("Error"),
-                         tr("Failed to update the room information. Please check your internet "
-                            "connection and try hosting the room again.\nDebug Message: ") +
-                             QString::fromStdString(result.result_string),
-                         QMessageBox::Ok);
+    Popups::Warning(this, tr("Error"),
+                    tr("Failed to update the room information. Please check your internet "
+                       "connection and try hosting the room again.\nDebug Message: ") +
+                        QString::fromStdString(result.result_string),
+                    QMessageBox::Ok);
 }
 
 void MultiplayerState::UpdateThemedIcons() {
@@ -205,33 +218,31 @@ void MultiplayerState::UpdateThemedIcons() {
         client_room->UpdateIconDisplay();
 }
 
-static void BringWidgetToFront(QWidget* widget) {
-    widget->show();
-    widget->activateWindow();
-    widget->raise();
-}
-
 void MultiplayerState::OnViewLobby() {
     if (lobby == nullptr) {
         lobby = new Lobby(system, this, game_list_model, announce_multiplayer_session);
     }
-    BringWidgetToFront(lobby);
+    Popups::Show(lobby);
 }
 
 void MultiplayerState::OnCreateRoom() {
     if (host_room == nullptr) {
         host_room = new HostRoomWindow(system, this, game_list_model, announce_multiplayer_session);
     }
-    BringWidgetToFront(host_room);
+    Popups::Show(host_room);
+}
+
+QWidget* MultiplayerState::ChatWindow() const {
+    return client_room && client_room->isVisible() ? client_room : nullptr;
 }
 
 bool MultiplayerState::OnCloseRoom() {
-    if (!NetworkMessage::WarnCloseRoom())
+    if (!NetworkMessage::WarnCloseRoom(ChatWindow()))
         return false;
     if (auto room = Network::GetRoom().lock()) {
         // if you are in a room, leave it
-        if (auto member = Network::GetRoomMember().lock()) {
-            member->Leave();
+        if (auto member = Network::GetRoomMember().lock(); member && member->IsConnected()) {
+            member->Leave(); // Only once, also if the connection got lost during the question
             LOG_DEBUG(Frontend, "Left the room (as a client)");
         }
 
@@ -273,7 +284,7 @@ void MultiplayerState::OnOpenNetworkRoom() {
                 connect(client_room, &ClientRoomWindow::ShowNotification, this,
                         &MultiplayerState::ShowNotification);
             }
-            BringWidgetToFront(client_room);
+            Popups::ShowBeside(client_room); // One wants to chat and play
             return;
         }
     }
@@ -286,7 +297,7 @@ void MultiplayerState::OnDirectConnectToRoom() {
     if (direct_connect == nullptr) {
         direct_connect = new DirectConnectWindow(system, this);
     }
-    BringWidgetToFront(direct_connect);
+    Popups::Show(direct_connect);
 }
 
 bool MultiplayerState::IsHostingPublicRoom() const {

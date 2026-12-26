@@ -34,10 +34,12 @@ DirectConnectWindow::DirectConnectWindow(Core::System& system_, QWidget* parent)
     ui->ip->setText(UISettings::values.ip);
     ui->port->setValidator(validation.GetPort());
     ui->port->setText(UISettings::values.port);
+    FitPort();
 
     // TODO(jroweboy): Show or hide the connection options based on the current value of the combo
     // box. Add this back in when the traversal server support is added.
     connect(ui->connect, &QPushButton::clicked, this, &DirectConnectWindow::Connect);
+    ui->connect->setDefault(true);
 }
 
 DirectConnectWindow::~DirectConnectWindow() = default;
@@ -49,6 +51,19 @@ void DirectConnectWindow::RetranslateUi() {
 void DirectConnectWindow::showEvent(QShowEvent* event) {
     ui->nickname->setText(QString::fromStdString(Service::CFG::GetUsername(system)));
     QDialog::showEvent(event);
+}
+
+void DirectConnectWindow::changeEvent(QEvent* event) {
+    if (ui->port && event->type() == QEvent::FontChange) {
+        FitPort();
+    }
+    QDialog::changeEvent(event);
+}
+
+void DirectConnectWindow::FitPort() {
+    const QFontMetrics metrics = ui->port->fontMetrics();
+    ui->port->setFixedWidth(metrics.horizontalAdvance(QStringLiteral("00000")) +
+                            metrics.height() * 2);
 }
 
 void DirectConnectWindow::Connect() {

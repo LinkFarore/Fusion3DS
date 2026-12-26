@@ -8,6 +8,7 @@
 #include "citra_qt/configuration/config.h"
 #include "citra_qt/configuration/configure_hotkeys.h"
 #include "citra_qt/hotkeys.h"
+#include "citra_qt/popups.h"
 #include "citra_qt/util/sequence_dialog/sequence_dialog.h"
 #include "ui_configure_hotkeys.h"
 
@@ -28,9 +29,6 @@ ConfigureHotkeys::ConfigureHotkeys(QWidget* parent)
             &ConfigureHotkeys::PopupContextMenu);
     ui->hotkey_list->setContextMenuPolicy(Qt::CustomContextMenu);
     ui->hotkey_list->setModel(model);
-
-    ui->hotkey_list->setColumnWidth(0, 300);
-    ui->hotkey_list->resizeColumnToContents(hotkey_column);
 
     connect(ui->button_restore_defaults, &QPushButton::clicked, this,
             &ConfigureHotkeys::RestoreDefaults);
@@ -77,6 +75,21 @@ void ConfigureHotkeys::Populate(const HotkeyRegistry& registry) {
     }
 
     ui->hotkey_list->expandAll();
+    FitColumns();
+}
+
+void ConfigureHotkeys::FitColumns() {
+    // The last column gets the rest
+    ui->hotkey_list->resizeColumnToContents(0);
+    ui->hotkey_list->setColumnWidth(0, ui->hotkey_list->columnWidth(0) +
+                                           ui->hotkey_list->fontMetrics().height() * 2);
+}
+
+void ConfigureHotkeys::changeEvent(QEvent* event) {
+    if (model && event->type() == QEvent::FontChange) {
+        FitColumns();
+    }
+    QWidget::changeEvent(event);
 }
 
 void ConfigureHotkeys::OnInputKeysChanged(
@@ -96,7 +109,7 @@ void ConfigureHotkeys::Configure(QModelIndex index) {
 
     SequenceDialog hotkey_dialog{this};
 
-    const int return_code = hotkey_dialog.exec();
+    const int return_code = Popups::Exec(hotkey_dialog);
     const auto key_sequence = hotkey_dialog.GetSequence();
     if (return_code == QDialog::Rejected || key_sequence.isEmpty()) {
         return;
@@ -128,20 +141,20 @@ void ConfigureHotkeys::Configure(QModelIndex index) {
 
         // Show warning if either hotkey is already set
         if (!key_sequence.isEmpty() && !other_sequence.isEmpty()) {
-            QMessageBox::warning(this, tr("Conflicting Hotkeys"),
-                                 tr("The per-application speed and turbo speed hotkeys cannot be "
-                                    "bound at the same time."));
+            Popups::Warning(this, tr("Conflicting Hotkeys"),
+                            tr("The per-application speed and turbo speed hotkeys cannot be "
+                               "bound at the same time."));
             return;
         }
     }
 
     if (key_sequence_used && key_sequence != QKeySequence(previous_key.toString())) {
-        auto response = QMessageBox::information(
-            this, tr("Combination Already Bound"),
-            tr("This key combination is already bound to the '%1' input.\n\n"
-               "Continuing will remove the previous binding. Proceed?")
-                .arg(current_binding.name),
-            QMessageBox::Yes | QMessageBox::No, QMessageBox::Yes);
+        auto response =
+            Popups::Information(this, tr("Combination Already Bound"),
+                                tr("This key combination is already bound to the '%1' input.\n\n"
+                                   "Continuing will remove the previous binding. Proceed?")
+                                    .arg(current_binding.name),
+                                QMessageBox::Yes | QMessageBox::No, QMessageBox::Yes);
         if (response == QMessageBox::No) {
             return;
         } else {
@@ -259,7 +272,7 @@ void ConfigureHotkeys::PopupContextMenu(const QPoint& menu_location) {
     connect(clear, &QAction::triggered, this,
             [this, hotkey_index] { model->setData(hotkey_index, QString{}); });
 
-    context_menu.exec(ui->hotkey_list->viewport()->mapToGlobal(menu_location));
+    Popups::ShowMenu(this, context_menu, ui->hotkey_list->viewport()->mapToGlobal(menu_location));
 }
 
 void ConfigureHotkeys::RestoreHotkey(QModelIndex index) {
@@ -268,11 +281,10 @@ void ConfigureHotkeys::RestoreHotkey(QModelIndex index) {
     const auto [key_sequence_used, used_action] = IsUsedKey(default_key_sequence);
 
     if (key_sequence_used && default_key_sequence != QKeySequence(model->data(index).toString())) {
-        QMessageBox::warning(
-            this, tr("Failed to Restore"),
-            tr("Unable to restore the default binding for this hotkey, as it's already "
-               "bound to the '%1' input.")
-                .arg(used_action.name));
+        Popups::Warning(this, tr("Failed to Restore"),
+                        tr("Unable to restore the default binding for this hotkey, as it's already "
+                           "bound to the '%1' input.")
+                            .arg(used_action.name));
     } else {
         model->setData(index, default_key_sequence.toString(QKeySequence::NativeText));
     }

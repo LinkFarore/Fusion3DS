@@ -48,6 +48,9 @@ public:
 private slots:
     void OnLanguageChanged(const QString& locale);
 
+protected:
+    void changeEvent(QEvent* event) override;
+
 signals:
     void LanguageChanged(const QString& locale);
 
@@ -56,6 +59,7 @@ private:
     void RetranslateUI();
     void UpdateVisibleTabs();
     void PopulateSelectionList();
+    void FitSelectionList();
 
     std::unique_ptr<Ui::ConfigureDialog> ui;
     HotkeyRegistry& registry;

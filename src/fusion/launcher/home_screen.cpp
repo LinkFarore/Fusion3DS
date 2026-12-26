@@ -2,7 +2,8 @@
 // Licensed under GPLv3 or any later version
 // Refer to the LICENSE.txt file included.
 
-// What the home screen does. How it looks is in home_paint.cpp.
+// What the home screen does. How it looks is in home_paint.cpp, and folders and the own order are
+// in home_arrange.cpp.
 
 #include <algorithm>
 #include <cmath>
@@ -11,7 +12,6 @@
 #include <QAction>
 #include <QActionGroup>
 #include <QApplication>
-#include <QCollator>
 #include <QDesktopServices>
 #include <QDir>
 #include <QDragEnterEvent>
@@ -22,17 +22,20 @@
 #include <QKeyEvent>
 #include <QLineEdit>
 #include <QMenu>
-#include <QMessageBox>
 #include <QMimeData>
 #include <QMouseEvent>
 #include <QPointer>
 #include <QScreen>
+#include <QTextDocument>
 #include <QToolTip>
 #include <QUrl>
 #include <QtConcurrentRun>
+#include "common/file_util.h"
 #include "common/logging/log.h"
 #include "common/settings.h"
 #include "fusion/launcher/home_screen.h"
+#include "fusion/launcher/look.h"
+#include "fusion/launcher/popups.h"
 
 // Needed for resources in a static library, and only allowed outside of namespaces
 static void InitResources() {
@@ -53,7 +56,10 @@ namespace {
 constexpr int PULSE_MS = 40;
 constexpr int REST_MS = 140;
 constexpr int SOUND_MS = 120; ///< So that a window that shows up only for a moment stays quiet
+constexpr int HOLD_MS = 350;  ///< Until a tile is in the player's hand
 constexpr qint64 IGNORE_CLICKS_MS = 260; ///< After another page has come up
+/// Touch screens ask for a menu when a finger has rested on them. Not after it has moved a tile.
+constexpr qint64 IGNORE_MENU_MS = 600;
 const QString DEFAULT_THEME = QStringLiteral("white");
 
 /// The plural of an English text, which Qt leaves as "game(s)". Translations have their own.
@@ -138,12 +144,27 @@ HomeScreen::HomeScreen(HomeOptions options_, LookUp look_up_, QWidget* parent)
     search->setAttribute(Qt::WA_MacShowFocusRect, false);
     search->installEventFilter(this);
     connect(search, &QLineEdit::textChanged, this, [this] {
+        PutBack(false);
         // The game that was found stays chosen when all of them are back
-        const Game* const game = search->text().isEmpty() ? ChosenGame() : nullptr;
-        const QString keep = game ? game->path : QString{};
+        Name keep;
+        if (search->text().isEmpty()) {
+            const Entry entry = EntryAt(chosen);
+            keep = NameOf(entry);
+            if (const int folder = arrangement.FolderOf(entry.game);
+                !only_favorites && entry.game >= 0 && folder != open_folder) {
+                if (open_folder != 0 && !picked) {
+                    keep = {}; // The player goes on in the folder where the search began
+                } else {
+                    // The game may be in another folder, which gets the cursor then
+                    open_folder = 0;
+                    keep = folder != 0 ? Name{.folder = folder, .path = {}} : keep;
+                }
+            }
+        }
+        slides.clear();
         Reorder(keep);
         scroll.at = scroll.target = 0;
-        picked = !keep.isEmpty();
+        picked = !keep.Empty();
         if (picked) {
             Arrange();
             ScrollTo(chosen);
@@ -167,7 +188,8 @@ HomeScreen::HomeScreen(HomeOptions options_, LookUp look_up_, QWidget* parent)
     connect(&pulse_timer, &QTimer::timeout, this, [this] {
         // Only the cursor is painted again
         if (page == Page::Games && to_details.at == 0 && !frame_timer.isActive() &&
-            chosen < static_cast<int>(shown.size())) {
+            chosen < static_cast<int>(shown.size()) && !(held && held->by_pointer) &&
+            !Popups::IsOpen()) {
             UpdateTile(chosen);
         }
     });
@@ -177,7 +199,7 @@ HomeScreen::HomeScreen(HomeOptions options_, LookUp look_up_, QWidget* parent)
         // From here on in the new size
         hurried = false;
         icon_cache.clear();
-        tile_frames.clear();
+        tile_pictures.clear();
         if (page == Page::Themes) {
             LoadPreviews();
         }
@@ -193,6 +215,9 @@ HomeScreen::HomeScreen(HomeOptions options_, LookUp look_up_, QWidget* parent)
             PlaySound(Effect::Welcome);
         }
     });
+    hold_timer.setInterval(HOLD_MS);
+    hold_timer.setSingleShot(true);
+    connect(&hold_timer, &QTimer::timeout, this, &HomeScreen::HoldReached);
     message_timer.setSingleShot(true);
     connect(&message_timer, &QTimer::timeout, this, [this] {
         message_shown.target = 0;
@@ -204,6 +229,11 @@ HomeScreen::HomeScreen(HomeOptions options_, LookUp look_up_, QWidget* parent)
         &gamepad, &Gamepad::Pressed, this,
         [this](Gamepad::Button button) { HandleGamepad(button); }, Qt::QueuedConnection);
     connect(qApp, &QGuiApplication::applicationStateChanged, this, [this] { UpdateActivity(); });
+    Popups::SetSounds([this](bool opened) { PlaySound(opened ? Effect::Open : Effect::Back); });
+
+    file_workers.setMaxThreadCount(1); // The last change is the last one written
+    arrangement_file = FileUtil::GetUserPath(FileUtil::UserPath::ConfigDir) + "home_screen.json";
+    ReadArrangement(5);
 
     themes = ListThemes();
     int index = ThemeIndex(options.theme);
@@ -226,6 +256,7 @@ HomeScreen::HomeScreen(HomeOptions options_, LookUp look_up_, QWidget* parent)
 }
 
 HomeScreen::~HomeScreen() {
+    Popups::SetSounds({});
     *closing = true;
     ++*sound_run;
     for (QThreadPool* pool : {&preview_workers, &sound_workers, &import_workers, &workers}) {
@@ -234,23 +265,56 @@ HomeScreen::~HomeScreen() {
     for (QThreadPool* pool : {&preview_workers, &sound_workers, &import_workers, &workers}) {
         pool->waitForDone();
     }
+    // What the player has arranged is written in any case
+    file_workers.waitForDone();
+    if (arrangement_failed) {
+        SaveArrangement(); // Once more
+        file_workers.waitForDone();
+    }
 }
 
 // Games
 
-const Game* HomeScreen::ChosenGame() const {
-    return chosen < static_cast<int>(shown.size())
-               ? &games[static_cast<std::size_t>(shown[static_cast<std::size_t>(chosen)])]
-               : nullptr;
+HomeScreen::Entry HomeScreen::EntryAt(int place) const {
+    return place >= 0 && place < static_cast<int>(shown.size())
+               ? shown[static_cast<std::size_t>(place)]
+               : Entry{};
 }
 
-int HomeScreen::PlaceOf(const QString& path) const {
-    const auto at = std::ranges::find_if(
-        shown, [&](int index) { return games[static_cast<std::size_t>(index)].path == path; });
+const Game* HomeScreen::ChosenGame() const {
+    const Entry entry = EntryAt(chosen);
+    return entry.game >= 0 ? &GameAt(entry.game) : nullptr;
+}
+
+HomeScreen::Name HomeScreen::NameOf(const Entry& entry) const {
+    return {.folder = entry.folder, .path = entry.game >= 0 ? GameAt(entry.game).path : QString{}};
+}
+
+int HomeScreen::PlaceOf(const Name& name) const {
+    if (name.Empty()) {
+        return -1;
+    }
+    const auto at = std::ranges::find_if(shown, [&](const Entry& entry) {
+        return name.folder != 0 ? entry.folder == name.folder
+                                : entry.game >= 0 && GameAt(entry.game).path == name.path;
+    });
     return at == shown.end() ? -1 : static_cast<int>(at - shown.begin());
 }
 
 void HomeScreen::SetGames(std::vector<Game> games_, bool complete_) {
+    const bool same =
+        complete_ == complete && std::ranges::equal(games_, games, {}, &Game::path, &Game::path);
+    if (same && held) {
+        // Only what is known about them has changed. The tile stays in the player's hand.
+        games = std::move(games_);
+        icon_cache.clear();
+        Changed();
+        return;
+    }
+    if (!same) {
+        PutBack(false);
+        slides.clear();
+    }
     Arrange();
     const int before = chosen;
     // Where the grid is going to counts, not where it is on its way. An empty grid shows nothing,
@@ -260,13 +324,13 @@ void HomeScreen::SetGames(std::vector<Game> games_, bool complete_) {
     const bool was_seen =
         shown.empty() || (area.right() > panel.left() + pad && area.left() < width());
     // While the list fills up, the first place stays the chosen one until the player moves
-    const Game* const game = picked || complete ? ChosenGame() : nullptr;
-    const QString keep = game ? game->path : QString{};
+    const Name keep = picked || complete ? NameOf(EntryAt(chosen)) : Name{};
     games = std::move(games_);
     const bool was_complete = std::exchange(complete, complete_);
     icon_cache.clear();
+    UpdateArrangement();
     Reorder(keep);
-    if (!keep.isEmpty() && PlaceOf(keep) < 0) {
+    if (!keep.Empty() && PlaceOf(keep) < 0) {
         // The list is being read anew. The first place is chosen until this game is there again.
         picked = false;
         lost_choice = keep;
@@ -275,7 +339,7 @@ void HomeScreen::SetGames(std::vector<Game> games_, bool complete_) {
         picked = true;
     }
     if (complete || picked) {
-        lost_choice.clear();
+        lost_choice = {};
     }
     if (opened) {
         // Its star may have changed. The page stays open if the game is gone.
@@ -302,63 +366,79 @@ void HomeScreen::SetGames(std::vector<Game> games_, bool complete_) {
     Changed();
 }
 
-void HomeScreen::Reorder(const QString& keep) {
-    const QStringList words = Plain(search->text()).split(QLatin1Char(' '), Qt::SkipEmptyParts);
-    shown.clear();
-    for (int i = 0; i < static_cast<int>(games.size()); ++i) {
-        const Game& game = games[static_cast<std::size_t>(i)];
-        if (only_favorites && !game.favorite) {
-            continue;
+void HomeScreen::Reorder(const Name& keep) {
+    contents.clear();
+    for (const int folder : arrangement.Folders()) {
+        std::vector<int> inside = arrangement.GamesIn(folder);
+        if (held) {
+            std::erase(inside, held->what.game); // It is not there, it is in the player's hand
         }
-        if (!words.isEmpty()) {
+        SortGames(inside);
+        contents.emplace(folder, std::move(inside));
+    }
+
+    const std::vector<Entry> before = std::exchange(shown, {});
+    if (Filtering()) {
+        std::vector<int> found;
+        for (const Entry& entry : arrangement.Grid()) {
+            if (entry.folder == 0) {
+                found.push_back(entry.game);
+            } else {
+                std::ranges::copy(contents[entry.folder], std::back_inserter(found));
+            }
+        }
+        const QStringList words = Plain(search->text()).split(QLatin1Char(' '), Qt::SkipEmptyParts);
+        std::erase_if(found, [&](int index) {
+            const Game& game = GameAt(index);
+            if (only_favorites && !game.favorite) {
+                return true;
+            }
+            if (words.isEmpty()) {
+                return false;
+            }
             const QString text = Plain(QStringLiteral("%1 %2 %3 %4 %5")
                                            .arg(game.title, game.long_title, game.publisher,
                                                 QFileInfo(game.path).fileName())
                                            .arg(game.program_id, 16, 16, QLatin1Char('0')));
-            if (!std::ranges::all_of(
-                    words, [&text](const QString& word) { return text.contains(word); })) {
-                continue;
-            }
+            return !std::ranges::all_of(
+                words, [&text](const QString& word) { return text.contains(word); });
+        });
+        SortGames(found);
+        for (const int game : found) {
+            shown.push_back({.folder = 0, .game = game});
         }
-        shown.push_back(i);
+    } else if (open_folder != 0) {
+        for (const int game : contents[open_folder]) {
+            shown.push_back({.folder = 0, .game = game});
+        }
+    } else {
+        shown = SeenGrid();
     }
-
-    QCollator collator;
-    collator.setNumericMode(true);
-    collator.setCaseSensitivity(Qt::CaseInsensitive);
-    std::ranges::stable_sort(shown, [&](int first, int second) {
-        const Game& a = games[static_cast<std::size_t>(first)];
-        const Game& b = games[static_cast<std::size_t>(second)];
-        if (options.favorites_first && a.favorite != b.favorite) {
-            return a.favorite;
-        }
-        switch (options.sort) {
-        case SortOrder::Folder:
-            return first < second;
-        case SortOrder::PlayTime:
-            if (a.play_seconds != b.play_seconds) {
-                return a.play_seconds > b.play_seconds;
-            }
-            break;
-        case SortOrder::Size:
-            if (a.size != b.size) {
-                return a.size > b.size;
-            }
-            break;
-        case SortOrder::Title:
-            break;
-        }
-        return collator.compare(a.title, b.title) < 0;
-    });
-    const int place = keep.isEmpty() ? -1 : PlaceOf(keep);
-    chosen =
-        place >= 0 ? place : std::clamp(chosen, 0, std::max(0, static_cast<int>(shown.size()) - 1));
+    if (held) {
+        // It keeps its gap
+        std::erase(shown, held->what);
+        held->place = std::clamp(held->place, 0, static_cast<int>(shown.size()));
+        shown.insert(shown.begin() + held->place, held->what);
+        chosen = held->place;
+        // Other things lie in the places now
+        held->target = {.aim = Aim::Place, .place = held->place};
+        held->target_age.restart();
+    } else {
+        const int place = PlaceOf(keep);
+        chosen = place >= 0
+                     ? place
+                     : std::clamp(chosen, 0, std::max(0, static_cast<int>(shown.size()) - 1));
+    }
+    if (shown != before) {
+        slides.clear(); // They lead to the places of before
+    }
     arranged = false;
 }
 
 void HomeScreen::SetLoading(bool loading_) {
     loading = loading_;
     if (loading) {
+        PutBack(false);
         sound_timer.stop();
         audio_started = false;
         welcome_waits = false;
@@ -369,6 +449,7 @@ void HomeScreen::SetLoading(bool loading_) {
 
 void HomeScreen::SetRunning(bool running_) {
     loading = false;
+    PutBack(false);
     if (running != running_) {
         running = running_;
         if (!running) {
@@ -386,6 +467,7 @@ void HomeScreen::FocusSearch() {
     if (!isVisible() || launching.target > 0) {
         return; // The keys belong to the game
     }
+    PutBack(false);
     ShowPage(Page::Games);
     search->setFocus();
     search->selectAll();
@@ -411,6 +493,8 @@ void HomeScreen::ShowPage(Page next) {
     if (page == next) {
         return;
     }
+    PutBack(false);
+    hold_timer.stop();
     page = next;
     page_age.restart();
     pressed = NONE;
@@ -437,10 +521,15 @@ void HomeScreen::Open(int place) {
     if (place < 0 || place >= static_cast<int>(shown.size())) {
         return;
     }
+    const Entry entry = EntryAt(place);
+    if (entry.folder != 0) {
+        OpenFolder(entry.folder);
+        return;
+    }
     Arrange();
     chosen = place;
     picked = true;
-    opened = games[static_cast<std::size_t>(shown[static_cast<std::size_t>(place)])];
+    opened = GameAt(entry.game);
     details = look_up(*opened);
     opened_from = TileArea(place);
     PlaySound(Effect::Open);
@@ -453,8 +542,13 @@ void HomeScreen::Close() {
     }
     PlaySound(Effect::Back);
     if (page == Page::Details && opened) {
-        // The tile flies back to where it is now
-        if (const int place = PlaceOf(opened->path); place >= 0) {
+        // The tile flies back to where it is now, or into the folder that it was moved to
+        int place = PlaceOf(opened->path);
+        if (place < 0) {
+            const int folder = arrangement.FolderOf(IndexOf(opened->path));
+            place = PlaceOf(Name{.folder = folder, .path = {}});
+        }
+        if (place >= 0) {
             chosen = place;
             Arrange();
             ScrollTo(place);
@@ -478,6 +572,10 @@ void HomeScreen::Launch() {
 }
 
 void HomeScreen::OpenGame(const QString& path) {
+    if (const int game = IndexOf(path); game >= 0 && PlaceOf(path) < 0 && !Filtering()) {
+        SwitchGrid(arrangement.FolderOf(game));
+        to_grid.at = 1;
+    }
     if (const int place = PlaceOf(path); place >= 0) {
         Choose(place, true);
         Open(place);
@@ -576,6 +674,8 @@ void HomeScreen::SetRows(int rows, bool keep_place) {
     }
     options.rows = rows;
     arranged = false;
+    slides.clear();
+    EndLanding();
     Arrange();
     scroll.at = scroll.target = 0;
     if (keep_place && !shown.empty()) {
@@ -612,22 +712,30 @@ void HomeScreen::Move(int dx, int dy) {
         MoveFocus(dx, dy);
         return;
     }
+    if (held) {
+        MoveHeld(dx, dy);
+        return;
+    }
     const int count = static_cast<int>(shown.size());
+    // The nearest thing in the bar at the top or in the header of a folder
+    const auto focus_above = [this](double x, int first, int last) {
+        double best = 1e9;
+        for (const Spot& spot : *spots) {
+            if (spot.id >= first && spot.id <= last && spot.id != SIZE_SLIDER &&
+                std::abs(spot.area.center().x() - x) < best) {
+                best = std::abs(spot.area.center().x() - x);
+                focused = spot.id;
+            }
+        }
+        PlaySound(Effect::Cursor);
+        Changed();
+    };
     if (focused == NONE && count > 0) {
         const int row = chosen % options.rows, column = chosen / options.rows;
         if (dy < 0 && row == 0) {
-            // To the bar above, at the same place
-            const double x = TileArea(chosen).center().x();
-            double best = 1e9;
-            for (const Spot& spot : *spots) {
-                if (spot.id >= MENU && spot.id <= SMALL_TILES && spot.id != SIZE_SLIDER &&
-                    std::abs(spot.area.center().x() - x) < best) {
-                    best = std::abs(spot.area.center().x() - x);
-                    focused = spot.id;
-                }
-            }
-            PlaySound(Effect::Cursor);
-            Changed();
+            const bool inside = ShownFolder() != 0;
+            focus_above(TileArea(chosen).center().x(), inside ? FOLDER_BACK : MENU,
+                        inside ? FOLDER_MENU : SMALL_TILES);
             return;
         }
         if (dy > 0 && row == options.rows - 1) {
@@ -651,6 +759,12 @@ void HomeScreen::Move(int dx, int dy) {
             MoveFocus(dx, dy);
         }
         return;
+    }
+    if (dy > 0 && focused <= SMALL_TILES && ShownFolder() != 0) {
+        if (const Spot* const spot = FindSpot(focused)) {
+            focus_above(spot->area.center().x(), FOLDER_BACK, FOLDER_MENU);
+            return;
+        }
     }
     if (dy > 0) {
         focused = NONE;
@@ -677,6 +791,7 @@ void HomeScreen::MoveFocus(int dx, int dy) {
     if (!from) {
         focused = page == Page::Details  ? LAUNCH
                   : page == Page::Themes ? FIRST_THEME + std::max(0, ThemeIndex(wanted_theme))
+                  : ShownFolder() != 0   ? FOLDER_BACK
                                          : MENU;
         Changed();
         return;
@@ -704,6 +819,8 @@ void HomeScreen::MoveFocus(int dx, int dy) {
                     : std::min(here.right(), there.right()) - std::max(here.left(), there.left());
         if (overlap > 0) {
             aside *= 0.25;
+        } else if (page == Page::Games && dx != 0) {
+            continue; // The bar and the header of a folder are lines of their own
         }
         if (along < 2) {
             continue;
@@ -789,6 +906,7 @@ void HomeScreen::Activate(int id) {
     case FAVORITES:
         only_favorites = !only_favorites;
         PlaySound(only_favorites ? Effect::Open : Effect::Back);
+        slides.clear();
         Reorder({});
         scroll.at = scroll.target = 0;
         chosen = 0;
@@ -797,6 +915,24 @@ void HomeScreen::Activate(int id) {
         break;
     case SORT:
         ShowSortMenu();
+        break;
+    case NEW_FOLDER:
+        if (ShownFolder() != 0) {
+            ShowMessage(tr("A folder cannot be inside another one."));
+        } else {
+            // Where the player looks
+            NewFolder({},
+                      static_cast<int>(std::lround(scroll.target / (cell + gap))) * options.rows);
+        }
+        break;
+    case FOLDER_BACK:
+        CloseFolder();
+        break;
+    case FOLDER_NAME:
+        RenameFolder(open_folder);
+        break;
+    case FOLDER_MENU:
+        ShowFolderMenu(open_folder, below);
         break;
     case THEMES:
         OpenThemes();
@@ -864,39 +1000,55 @@ void HomeScreen::OpenDetailsMenu() {
     }
 }
 
-void HomeScreen::ShowSortMenu() {
-    QMenu menu(this);
-    QActionGroup group(&menu);
+void HomeScreen::AddSortActions(QMenu& menu) {
+    auto* const group = new QActionGroup(&menu);
     for (const auto& [order, name] : {std::pair{SortOrder::Title, tr("By name")},
                                       std::pair{SortOrder::PlayTime, tr("By play time")},
                                       std::pair{SortOrder::Size, tr("By size")},
-                                      std::pair{SortOrder::Folder, tr("By folder")}}) {
-        QAction* action = menu.addAction(name);
-        group.addAction(action);
+                                      std::pair{SortOrder::Folder, tr("By place on the disk")},
+                                      std::pair{SortOrder::Own, tr("My order")}}) {
+        QAction* const action = menu.addAction(name);
+        group->addAction(action);
         action->setCheckable(true);
         action->setChecked(options.sort == order);
-        action->setData(static_cast<int>(order));
+        connect(action, &QAction::triggered, this,
+                [this, order = order] { SetSort(order, options.favorites_first); });
     }
     menu.addSeparator();
-    QAction* first = menu.addAction(tr("Favorites first"));
+    QAction* const first = menu.addAction(tr("Favorites first"));
     first->setCheckable(true);
-    first->setChecked(options.favorites_first);
+    // The own order is the player's own from the first tile to the last
+    first->setEnabled(options.sort != SortOrder::Own);
+    first->setChecked(options.favorites_first && options.sort != SortOrder::Own);
+    connect(first, &QAction::triggered, this,
+            [this](bool checked) { SetSort(options.sort, checked); });
+}
 
+void HomeScreen::ShowSortMenu() {
+    QMenu menu(this);
+    AddSortActions(menu);
     const Spot* spot = FindSpot(SORT);
-    const QAction* choice =
-        menu.exec(mapToGlobal(spot ? spot->area.bottomLeft().toPoint() + QPoint(0, 6) : QPoint()));
-    if (!choice) {
+    Popups::ShowMenu(
+        this, menu,
+        mapToGlobal(spot ? spot->area.bottomLeft().toPoint() + QPoint(0, 6) : QPoint()));
+}
+
+void HomeScreen::SetSort(SortOrder order, bool favorites_first) {
+    if (order == options.sort && favorites_first == options.favorites_first) {
         return;
     }
-    if (choice == first) {
-        options.favorites_first = first->isChecked();
-    } else {
-        options.sort = static_cast<SortOrder>(choice->data().toInt());
+    PutBack(false);
+    message_shown.target = 0; // It may tell about the order of before
+    if (order == SortOrder::Own && !arrangement.Ordered()) {
+        TakeSeenOrder(); // The first time it starts with what the player sees
+        SaveArrangement();
     }
-    const Game* const game = ChosenGame();
-    Reorder(game ? game->path : QString{});
+    SlideTo([&] {
+        options.sort = order;
+        options.favorites_first = favorites_first;
+        return NameOf(EntryAt(chosen));
+    });
     ScrollTo(chosen);
-    Changed();
     SetOptions();
 }
 
@@ -922,7 +1074,7 @@ void HomeScreen::ApplyTheme(std::shared_ptr<const Theme> next) {
         Animate();
     }
     theme = std::move(next);
-    tile_frames.clear();
+    tile_pictures.clear();
     home_backdrops = {};
     details_backdrop = {};
     background_frame = background_step = 0;
@@ -937,16 +1089,24 @@ void HomeScreen::ApplyTheme(std::shared_ptr<const Theme> next) {
             .arg(color.blue())
             .arg(color.alpha());
     };
-    search->setStyleSheet(
-        QStringLiteral("QLineEdit{background:transparent;border:none;padding:0;color:%1;"
-                       "selection-background-color:%2;}")
-            .arg(css(theme->bar_text), css(theme->accent)));
+    const auto over_picture = [&average](const QColor& bar) {
+        return Tone::Mix(QColor(average), bar, bar.alphaF());
+    };
+    const QColor hint = Tone::FadedReadable(theme->bar_text, over_picture(theme->bar), 0.73, 4.2);
+    QString sheet = QStringLiteral("QLineEdit{background:transparent;border:none;padding:0;"
+                                   "color:%1;selection-background-color:%2;")
+                        .arg(css(theme->bar_text), css(theme->accent));
+#if QT_VERSION >= QT_VERSION_CHECK(6, 5, 0)
+    // From there on, the color above decides about the hint, too, and not the palette
+    sheet += QStringLiteral("placeholder-text-color:%1;").arg(css(hint));
+#endif
+    search->setStyleSheet(sheet + QLatin1Char('}'));
     QPalette palette = search->palette();
-    QColor hint = theme->bar_text;
-    hint.setAlpha(185);
     palette.setColor(QPalette::PlaceholderText, hint);
+    count_color = Tone::FadedReadable(theme->title_text, over_picture(theme->title_bar), 0.72, 4.2);
     search->setPalette(palette);
     Changed();
+    emit ThemeChanged();
 }
 
 void HomeScreen::SetTheme(const QString& id) {
@@ -1071,7 +1231,10 @@ void HomeScreen::AddThemes() {
     const QPoint position =
         spot ? mapToGlobal(spot->area.topLeft().toPoint() - QPoint(0, menu.sizeHint().height() + 4))
              : QCursor::pos();
-    const QAction* choice = menu.exec(position);
+    const QAction* choice = Popups::ShowMenu(this, menu, position);
+    if (!choice) {
+        return;
+    }
     if (choice == files) {
         const QStringList paths = QFileDialog::getOpenFileNames(
             this, tr("Add themes"), {},
@@ -1140,27 +1303,27 @@ void HomeScreen::Import(const QStringList& paths) {
         });
 }
 
+QString HomeScreen::InMessage(const QString& name) {
+    return Qt::mightBeRichText(name) ? name.toHtmlEscaped() : name;
+}
+
 void HomeScreen::AskDeleteTheme(int index) {
     if (index < 0 || index >= static_cast<int>(themes.size())) {
         return;
     }
     const ThemeEntry entry = themes[static_cast<std::size_t>(index)];
-    QMessageBox question(this);
-    question.setIcon(QMessageBox::Question);
-    question.setWindowTitle(tr("Delete theme"));
-    question.setTextFormat(Qt::PlainText); // The name comes from a stranger's file
-    question.setText(tr("Move the theme “%1” to the recycle bin?").arg(entry.name));
-    question.setStandardButtons(QMessageBox::Yes | QMessageBox::No);
-    if (question.exec() != QMessageBox::Yes) {
+    const QStringList buttons{tr("Delete"), tr("Cancel")};
+    const QString name = InMessage(entry.name);
+    if (Popups::Ask(this, Popups::Kind::Question, tr("Delete theme"),
+                    tr("Move the theme “%1” to the recycle bin?").arg(name), buttons, 0, 1) != 0) {
         return;
     }
     if (!DeleteTheme(entry)) {
         // Some drives have no recycle bin
-        question.setText(
-            tr("“%1” could not be moved to the recycle bin. Delete it for good?").arg(entry.name));
-        question.setIcon(QMessageBox::Warning);
-        question.setDefaultButton(QMessageBox::No);
-        if (question.exec() != QMessageBox::Yes) {
+        if (Popups::Ask(
+                this, Popups::Kind::Warning, tr("Delete theme"),
+                tr("“%1” could not be moved to the recycle bin. Delete it for good?").arg(name),
+                buttons, 1, 1) != 0) {
             return;
         }
         if (!DeleteTheme(entry, true)) {
@@ -1233,22 +1396,27 @@ void HomeScreen::Tick() {
         std::exchange(when_still, nullptr)();
     }
     bool all = false; // Everything has to be painted again
+    const bool holding = StepHeld(dt);
     const bool grid_moved = scroll.Step(dt);
     const bool themes_moved = theme_scroll.Step(dt);
     if (grid_moved || themes_moved) {
         all = true;
         arranged = false;
     }
-    for (Fade* fade : {&to_details, &to_themes, &message_shown, &launching}) {
+    for (Fade* fade : {&to_details, &to_themes, &to_grid, &message_shown, &launching}) {
         all |= fade->Step(dt);
     }
+    if (to_grid.at == to_grid.target) {
+        grid_before = {};
+    }
+    all |= StepSlides(dt);
     // The old picture does not scroll along
     all |= theme_change.Step(themes_moved ? 4 * dt : dt);
     if (theme_change.at >= 1) {
         before_theme = {};
     }
     if ((grid_moved || themes_moved) && scroll.at == scroll.target &&
-        theme_scroll.at == theme_scroll.target && !by_keys && underMouse()) {
+        theme_scroll.at == theme_scroll.target && !by_keys && !held && underMouse()) {
         // Something else lies under the mouse now
         Arrange();
         if (pressed == NONE && !QApplication::activePopupWidget()) {
@@ -1277,7 +1445,7 @@ void HomeScreen::Tick() {
     if (all) {
         update();
     }
-    if (!moving && !when_still) {
+    if (!moving && !holding && !when_still) {
         frame_timer.stop();
     }
     if (launching.target > 0 && launching.at >= 1 && opened && !launch_sent) {
@@ -1309,10 +1477,11 @@ void HomeScreen::Settle() {
         Tick();
         scroll.at = scroll.target;
         theme_scroll.at = theme_scroll.target;
-        for (Fade* fade : {&to_details, &to_themes, &theme_change}) {
+        for (Fade* fade : {&to_details, &to_themes, &to_grid, &theme_change}) {
             fade->at = fade->target;
         }
-        if (!frame_timer.isActive() && workers.activeThreadCount() == 0 &&
+        slides.clear();
+        if ((!frame_timer.isActive() || held) && workers.activeThreadCount() == 0 &&
             preview_workers.activeThreadCount() == 0 && i > 3) {
             break;
         }
@@ -1320,6 +1489,17 @@ void HomeScreen::Settle() {
     }
     hurried = false;
     Changed();
+}
+
+QRectF HomeScreen::TileOf(const QString& title) {
+    Arrange();
+    for (int place = 0; place < static_cast<int>(shown.size()); ++place) {
+        const Entry entry = EntryAt(place);
+        if (title == (entry.folder != 0 ? FolderTitle(entry.folder) : GameAt(entry.game).title)) {
+            return TileArea(place);
+        }
+    }
+    return {};
 }
 
 // Events
@@ -1334,6 +1514,8 @@ void HomeScreen::showEvent(QShowEvent* event) {
 
 void HomeScreen::hideEvent(QHideEvent* event) {
     QWidget::hideEvent(event);
+    hold_timer.stop();
+    PutBack(false);
     ForgetPictures(); // The game can use the memory
     UpdateActivity();
 }
@@ -1342,6 +1524,10 @@ void HomeScreen::resizeEvent(QResizeEvent* event) {
     QWidget::resizeEvent(event);
     // The same column stays at the left
     const double column = std::round(scroll.target / (cell + gap));
+    slides.clear();
+    EndLanding();
+    grid_before = {};
+    to_grid.at = 1;
     arranged = false;
     hurried = event->oldSize().isValid();
     rest_timer.start();
@@ -1386,15 +1572,31 @@ void HomeScreen::TouchedByMouse(const QPointF& position) {
 }
 
 void HomeScreen::mousePressEvent(QMouseEvent* event) {
+    if (held) {
+        // Any other button than the one that holds it puts it back
+        if (event->button() == Qt::LeftButton) {
+            held->button = true;
+            PointHeld(event->position());
+        } else {
+            PutBack();
+        }
+        press_taken = false;
+        return;
+    }
     press_taken = page_age.elapsed() >= IGNORE_CLICKS_MS && launching.target == 0;
     if (!press_taken) {
         return;
     }
     if (event->button() == Qt::BackButton) {
-        Close();
+        if (page != Page::Games) {
+            Close();
+        } else if (ShownFolder() != 0) {
+            CloseFolder();
+        }
         return;
     }
     if (event->button() != Qt::LeftButton) {
+        hold_timer.stop();
         return;
     }
     Arrange();
@@ -1408,6 +1610,11 @@ void HomeScreen::mousePressEvent(QMouseEvent* event) {
     dragging = false;
     if (page == Page::Games) {
         focused = NONE;
+        if (pressed >= FIRST_TILE) {
+            pressed_thing = NameOf(EntryAt(pressed - FIRST_TILE));
+            hold_position = press_position;
+            hold_timer.start();
+        }
     } else if (page == Page::Details) {
         focused = LAUNCH;
     } else if (pressed != NONE) {
@@ -1425,6 +1632,15 @@ void HomeScreen::mouseDoubleClickEvent(QMouseEvent* event) {
 
 void HomeScreen::mouseMoveEvent(QMouseEvent* event) {
     const QPointF position = event->position();
+    if (held) {
+        const QPoint where = event->globalPosition().toPoint();
+        if (held->button && !(event->buttons() & Qt::LeftButton)) {
+            PutBack(); // Something else got to know that the button was let go
+        } else if (where != std::exchange(last_mouse, where)) {
+            PointHeld(position);
+        }
+        return;
+    }
     if (!(event->buttons() & Qt::LeftButton)) {
         // Windows sends moves also when only something under the mouse has changed
         if (event->globalPosition().toPoint() != last_mouse) {
@@ -1446,12 +1662,22 @@ void HomeScreen::mouseMoveEvent(QMouseEvent* event) {
         return;
     }
     const QPointF way = position - press_position;
+    if (hold_timer.isActive() && (position - hold_position).manhattanLength() > 5 * unit) {
+        hold_position = position; // Only a pointer that rests picks up a tile
+        hold_timer.start();
+    }
+    if (pressed >= FIRST_TILE && page == Page::Games && !dragging && MaxScroll() == 0 &&
+        way.manhattanLength() > 10 * unit && !Filtering()) {
+        HoldReached(); // There is nothing to scroll, so that can only mean the tile
+        return;
+    }
     const bool on_grid = page == Page::Games && panel.contains(press_position) &&
                          pressed != PAGE_LEFT && pressed != PAGE_RIGHT;
     const bool on_themes = page == Page::Themes && theme_view.contains(press_position);
     if (!dragging && ((on_grid && std::abs(way.x()) > 10 * unit && MaxScroll() > 0) ||
                       (on_themes && std::abs(way.y()) > 10 * unit))) {
         dragging = true;
+        hold_timer.stop();
         setCursor(Qt::ClosedHandCursor);
     }
     if (dragging && on_grid) {
@@ -1466,6 +1692,14 @@ void HomeScreen::mouseMoveEvent(QMouseEvent* event) {
 
 void HomeScreen::mouseReleaseEvent(QMouseEvent* event) {
     if (event->button() != Qt::LeftButton) {
+        return;
+    }
+    hold_timer.stop();
+    if (held) {
+        if (held->button) {
+            PointHeld(event->position());
+            PutDown();
+        }
         return;
     }
     const int id = std::exchange(pressed, NONE);
@@ -1497,6 +1731,9 @@ void HomeScreen::mouseReleaseEvent(QMouseEvent* event) {
 }
 
 void HomeScreen::leaveEvent(QEvent*) {
+    if (held && !held->button) {
+        HoldInGap(); // Until the mouse comes back
+    }
     if (hovered != NONE) {
         hovered = NONE;
         Animate();
@@ -1508,7 +1745,7 @@ void HomeScreen::wheelEvent(QWheelEvent* event) {
     if (launching.target > 0) {
         return;
     }
-    if (by_keys) {
+    if (by_keys && !held) {
         // Also chooses the tile that the mouse has rested on
         Arrange();
         TouchedByMouse(event->position());
@@ -1549,8 +1786,8 @@ bool HomeScreen::event(QEvent* event) {
             plain &&
             (key->key() == Qt::Key_Plus || key->key() == Qt::Key_Minus ||
              key->key() == Qt::Key_Equal ||
-             (key->key() == Qt::Key_Escape &&
-              (page != Page::Games || !search->text().isEmpty() || focused != NONE)) ||
+             (key->key() == Qt::Key_Escape && (page != Page::Games || !search->text().isEmpty() ||
+                                               focused != NONE || held || ShownFolder() != 0)) ||
              (key->key() >= Qt::Key_Space && key->key() <= Qt::Key_Z && !key->text().isEmpty()));
         if (ours) {
             event->accept();
@@ -1560,7 +1797,7 @@ bool HomeScreen::event(QEvent* event) {
     }
     case QEvent::ToolTip: {
         const auto* help = static_cast<QHelpEvent*>(event);
-        const Spot* spot = SpotAt(help->pos());
+        const Spot* spot = held ? nullptr : SpotAt(help->pos());
         if (spot && !spot->tip.isEmpty()) {
             QToolTip::showText(help->globalPos(), spot->tip, this, spot->area.toAlignedRect());
         } else {
@@ -1572,6 +1809,10 @@ bool HomeScreen::event(QEvent* event) {
         search->setPlaceholderText(tr("Search your games"));
         themes = ListThemes();
         Changed();
+        break;
+    case QEvent::WindowDeactivate:
+        hold_timer.stop();
+        PutBack();
         break;
     case QEvent::WindowStateChange:
     case QEvent::ParentChange:
@@ -1662,13 +1903,16 @@ void HomeScreen::keyPressEvent(QKeyEvent* event) {
         HandleButton(Gamepad::Button::PageRight);
         return;
     case Qt::Key_Home:
-        if (page == Page::Games) {
-            Choose(0, true);
-        }
-        return;
     case Qt::Key_End:
         if (page == Page::Games) {
-            Choose(static_cast<int>(shown.size()) - 1, true);
+            const int place = event->key() == Qt::Key_Home ? 0 : static_cast<int>(shown.size()) - 1;
+            if (!held) {
+                Choose(place, true);
+            } else if (!held->button) {
+                MoveHeld(0, 0); // From the pointer to the keys
+                MoveGap(place);
+                ScrollTo(place);
+            }
         }
         return;
     case Qt::Key_Return:
@@ -1700,6 +1944,9 @@ void HomeScreen::keyPressEvent(QKeyEvent* event) {
     default:
         break;
     }
+    if (held) {
+        return;
+    }
     // Typing searches
     const QString text = event->text();
     if (page == Page::Games && !text.isEmpty() && text.front().isPrint() &&
@@ -1712,16 +1959,12 @@ void HomeScreen::keyPressEvent(QKeyEvent* event) {
 }
 
 void HomeScreen::HandleGamepad(Gamepad::Button button) {
-    if (running) {
+    if (running || Popups::HandleButton(button)) {
         return;
     }
-    // Menus and questions understand keys
-    QWidget* const modal = QApplication::activeModalWidget();
-    QWidget* const target =
-        QApplication::activePopupWidget()
-            ? QApplication::activePopupWidget()
-            : (qobject_cast<QMessageBox*>(modal) ? QApplication::focusWidget() : nullptr);
-    if (target) {
+    if (QWidget* const menu = QApplication::activePopupWidget()) {
+        // Menus understand keys. With the list of a combo box, it is the part inside that does.
+        QWidget* const target = menu->focusWidget() ? menu->focusWidget() : menu;
         const auto key = [button] {
             switch (button) {
             case Gamepad::Button::Up:
@@ -1748,7 +1991,8 @@ void HomeScreen::HandleGamepad(Gamepad::Button button) {
         return;
     }
     const QWidget* const focus_window = QApplication::activeWindow();
-    if (launching.target > 0 || modal || (focus_window && focus_window != window())) {
+    if (launching.target > 0 || QApplication::activeModalWidget() ||
+        (focus_window && focus_window != window())) {
         return;
     }
     HandleButton(button);
@@ -1774,18 +2018,24 @@ void HomeScreen::HandleButton(Gamepad::Button button) {
         if (page_age.elapsed() < IGNORE_CLICKS_MS / 2) {
             break;
         }
+        if (held) {
+            PutDown();
+            break;
+        }
         if (focused != NONE) {
             Activate(focused);
         } else if (page == Page::Games) {
             if (!shown.empty()) {
                 Open(chosen);
-            } else if (games.empty() && complete) {
+            } else if (games.empty() && complete && ShownFolder() == 0) {
                 Activate(ADD_GAMES);
             }
         }
         break;
     case Gamepad::Button::Back:
-        if (page != Page::Games) {
+        if (held) {
+            PutBack();
+        } else if (page != Page::Games) {
             Close();
         } else if (focused != NONE) {
             focused = NONE;
@@ -1794,27 +2044,45 @@ void HomeScreen::HandleButton(Gamepad::Button button) {
             search->clear();
         } else if (only_favorites) {
             Activate(FAVORITES);
+        } else if (ShownFolder() != 0) {
+            CloseFolder();
         }
         update();
         break;
     case Gamepad::Button::Favorite:
+        if (held) {
+            break;
+        }
         if (page == Page::Details) {
             Activate(FAVORITE);
-        } else if (page == Page::Games && !shown.empty()) {
-            const Game* const game = ChosenGame();
-            if (game->program_id != 0) {
+        } else if (page == Page::Games) {
+            if (const Game* const game = ChosenGame(); game && game->program_id != 0) {
                 PlaySound(game->favorite ? Effect::Back : Effect::Open);
                 emit FavoriteToggled(game->program_id);
             }
         }
         break;
     case Gamepad::Button::Options:
-        page == Page::Themes ? Close() : page == Page::Games ? OpenThemes() : void();
+        if (held) {
+            break;
+        }
+        if (page == Page::Themes) {
+            Close();
+        } else if (page == Page::Details) {
+            OpenDetailsMenu();
+        } else if (focused == NONE && !shown.empty()) {
+            ScrollTo(chosen);
+            ShowTileMenu(chosen, mapToGlobal(TileArea(chosen).center().toPoint()));
+        } else {
+            OpenThemes();
+        }
         break;
     case Gamepad::Button::PageLeft:
     case Gamepad::Button::PageRight: {
         const int direction = button == Gamepad::Button::PageLeft ? -1 : 1;
-        if (page == Page::Games && !shown.empty()) {
+        if (held) {
+            MoveHeld(direction * WholeColumns(), 0);
+        } else if (page == Page::Games && !shown.empty()) {
             const int columns = WholeColumns();
             const int last = (static_cast<int>(shown.size()) - 1) / options.rows;
             const int column = std::clamp(chosen / options.rows + direction * columns, 0, last);
@@ -1829,7 +2097,7 @@ void HomeScreen::HandleButton(Gamepad::Button button) {
     case Gamepad::Button::Launch:
         if (page == Page::Details) {
             Launch();
-        } else if (page == Page::Games && focused == NONE) {
+        } else if (page == Page::Games && focused == NONE && !held) {
             Open(chosen);
         }
         break;
@@ -1840,27 +2108,33 @@ void HomeScreen::HandleButton(Gamepad::Button button) {
 
 void HomeScreen::contextMenuEvent(QContextMenuEvent* event) {
     Arrange();
+    const bool by_mouse = event->reason() == QContextMenuEvent::Mouse;
+    if (held || (by_mouse && held_age.isValid() && held_age.elapsed() < IGNORE_MENU_MS)) {
+        return; // A finger that rested on a tile
+    }
+    hold_timer.stop();
+    pressed = NONE;
     if (page == Page::Details) {
         OpenDetailsMenu();
         return;
     }
-    if (page != Page::Games || shown.empty()) {
+    if (page != Page::Games || launching.target > 0) {
         return;
     }
-    int place = chosen;
-    QPoint position = event->globalPos();
-    if (event->reason() == QContextMenuEvent::Mouse) {
-        const Spot* spot = SpotAt(event->pos());
-        if (!spot || spot->id < FIRST_TILE) {
-            return;
+    if (!by_mouse) {
+        if (!shown.empty()) {
+            ShowTileMenu(chosen, mapToGlobal(TileArea(chosen).center().toPoint()));
         }
-        place = spot->id - FIRST_TILE;
-        Choose(place, false);
-    } else {
-        position = mapToGlobal(TileArea(chosen).center().toPoint());
+        return;
     }
-    emit GameMenuRequested(
-        games[static_cast<std::size_t>(shown[static_cast<std::size_t>(place)])].path, position);
+    const Spot* const spot = SpotAt(event->pos());
+    if (spot && spot->id >= FIRST_TILE) {
+        ShowTileMenu(spot->id - FIRST_TILE, event->globalPos());
+    } else if (spot && spot->id >= FOLDER_BACK && spot->id <= FOLDER_MENU) {
+        ShowFolderMenu(open_folder, event->globalPos());
+    } else if ((!spot || spot->id == ADD_GAMES) && panel.contains(event->pos())) {
+        ShowGridMenu(event->globalPos());
+    }
 }
 
 void HomeScreen::dragEnterEvent(QDragEnterEvent* event) {

@@ -4,12 +4,19 @@
 #include <QCloseEvent>
 #include <QDialog>
 #include <QMessageBox>
+#include <QVBoxLayout>
 #include "citra_qt/configuration/configure_layout_cycle.h"
+#include "citra_qt/popups.h"
 #include "ui_configure_layout_cycle.h"
 
 ConfigureLayoutCycle::ConfigureLayoutCycle(QWidget* parent)
     : QDialog(parent), ui(std::make_unique<Ui::ConfigureLayoutCycle>()) {
     ui->setupUi(this);
+    // Larger fonts and controls need more room than the fixed size of the form
+    auto* const whole = new QVBoxLayout(this);
+    whole->addWidget(ui->verticalLayoutWidget);
+    setWindowTitle(ui->label->text());
+    ui->label->hide();
     SetConfiguration();
     ConnectEvents();
 }
@@ -81,8 +88,8 @@ void ConfigureLayoutCycle::ApplyConfiguration() {
     if (ui->overlayCheck->isChecked())
         newSetting.push_back(Settings::LayoutOption::Overlay);
     if (newSetting.empty()) {
-        QMessageBox::warning(this, tr("No Layout Selected"),
-                             tr("Please select at least one layout option to cycle through."));
+        Popups::Warning(this, tr("No Layout Selected"),
+                        tr("Please select at least one layout option to cycle through."));
         return;
     } else {
         Settings::values.layouts_to_cycle = newSetting;

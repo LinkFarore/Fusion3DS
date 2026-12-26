@@ -17,6 +17,7 @@
 #include "citra_qt/multiplayer/message.h"
 #include "citra_qt/multiplayer/state.h"
 #include "citra_qt/multiplayer/validation.h"
+#include "citra_qt/popups.h"
 #include "citra_qt/uisettings.h"
 #include "common/logging/log.h"
 #include "core/hle/service/cfg/cfg.h"
@@ -27,10 +28,12 @@
 #include "web_service/verify_user_jwt.h"
 #endif
 
-HostRoomWindow::HostRoomWindow(Core::System& system_, QWidget* parent, QStandardItemModel* list,
+HostRoomWindow::HostRoomWindow(Core::System& system_, MultiplayerState* parent,
+                               QStandardItemModel* list,
                                std::shared_ptr<Network::AnnounceMultiplayerSession> session)
     : QDialog(parent, Qt::WindowTitleHint | Qt::WindowCloseButtonHint | Qt::WindowSystemMenuHint),
-      ui(std::make_unique<Ui::HostRoom>()), system{system_}, announce_multiplayer_session(session) {
+      ui(std::make_unique<Ui::HostRoom>()), state{parent}, system{system_},
+      announce_multiplayer_session(session) {
     ui->setupUi(this);
 
     ui->username->setReadOnly(true);
@@ -39,6 +42,7 @@ HostRoomWindow::HostRoomWindow(Core::System& system_, QWidget* parent, QStandard
     ui->room_name->setValidator(validation.GetRoomName());
     ui->port->setValidator(validation.GetPort());
     ui->port->setPlaceholderText(QString::number(Network::DefaultRoomPort));
+    FitPassword();
 
     // Create a proxy to the game list to display the list of preferred games
     game_list = new QStandardItemModel;
@@ -51,6 +55,7 @@ HostRoomWindow::HostRoomWindow(Core::System& system_, QWidget* parent, QStandard
 
     // Connect all the widgets to the appropriate events
     connect(ui->host, &QPushButton::clicked, this, &HostRoomWindow::Host);
+    ui->host->setDefault(true);
 
     // Restore the settings:
     ui->room_name->setText(UISettings::values.room_name);
@@ -89,6 +94,19 @@ void HostRoomWindow::RetranslateUi() {
 void HostRoomWindow::showEvent(QShowEvent* event) {
     ui->username->setText(QString::fromStdString(Service::CFG::GetUsername(system)));
     QDialog::showEvent(event);
+}
+
+void HostRoomWindow::changeEvent(QEvent* event) {
+    if (ui->password && event->type() == QEvent::FontChange) {
+        FitPassword();
+    }
+    QDialog::changeEvent(event);
+}
+
+void HostRoomWindow::FitPassword() {
+    const QFontMetrics metrics = ui->password->fontMetrics();
+    ui->password->setMinimumWidth(metrics.horizontalAdvance(ui->password->placeholderText()) +
+                                  metrics.height() * 2);
 }
 
 std::unique_ptr<Network::VerifyUser::Backend> HostRoomWindow::CreateVerifyBackend(
@@ -130,8 +148,7 @@ void HostRoomWindow::Host() {
         if (member->GetState() == Network::RoomMember::State::Joining) {
             return;
         } else if (member->IsConnected()) {
-            auto parent = static_cast<MultiplayerState*>(parentWidget());
-            if (!parent->OnCloseRoom()) {
+            if (!state->OnCloseRoom()) {
                 close();
                 return;
             }
@@ -140,7 +157,7 @@ void HostRoomWindow::Host() {
 
         auto game_name = ui->game_list->currentData(GameListItemPath::FullPathRole).toString();
         auto game_id = ui->game_list->currentData(GameListItemPath::ProgramIdRole).toLongLong();
-        auto port = ui->port->isModified() ? ui->port->text().toInt() : Network::DefaultRoomPort;
+        auto port = ui->port->text().toInt(); // Checked above
         auto password = ui->password->text().toStdString();
         const bool is_public = ui->host_type->currentIndex() == 0;
         Network::Room::BanList ban_list{};
@@ -167,7 +184,7 @@ void HostRoomWindow::Host() {
                 // Register the room first to ensure verify_UID is present when we connect
                 Common::WebResult result = session->Register();
                 if (result.result_code != Common::WebResult::Code::Success) {
-                    QMessageBox::warning(
+                    Popups::Warning(
                         this, tr("Error"),
                         tr("Failed to announce the room to the public lobby.\nDebug Message: ") +
                             QString::fromStdString(result.result_string),
@@ -210,9 +227,7 @@ void HostRoomWindow::Host() {
         UISettings::values.max_player = ui->max_player->value();
 
         UISettings::values.host_type = ui->host_type->currentIndex();
-        UISettings::values.room_port = (ui->port->isModified() && !ui->port->text().isEmpty())
-                                           ? ui->port->text()
-                                           : QString::number(Network::DefaultRoomPort);
+        UISettings::values.room_port = ui->port->text();
         UISettings::values.room_description = ui->room_description->toPlainText();
         ui->host->setEnabled(true);
         close();

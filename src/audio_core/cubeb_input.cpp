@@ -86,7 +86,7 @@ void CubebInput::StartSampling(const InputParameters& params) {
 
     cubeb_devid input_device = nullptr;
     if (device_id != auto_device_name && !device_id.empty()) {
-        cubeb_device_collection collection;
+        cubeb_device_collection collection{};
         if (cubeb_enumerate_devices(impl->ctx, CUBEB_DEVICE_TYPE_INPUT, &collection) == CUBEB_OK) {
             const auto collection_end = collection.device + collection.count;
             const auto device = std::find_if(
@@ -220,7 +220,7 @@ std::vector<std::string> ListCubebInputDevices() {
         return {};
     }
 
-    cubeb_device_collection collection;
+    cubeb_device_collection collection{};
     if (cubeb_enumerate_devices(ctx, CUBEB_DEVICE_TYPE_INPUT, &collection) == CUBEB_OK) {
         for (std::size_t i = 0; i < collection.count; i++) {
             const cubeb_device_info& device = collection.device[i];

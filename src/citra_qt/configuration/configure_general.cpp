@@ -8,6 +8,7 @@
 #include <QUrl>
 #include "citra_qt/configuration/configuration_shared.h"
 #include "citra_qt/configuration/configure_general.h"
+#include "citra_qt/popups.h"
 #include "citra_qt/uisettings.h"
 #include "common/file_util.h"
 #include "common/settings.h"
@@ -34,10 +35,9 @@ ConfigureGeneral::ConfigureGeneral(QWidget* parent)
             QStringLiteral("%1%").arg(Settings::values.turbo_limit.GetValue()));
     });
 
-    // Set a minimum width for the label to prevent the slider from changing size.
-    // This scales across DPIs, and is acceptable for uncapitalized strings.
-    const auto width = static_cast<int>(tr("unthrottled").size() * 6);
-    ui->emulation_speed_display_label->setMinimumWidth(width);
+    ConfigurationShared::KeepRoomFor(ui->emulation_speed_display_label,
+                                     {tr("unthrottled"), QStringLiteral("990%")});
+    ConfigurationShared::KeepRoomFor(ui->turbo_limit_display_label, {QStringLiteral("990%")});
     ui->emulation_speed_combo->setVisible(!Settings::IsConfiguringGlobal());
     ui->screenshot_combo->setVisible(!Settings::IsConfiguringGlobal());
 #ifndef __unix__
@@ -150,14 +150,12 @@ void ConfigureGeneral::SetConfiguration() {
 }
 
 void ConfigureGeneral::ResetDefaults() {
-    ui->button_reset_defaults->setEnabled(false);
-    QMessageBox::StandardButton answer = QMessageBox::question(
+    QMessageBox::StandardButton answer = Popups::Question(
         this, QStringLiteral("Fusion3DS"),
         tr("Are you sure you want to <b>reset your settings</b> and close Fusion3DS?"),
         QMessageBox::Yes | QMessageBox::No, QMessageBox::No);
 
     if (answer == QMessageBox::No) {
-        ui->button_reset_defaults->setEnabled(true);
         return;
     }
 
@@ -214,7 +212,7 @@ void ConfigureGeneral::SetupPerGameUI() {
         ConfigurationShared::SetHighlight(ui->widget_screenshot, index == 1);
     });
 
-    ui->turbo_limit->setVisible(false);
+    ui->turbo_limit_layout->setVisible(false);
     ui->general_group->setVisible(false);
     ui->button_reset_defaults->setVisible(false);
     ui->toggle_gamemode->setVisible(false);

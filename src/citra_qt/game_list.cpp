@@ -35,6 +35,7 @@
 #include "citra_qt/game_list.h"
 #include "citra_qt/game_list_p.h"
 #include "citra_qt/game_list_worker.h"
+#include "citra_qt/popups.h"
 #include "citra_qt/uisettings.h"
 #include "common/common_paths.h"
 #include "common/file_util.h"
@@ -45,8 +46,8 @@
 #include "core/file_sys/archive_source_sd_savedata.h"
 #include "core/hle/service/am/am.h"
 #include "core/hle/service/fs/archive.h"
-#include "qcursor.h"
 #include "fusion/cpu/recomp_store.h"
+#include "qcursor.h"
 
 // On Mac OS X, the Return key does not trigger the activation signal for some reason. Fix it.
 void GameListTreeView::keyPressEvent(QKeyEvent* event) {
@@ -924,9 +925,8 @@ void GameList::AddGamePopup(QMenu& context_menu, const QString& path, const QStr
     });
     connect(dump_romfs, &QAction::triggered, this,
             [this, path, program_id] { emit DumpRomFSRequested(path, program_id); });
-    connect(recompile, &QAction::triggered, this, [this, path, name, program_id] {
-        emit RecompileRequested(path, name, program_id);
-    });
+    connect(recompile, &QAction::triggered, this,
+            [this, path, name, program_id] { emit RecompileRequested(path, name, program_id); });
     connect(delete_recompiled, &QAction::triggered, this,
             [this, name, program_id] { emit DeleteRecompiledRequested(name, program_id); });
     connect(remove_play_time_data, &QAction::triggered,
@@ -953,7 +953,7 @@ void GameList::AddGamePopup(QMenu& context_menu, const QString& path, const QStr
     });
 #endif
     connect(uninstall_all, &QAction::triggered, this, [=, this] {
-        QMessageBox::StandardButton answer = QMessageBox::question(
+        QMessageBox::StandardButton answer = Popups::Question(
             this, QStringLiteral("Fusion3DS"),
             tr("Are you sure you want to completely uninstall '%1'?\n\nThis will "
                "delete the application if installed, as well as any installed updates or DLC.")
@@ -977,9 +977,9 @@ void GameList::AddGamePopup(QMenu& context_menu, const QString& path, const QStr
     });
     connect(uninstall_game, &QAction::triggered, this, [this, name, media_type, program_id] {
         QMessageBox::StandardButton answer =
-            QMessageBox::question(this, QStringLiteral("Fusion3DS"),
-                                  tr("Are you sure you want to uninstall '%1'?").arg(name),
-                                  QMessageBox::Yes | QMessageBox::No, QMessageBox::No);
+            Popups::Question(this, QStringLiteral("Fusion3DS"),
+                             tr("Are you sure you want to uninstall '%1'?").arg(name),
+                             QMessageBox::Yes | QMessageBox::No, QMessageBox::No);
         if (answer == QMessageBox::Yes) {
             std::vector<std::tuple<Service::FS::MediaType, u64, QString>> titles;
             titles.emplace_back(media_type, program_id, name);
@@ -987,7 +987,7 @@ void GameList::AddGamePopup(QMenu& context_menu, const QString& path, const QStr
         }
     });
     connect(uninstall_update, &QAction::triggered, this, [this, name, update_program_id] {
-        QMessageBox::StandardButton answer = QMessageBox::question(
+        QMessageBox::StandardButton answer = Popups::Question(
             this, QStringLiteral("Fusion3DS"),
             tr("Are you sure you want to uninstall the update for '%1'?").arg(name),
             QMessageBox::Yes | QMessageBox::No, QMessageBox::No);
@@ -999,10 +999,10 @@ void GameList::AddGamePopup(QMenu& context_menu, const QString& path, const QStr
         }
     });
     connect(uninstall_dlc, &QAction::triggered, this, [this, name, dlc_program_id] {
-        QMessageBox::StandardButton answer = QMessageBox::question(
-            this, QStringLiteral("Fusion3DS"),
-            tr("Are you sure you want to uninstall all DLC for '%1'?").arg(name),
-            QMessageBox::Yes | QMessageBox::No, QMessageBox::No);
+        QMessageBox::StandardButton answer =
+            Popups::Question(this, QStringLiteral("Fusion3DS"),
+                             tr("Are you sure you want to uninstall all DLC for '%1'?").arg(name),
+                             QMessageBox::Yes | QMessageBox::No, QMessageBox::No);
         if (answer == QMessageBox::Yes) {
             std::vector<std::tuple<Service::FS::MediaType, u64, QString>> titles;
             titles.emplace_back(Service::FS::MediaType::SDMC, dlc_program_id,

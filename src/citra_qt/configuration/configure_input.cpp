@@ -15,9 +15,11 @@
 #include "citra_qt/configuration/config.h"
 #include "citra_qt/configuration/configure_input.h"
 #include "citra_qt/configuration/configure_motion_touch.h"
+#include "citra_qt/popups.h"
 #include "citra_qt/uisettings.h"
 #include "common/param_package.h"
 #include "core/core.h"
+#include "fusion/launcher/style.h"
 #include "ui_configure_input.h"
 
 enum class AnalogSubButtons {
@@ -74,12 +76,17 @@ ConfigureInput::ConfigureInput(Core::System& _system, QWidget* parent)
       timeout_timer(std::make_unique<QTimer>()), poll_timer(std::make_unique<QTimer>()) {
     ui->setupUi(this);
     setFocusPolicy(Qt::ClickFocus);
+    if (Fusion::Launcher::CurrentStyle()) {
+        // Without a frame around them the groups start where the one above starts
+        ui->verticalLayout_5->setContentsMargins({});
+    }
 
     for (const auto& profile : Settings::values.input_profiles) {
         ui->profile->addItem(QString::fromStdString(profile.name));
     }
 
     ui->profile->setCurrentIndex(Settings::values.current_input_profile_index);
+    ui->profile->setSizeAdjustPolicy(QComboBox::AdjustToContents);
 
     // clang-format off
     analog_sub_buttons = {
@@ -168,7 +175,8 @@ ConfigureInput::ConfigureInput(Core::System& _system, QWidget* parent)
                         SetBinding({InputBindingType::NativeButton, QString(), button_id},
                                    default_mapping);
                     });
-                    context_menu.exec(button_map[button_id]->mapToGlobal(menu_location));
+                    Popups::ShowMenu(this, context_menu,
+                                     button_map[button_id]->mapToGlobal(menu_location));
                 });
     }
 
@@ -204,16 +212,16 @@ ConfigureInput::ConfigureInput(Core::System& _system, QWidget* parent)
                                         sub_button_id},
                                        params);
                         });
-                        context_menu.exec(analog_map_buttons[analog_id][sub_button_id]->mapToGlobal(
-                            menu_location));
+                        Popups::ShowMenu(this, context_menu,
+                                         analog_map_buttons[analog_id][sub_button_id]->mapToGlobal(
+                                             menu_location));
                     });
         }
         connect(analog_map_stick[analog_id], &QPushButton::clicked, this, [this, analog_id]() {
-            if (QMessageBox::information(
-                    this, tr("Information"),
-                    tr("After pressing OK, first move your joystick horizontally, "
-                       "and then vertically."),
-                    QMessageBox::Ok | QMessageBox::Cancel) == QMessageBox::Ok) {
+            if (Popups::Information(this, tr("Information"),
+                                    tr("After pressing OK, first move your joystick horizontally, "
+                                       "and then vertically."),
+                                    QMessageBox::Ok | QMessageBox::Cancel) == QMessageBox::Ok) {
                 HandleClick(
                     analog_map_stick[analog_id],
                     [this, analog_id](const Common::ParamPackage& params) {
@@ -263,14 +271,13 @@ ConfigureInput::ConfigureInput(Core::System& _system, QWidget* parent)
                         InputCommon::GenerateKeyboardParam(QtConfig::default_analogs[0][4])};
                     SetBinding({InputBindingType::CModButton, QString()}, params);
                 });
-                context_menu.exec(ui->buttonCircleMod->mapToGlobal(menu_location));
+                Popups::ShowMenu(this, context_menu,
+                                 ui->buttonCircleMod->mapToGlobal(menu_location));
             });
 
     connect(ui->buttonMotionTouch, &QPushButton::clicked, this, [this] {
-        ui->buttonMotionTouch->setEnabled(false);
         QDialog* motion_touch_dialog = new ConfigureMotionTouch(this);
-        motion_touch_dialog->exec();
-        ui->buttonMotionTouch->setEnabled(true);
+        Popups::Exec(*motion_touch_dialog);
     });
 
     ui->buttonDelete->setEnabled(ui->profile->count() > 1);
@@ -297,7 +304,12 @@ ConfigureInput::ConfigureInput(Core::System& _system, QWidget* parent)
         for (auto& poller : device_pollers) {
             params = poller->GetNextInput();
             // skip button downs and only process button ups to maintain former behavior
-            if (params.Has("engine") && !params.Has("down")) {
+            if (params.Has("down")) {
+                press_seen = true;
+            } else if (params.Has("engine")) {
+                if (!press_seen && params.Has("button") && params.Get("engine", "") == "sdl") {
+                    continue; // This is the button that has opened the question
+                }
                 SetPollingResult(params, false);
                 return;
             }
@@ -321,11 +333,11 @@ bool ConfigureInput::CheckForDuplicateMap(const Common::ParamPackage& params,
           current_binding.index == this_binding.index &&
           current_binding.sub_index == this_binding.sub_index)) {
         auto response =
-            QMessageBox::information(this, tr("Key Already Bound"),
-                                     tr("This key is already bound to the '%1' input.\n\n"
-                                        "Continuing will unbind the previous input. Proceed?")
-                                         .arg(current_binding.name),
-                                     QMessageBox::Yes | QMessageBox::No, QMessageBox::Yes);
+            Popups::Information(this, tr("Key Already Bound"),
+                                tr("This key is already bound to the '%1' input.\n\n"
+                                   "Continuing will unbind the previous input. Proceed?")
+                                    .arg(current_binding.name),
+                                QMessageBox::Yes | QMessageBox::No, QMessageBox::Yes);
         if (response == QMessageBox::No) {
             abort = true;
         } else {
@@ -696,24 +708,20 @@ void ConfigureInput::MapFromButton(const Common::ParamPackage& params) {
         }
     }
     if (!mapped) {
-        QMessageBox::warning(
+        Popups::Warning(
             this, tr("Warning"),
             tr("Auto mapping failed. Your controller may not have a corresponding mapping"));
     }
 }
 
 void ConfigureInput::AutoMap() {
-    ui->buttonAutoMap->setEnabled(false);
-    QMessageBox box(this);
-    box.setWindowTitle(tr("Auto map Controller"));
-    box.setText(tr("After pressing OK, press the A (right) button on your gamepad"));
-    box.setStandardButtons(QMessageBox::Ok | QMessageBox::Cancel);
     QPixmap pixmap(QStringLiteral(":/icons/default/256x256/automap_face_buttons.png"));
     pixmap = pixmap.scaled(64, 64, Qt::KeepAspectRatio, Qt::SmoothTransformation);
-    box.setIconPixmap(pixmap);
-    int result = box.exec();
-    if (result == QMessageBox::Cancel) {
-        ui->buttonAutoMap->setEnabled(true);
+    const int result =
+        Popups::Ask(this, Popups::Kind::Question, tr("Auto map Controller"),
+                    tr("After pressing OK, press the A (right) button on your gamepad"),
+                    {tr("OK"), tr("Cancel")}, 0, 1, pixmap);
+    if (result != 0) {
         return;
     }
     input_setter = [this](const Common::ParamPackage& params) {
@@ -722,12 +730,13 @@ void ConfigureInput::AutoMap() {
     };
     device_pollers = InputCommon::Polling::GetPollers(InputCommon::Polling::DeviceType::Button);
     want_keyboard_keys = false;
+    press_seen = false;
     for (auto& poller : device_pollers) {
         poller->Start();
     }
+    grabKeyboard();             // Until then the controller does not use this window, either
     timeout_timer->start(5000); // Cancel after 5 seconds
     poll_timer->start(200);     // Check for new inputs every 200ms
-    ui->buttonAutoMap->setEnabled(true);
 }
 
 void ConfigureInput::HandleClick(QPushButton* button,
@@ -743,6 +752,7 @@ void ConfigureInput::HandleClick(QPushButton* button,
 
     // Keyboard keys can only be used as button devices
     want_keyboard_keys = type == InputCommon::Polling::DeviceType::Button;
+    press_seen = false;
 
     for (auto& poller : device_pollers) {
         poller->Start();
@@ -774,8 +784,10 @@ void ConfigureInput::SetPollingResult(const Common::ParamPackage& params, bool a
 }
 
 void ConfigureInput::keyPressEvent(QKeyEvent* event) {
-    if (!input_setter || !event)
+    if (!input_setter || !event) {
+        QWidget::keyPressEvent(event); // Escape closes the settings
         return;
+    }
 
     if (event->key() != Qt::Key_Escape && event->key() != previous_key_code) {
         if (want_keyboard_keys) {
@@ -797,16 +809,14 @@ void ConfigureInput::RetranslateUI() {
 }
 
 void ConfigureInput::NewProfile() {
-    ui->buttonNew->setEnabled(false);
     const QString name =
-        QInputDialog::getText(this, tr("New Profile"), tr("Enter the name for the new profile."));
+        Popups::AskText(this, tr("New Profile"), tr("Enter the name for the new profile."))
+            .value_or(QString{});
     if (name.isEmpty()) {
-        ui->buttonNew->setEnabled(true);
         return;
     }
     if (IsProfileNameDuplicate(name)) {
         WarnProposedProfileNameIsDuplicate();
-        ui->buttonNew->setEnabled(true);
         return;
     }
 
@@ -816,15 +826,12 @@ void ConfigureInput::NewProfile() {
     ui->profile->setCurrentIndex(Settings::values.current_input_profile_index);
     LoadConfiguration();
     ui->buttonDelete->setEnabled(ui->profile->count() > 1);
-    ui->buttonNew->setEnabled(true);
 }
 
 void ConfigureInput::DeleteProfile() {
-    ui->buttonDelete->setEnabled(false);
-    const auto answer = QMessageBox::question(
-        this, tr("Delete Profile"), tr("Delete profile %1?").arg(ui->profile->currentText()));
+    const auto answer = Popups::Question(this, tr("Delete Profile"),
+                                         tr("Delete profile %1?").arg(ui->profile->currentText()));
     if (answer != QMessageBox::Yes) {
-        ui->buttonDelete->setEnabled(true);
         return;
     }
     const int index = ui->profile->currentIndex();
@@ -836,22 +843,19 @@ void ConfigureInput::DeleteProfile() {
 }
 
 void ConfigureInput::RenameProfile() {
-    ui->buttonRename->setEnabled(false);
-    const QString new_name = QInputDialog::getText(this, tr("Rename Profile"), tr("New name:"));
+    const QString new_name =
+        Popups::AskText(this, tr("Rename Profile"), tr("New name:")).value_or(QString{});
     if (new_name.isEmpty()) {
-        ui->buttonRename->setEnabled(true);
         return;
     }
     if (IsProfileNameDuplicate(new_name)) {
         WarnProposedProfileNameIsDuplicate();
-        ui->buttonRename->setEnabled(true);
         return;
     }
 
     ui->profile->setItemText(ui->profile->currentIndex(), new_name);
     Settings::RenameCurrentProfile(new_name.toStdString());
     Settings::SaveProfile(ui->profile->currentIndex());
-    ui->buttonRename->setEnabled(true);
 }
 
 bool ConfigureInput::IsProfileNameDuplicate(const QString& name) const {
@@ -859,6 +863,6 @@ bool ConfigureInput::IsProfileNameDuplicate(const QString& name) const {
 }
 
 void ConfigureInput::WarnProposedProfileNameIsDuplicate() {
-    QMessageBox::warning(this, tr("Duplicate profile name"),
-                         tr("Profile name already exists. Please choose a different name."));
+    Popups::Warning(this, tr("Duplicate profile name"),
+                    tr("Profile name already exists. Please choose a different name."));
 }

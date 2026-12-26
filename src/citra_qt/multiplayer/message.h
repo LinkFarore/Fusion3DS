@@ -6,6 +6,8 @@
 
 #include <utility>
 
+class QWidget;
+
 namespace NetworkMessage {
 
 class ConnectionError {
@@ -48,13 +50,13 @@ public:
     /**
      *  Shows a standard QMessageBox with a error message
      */
-    static void ShowError(const ConnectionError& e);
+    static void ShowError(const ConnectionError& e, QWidget* parent = nullptr);
 };
 /**
  * Show a standard QMessageBox with a warning message about leaving the room
  * return true if the user wants to close the network connection
  */
-bool WarnCloseRoom();
+bool WarnCloseRoom(QWidget* parent = nullptr);
 
 /**
  * Show a standard QMessageBox with a warning message about disconnecting from the room

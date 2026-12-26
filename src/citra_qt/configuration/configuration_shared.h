@@ -6,8 +6,12 @@
 
 #include <QCheckBox>
 #include <QComboBox>
+#include <QStringList>
 #include "common/assert.h"
 #include "common/settings.h"
+
+class QLabel;
+class QScrollArea;
 
 namespace ConfigurationShared {
 
@@ -83,16 +87,13 @@ void SetPerGameSetting(QComboBox* combobox,
 /// account per-game status
 template <typename Type, bool ranged>
 Type GetComboboxSetting(int index, const Settings::SwitchableSetting<Type, ranged>* setting) {
-    if (Settings::IsConfiguringGlobal() || setting->UsingGlobal()) {
+    if (Settings::IsConfiguringGlobal()) {
         return static_cast<Type>(index);
-    } else if (!Settings::IsConfiguringGlobal()) {
-        if (index == 0) {
-            return setting->GetValue();
-        } else {
-            return static_cast<Type>(index - ConfigurationShared::USE_GLOBAL_OFFSET);
-        }
     }
-    UNREACHABLE();
+    if (index == 0) {
+        return setting->GetValue(true);
+    }
+    return static_cast<Type>(index - ConfigurationShared::USE_GLOBAL_OFFSET);
 }
 
 /// Given a Qt widget sets the background color to indicate whether the setting
@@ -111,5 +112,16 @@ void SetColoredComboBox(QComboBox* combobox, QWidget* target, int global);
 
 /// Adds the "Use Global Configuration" selection and separator to the beginning of a QComboBox
 void InsertGlobalItem(QComboBox* combobox, int global_index);
+
+/// Keeps room in a label for the longest of these texts, so that the slider beside it stays as it
+/// is
+void KeepRoomFor(QLabel* label, const QStringList& texts);
+
+/// Keeps an area so wide that it never has to scroll sideways
+void KeepWidthOf(QScrollArea* area);
+
+/// Returns a scroll area with this page for a tab, so that the window can be lower than its pages.
+/// It is made once for each page. Pages that scroll on their own come back as they are
+QWidget* Scrollable(QWidget* page);
 
 } // namespace ConfigurationShared

@@ -5,6 +5,7 @@
 #include <QTreeWidgetItem>
 #include "citra_qt/dumping/option_set_dialog.h"
 #include "citra_qt/dumping/options_dialog.h"
+#include "citra_qt/popups.h"
 #include "ui_options_dialog.h"
 
 constexpr char UNSET_TEXT[] = QT_TR_NOOP("[not set]");
@@ -30,7 +31,7 @@ void OptionsDialog::OnSetOptionValue(QTreeWidgetItem* item) {
     const int id = item->data(1, Qt::UserRole).toInt();
     OptionSetDialog dialog(this, options[id],
                            current_values.Get(options[id].name, options[id].default_value));
-    if (dialog.exec() != QDialog::DialogCode::Accepted) {
+    if (Popups::Exec(dialog) != QDialog::DialogCode::Accepted) {
         return;
     }
 

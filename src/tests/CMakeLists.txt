@@ -8,7 +8,10 @@ add_executable(tests
     core/hle/kernel/hle_ipc.cpp
     core/memory/memory.cpp
     core/memory/vm_manager.cpp
+    fusion/launcher_arrangement.cpp
     fusion/launcher_files.cpp
+    ../fusion/launcher/arrangement.cpp
+    ../fusion/launcher/arrangement.h
     ../fusion/launcher/sound.h
     ../fusion/launcher/theme_file.cpp
     ../fusion/launcher/theme_file.h
@@ -37,7 +40,7 @@ if (BSD STREQUAL "NetBSD")
 endif()
 
 target_link_libraries(tests PRIVATE citra_common citra_core video_core audio_core)
-target_link_libraries(tests PRIVATE ${PLATFORM_LIBRARIES} catch2 lodepng nihstro-headers Threads::Threads)
+target_link_libraries(tests PRIVATE ${PLATFORM_LIBRARIES} catch2 json-headers lodepng nihstro-headers Threads::Threads)
 
 if (ENABLE_LIBRETRO)
     target_link_libraries(tests PRIVATE $<TARGET_OBJECTS:citra_libretro_common>)

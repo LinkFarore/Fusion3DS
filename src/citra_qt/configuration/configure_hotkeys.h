@@ -41,7 +41,11 @@ signals:
     void HotkeysChanged(QMap<QKeySequence, ConfigureInput::InputBinding> new_key_list);
     void ClearInputBinding(ConfigureInput::InputBinding binding);
 
+protected:
+    void changeEvent(QEvent* event) override;
+
 private:
+    void FitColumns(); ///< To their texts
     void Configure(QModelIndex index);
     std::pair<bool, ConfigureInput::InputBinding> IsUsedKey(QKeySequence key_sequence) const;
     QMap<QKeySequence, ConfigureInput::InputBinding> GetUsedKeyList() const;
@@ -60,5 +64,5 @@ private:
 
     std::unique_ptr<Ui::ConfigureHotkeys> ui;
 
-    QStandardItemModel* model;
+    QStandardItemModel* model = nullptr;
 };
