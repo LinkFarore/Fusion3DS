@@ -150,6 +150,14 @@ part of the way between its two places. It knows nothing about single games: obj
 their shader, vertices, textures and values. Particles that a game draws many at a time from a list
 in the uniforms are each followed on their own.
 
+Things of the same shape, like the pieces of a floor, are told apart by the values that differ among
+them. One where all of those are as before stands still in the world, and only the camera moved. One
+that has just come into the picture is moved with the camera like the others. Before, pieces were
+sometimes taken for the one beside them, and the floor had gaps for single pictures (Metroid: Samus
+Returns). Draws that are only alike, with their textures and vertices at other addresses, are not taken
+for the same thing when they mix their colors in different ways, or a new filter over the picture gets
+half the colors of another one (Kid Icarus: Uprising).
+
 Vertices that a game changes itself, and the colors it draws with, move part of the way too. Before
 that, `src/fusion/gfx/motion.*` runs the game's vertex shader for some triangles of each object, with
 the values of both pictures. An object that jumps, or shows another part of its texture like a letter
@@ -204,8 +212,10 @@ Enhancements > **Ambient Occlusion** (Off, Normal, Strong; `src/fusion/gfx/occlu
 - **When:** before the first smoke, light or water, once the scene has as much that is solid as in the
   picture before. Otherwise before the first draw that ignores depth or has another camera, once it has
   at least 85% of its vertices. Otherwise when the picture is copied, used as a texture or cleared.
-  Menus and logos drawn afterwards are not shaded. If menus were drawn over the scene before it was
-  known to be complete, that one picture is left as it is. This can happen at a cut.
+  Menus and logos drawn afterwards are not shaded. When much of the scene has left the picture at
+  once, the menus tell that it is complete: they begin with the same draw as in the picture before. If
+  they do not, or other menus were drawn already, that one picture is left as it is. This can happen at a
+  cut.
 - Each viewport is a scene of its own, as some games put the pictures for both eyes in one buffer.
 - Pokemon games draw the scene a second time to find the outlines in it. That helper picture is left
   as it is, or the shade would become outlines.
@@ -213,8 +223,14 @@ Enhancements > **Ambient Occlusion** (Off, Normal, Strong; `src/fusion/gfx/occlu
 - It has no effect with hardware anti-aliasing.
 - Slight bends, of up to about 20 degrees, get no shade. Round skies are made of flat pieces, and
   their bends showed as dark lines (Kid Icarus: Uprising, Mario & Luigi: Dream Team).
-- Known: the edges of a sky box that writes depth can get a faint line (the sky in the opening of
-  Alpha Sapphire).
+- Very far away, two values of the depth buffer are farther apart than two pixels, and the way to the
+  next pixel says nothing about the surface. There a pixel some pixels away is taken instead, and the
+  shade fades out where the depth is coarser still. Before, skies and seas got dots or dark bands
+  (Majora's Mask 3D, Xenoblade Chronicles 3D). For the same reason the depth range is measured with a
+  vertex that moves about as far as it is away.
+- Known: the edges of a sky box that writes depth can get a line (the sky in the opening of Alpha
+  Sapphire, and in Maple Treeway of Mario Kart 7). They look like the corners of a room, and distance
+  does not tell them apart: in Mario Kart 7 a part of the landscape is farther away than the box.
 - Checked in 19 games on Vulkan and 14 of them on OpenGL, standing still and in motion, with stereo
   3D, both widescreen settings, Smooth Motion and the Overlay layout.
 
@@ -260,6 +276,10 @@ Enhancements > **Sun Shadows** (Off, Normal, Strong; `src/fusion/gfx/sun.*`,
 - **How far:** the map covers what most of the picture shows, and changes its size seldom. A shadow
   reaches a fifth of that way and fades out before, or ceilings, clouds and the sky would darken all that
   is below them. So high things throw only a part of their shadow.
+- **Figures** near the camera throw more of it: when round things are at least half in the picture, a
+  shadow of round things reaches far enough for the tallest of them, up to 0.6 of that way. Those larger
+  than 0.6 of it are taken for landscape and do not count. Before, a puppy in nintendogs + cats lost its
+  shadow whenever another one at the edge of the picture changed that way.
 - Only the sides that the game draws throw shadows. What the game does not draw, because the camera does
   not see it, throws none.
 - What is turned away from the sun gets no shadow, as the game has made it darker already.

@@ -59,10 +59,10 @@ vec3 Step(vec2 uv, vec3 place, vec2 pixel) {
 }
 
 // The share of the pixels around a place that do not see the sun. The ones at the border count in
-// part, so that the edge of a shadow is smooth. What is high above throws less of a shadow, or whole
-// rooms would be dark below their ceilings. What is less than `near` above throws less too. The map
-// for round things is at the right.
-float Hidden(vec3 there, bool of_round, float near, float limit) {
+// part, so that the edge of a shadow is smooth. What is high above, between `high` and `limit`, throws
+// less of a shadow, or whole rooms would be dark below their ceilings. What is less than `near` above
+// throws less too. The map for round things is at the right.
+float Hidden(vec3 there, bool of_round, float near, float high, float limit) {
     int size = textureSize(shadow_tex, 0).y;
     const int REACH = 2;
     vec2 at = (there.xy * 0.5 + 0.5) * float(size) - 0.5;
@@ -78,7 +78,7 @@ float Hidden(vec3 there, bool of_round, float near, float limit) {
             vec2 width = vec2(x == -REACH ? 1.0 - part.x : 1.0, x == REACH ? part.x : 1.0);
             vec2 middle = (corner + vec2(x, y) + 1.0) / vec2(textureSize(shadow_tex, 0));
             vec4 above = there.z - textureGather(shadow_tex, middle);
-            vec4 dark = smoothstep(0.0, near, above) * (1.0 - smoothstep(0.5 * limit, limit, above));
+            vec4 dark = smoothstep(0.0, near, above) * (1.0 - smoothstep(high, limit, above));
             hidden += dot(dark, width.xyyx * height.yyxx);
         }
     }
@@ -127,10 +127,12 @@ void main() {
     // above it. So shadows of round things come in slowly as a surface turns to the sun, and with some
     // distance.
     float limit = reach.x * depth_scale;
-    float hidden = smoothstep(0.05, 0.3, facing) * Hidden(there, false, 1e-9, limit);
+    float hidden = smoothstep(0.05, 0.3, facing) * Hidden(there, false, 1e-9, 0.5 * limit, limit);
     if (facing > 0.2) {
         float near = 0.02 * distance * depth_scale;
-        hidden = max(hidden, smoothstep(0.3, 0.9, facing) * Hidden(there, true, near, limit));
+        float round_limit = reach.y * depth_scale;
+        float high = round_limit - 0.5 * limit;
+        hidden = max(hidden, smoothstep(0.3, 0.9, facing) * Hidden(there, true, near, high, round_limit));
     }
 
     float seen = mix(1.0, fog.z, clamp((distance - fog.x) / (fog.y - fog.x), 0.0, 1.0));

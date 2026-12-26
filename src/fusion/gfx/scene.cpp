@@ -46,6 +46,11 @@ void MakeKeys(Draw& draw) {
         }
     }
     draw.loose_key = HashOf(HashOf(key, pipeline.num_vertices), draw.pass);
+    // What mixes its colors in another way is something else, like another filter over the picture.
+    for (const auto& stage : regs.texturing.GetTevStages()) {
+        draw.loose_key = HashOf(draw.loose_key, std::array{stage.sources_raw, stage.modifiers_raw,
+                                                           stage.ops_raw, stage.scales_raw});
+    }
     for (const auto& texture : textures) {
         if (texture.enabled) {
             key = HashOf(key, texture.config.GetPhysicalAddress());
@@ -566,16 +571,129 @@ void BlendColors(const Pica::RegsInternal& older, Pica::RegsInternal& regs, floa
     }
 }
 
+/// Things of the same shape, like the pieces of a floor. They differ in some values, like their
+/// place in the world. The other values, like the camera, are the same for all of one picture.
+struct Twins {
+    std::vector<u32> older;
+    std::vector<u32> newer;
+    /// Those of the newer that were in the older picture and have not moved in the world.
+    std::vector<u32> still;
+    std::array<bool, Registers * 4> apart{}; ///< Which values they differ in
+};
+
+std::vector<Twins> FindTwins(const Frame& older, const std::vector<Values>& older_values,
+                             const Frame& newer, const std::vector<Values>& newer_values) {
+    std::unordered_map<u64, Twins> groups;
+    for (u32 i = 0; i < older.draws.size(); ++i) {
+        groups[older.draws[i].any_pass_key].older.push_back(i);
+    }
+    for (u32 i = 0; i < newer.draws.size(); ++i) {
+        groups[newer.draws[i].any_pass_key].newer.push_back(i);
+    }
+    std::vector<Twins> result;
+    for (auto& [key, twins] : groups) {
+        if (twins.older.empty() || twins.newer.empty() ||
+            newer.draws[twins.newer.front()].vertices.size == 0) {
+            continue;
+        }
+        const auto compare = [&](const std::vector<u32>& draws, const std::vector<Values>& values) {
+            const Values& first = values[draws.front()];
+            for (const u32 draw : draws) {
+                for (std::size_t i = 0; i < first.size(); ++i) {
+                    twins.apart[i] |= values[draw][i] != first[i];
+                }
+            }
+        };
+        compare(twins.older, older_values);
+        compare(twins.newer, newer_values);
+        if (std::ranges::find(twins.apart, true) != twins.apart.end()) {
+            result.push_back(std::move(twins));
+        }
+    }
+    return result;
+}
+
+/// Pairs those that are the same in all that tells them apart. They stand still, and only the
+/// camera moved.
+void PairStill(std::vector<Twins>& all, const std::vector<Values>& older_values,
+               const std::vector<Values>& newer_values, std::vector<bool>& taken,
+               Matches& matches) {
+    for (Twins& twins : all) {
+        const auto place_of = [&](Values values) {
+            for (std::size_t i = 0; i < values.size(); ++i) {
+                values[i] = twins.apart[i] ? values[i] : 0.0f;
+            }
+            return Common::ComputeHash64(values.data(), sizeof(values));
+        };
+        // Some are drawn more than once, like for each eye. That is in the same order each time.
+        std::unordered_map<u64, std::vector<u32>> places;
+        for (auto it = twins.older.rbegin(); it != twins.older.rend(); ++it) {
+            places[place_of(older_values[*it])].push_back(*it);
+        }
+        for (const u32 draw : twins.newer) {
+            auto& same = places[place_of(newer_values[draw])];
+            if (!same.empty()) {
+                matches.older[draw] = same.back();
+                taken[same.back()] = true;
+                same.pop_back();
+                twins.still.push_back(draw);
+                ++matches.exact;
+            }
+        }
+    }
+}
+
+/// One that was not in the picture before most likely stood there too. The camera's values from
+/// one that was tell where it would have been. When one that stood still must not be moved, like at
+/// a cut, the new ones must not either.
+void PlaceNew(const std::vector<Twins>& all, const Frame& older, const Frame& newer,
+              Matches& matches) {
+    for (const Twins& twins : all) {
+        const auto moves = [&](u32 draw) { return matches.blend[draw] != Matches::Blend::Nothing; };
+        if (twins.still.empty() || !std::ranges::all_of(twins.still, moves)) {
+            continue;
+        }
+        // Values that only choose the part of a texture were put right already.
+        const auto corrected = std::ranges::find_if(
+            twins.still, [&](u32 draw) { return matches.reordered.contains(draw); });
+        const Pica::Uniforms& camera =
+            corrected != twins.still.end()
+                ? matches.reordered.at(*corrected)
+                : older.draws[*matches.older[twins.still.front()]].vs_uniforms;
+        for (const u32 draw : twins.newer) {
+            if (moves(draw)) {
+                continue;
+            }
+            Pica::Uniforms uniforms = camera;
+            for (u32 i = 0; i < twins.apart.size(); ++i) {
+                if (twins.apart[i]) {
+                    uniforms.f[i / 4][i % 4] = newer.draws[draw].vs_uniforms.f[i / 4][i % 4];
+                }
+            }
+            matches.older[draw].reset();
+            matches.reordered.insert_or_assign(draw, uniforms);
+            matches.blend[draw] = Matches::Blend::Values;
+        }
+    }
+}
+
 } // namespace
 
 Matches Match(const Frame& older, const Frame& newer, MotionCheck& motion) {
     Matches matches;
     matches.older.resize(newer.draws.size());
     std::vector<bool> taken(older.draws.size());
-    std::vector<Values> older_values;
-    for (const Draw& draw : older.draws) {
-        older_values.push_back(ValuesOf(draw.vs_uniforms));
-    }
+    const auto values_of = [](const Frame& frame) {
+        std::vector<Values> values;
+        for (const Draw& draw : frame.draws) {
+            values.push_back(ValuesOf(draw.vs_uniforms));
+        }
+        return values;
+    };
+    const auto older_values = values_of(older);
+    const auto newer_values = values_of(newer);
+    auto twins = FindTwins(older, older_values, newer, newer_values);
+    PairStill(twins, older_values, newer_values, taken, matches);
 
     std::unordered_map<u64, Items> known_items;
     const auto items_of = [&](const Draw& draw) -> const Items& {
@@ -626,7 +744,7 @@ Matches Match(const Frame& older, const Frame& newer, MotionCheck& motion) {
                     continue;
                 }
                 const u32 order = seen[newer.draws[i].*key]++;
-                const Values values = ValuesOf(newer.draws[i].vs_uniforms);
+                const Values& values = newer_values[i];
                 // Uniforms the code does not read can hold what another draw left behind.
                 const Items& items = items_of(newer.draws[i]);
                 for (u32 other = 0; other < found->second.size(); ++other) {
@@ -661,13 +779,14 @@ Matches Match(const Frame& older, const Frame& newer, MotionCheck& motion) {
     // one. But two objects can also have the same shape, and then the place tells them apart.
     // Some games change the target for each object. Then one object less moves all passes after it,
     // and what is in the same pass can be another object of the same shape.
-    matches.exact = pass({&Draw::same_key, &Draw::any_pass_key});
+    matches.exact += pass({&Draw::same_key, &Draw::any_pass_key});
     matches.exact += pass({&Draw::content_key, &Draw::key});
     // The passes after one that only one of the pictures has count differently.
     matches.exact += pass({&Draw::object_key});
     matches.loose = pass({&Draw::loose_key});
     FollowItems(older, newer, matches);
     motion.Run(older, newer, matches);
+    PlaceNew(twins, older, newer, matches);
     return matches;
 }
 

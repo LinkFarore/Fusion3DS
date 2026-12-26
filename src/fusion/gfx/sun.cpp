@@ -283,6 +283,12 @@ std::optional<Sun::View> Sun::Find(const std::vector<Object>& objects, u32 targe
     }
     const double radius = range.radius;
     const double reach = farthest * 0.2;
+    // This one changes slowly, as things move in and out of the picture.
+    const double round_reach = FindRoundReach(things, *lens, wider, farthest);
+    range.round_reach =
+        range.round_reach == 0.0
+            ? round_reach
+            : std::clamp(std::lerp(range.round_reach, round_reach, 0.1), reach, farthest * 0.6);
 
     const Vector up_or_so =
         std::abs(Dot(world->to_sun, *world->up)) > 0.99
@@ -306,6 +312,7 @@ std::optional<Sun::View> Sun::Find(const std::vector<Object>& objects, u32 targe
         .lens = {static_cast<float>(height), static_cast<float>(width * wider),
                  static_cast<float>(height_middle), static_cast<float>(width_middle / wider)},
         .reach = static_cast<float>(reach),
+        .round_reach = static_cast<float>(range.round_reach),
         .depth = {slope, base},
     };
     for (std::size_t row = 0; row < 3; ++row) {
@@ -714,6 +721,11 @@ void Sun::FindUp(World& world, const std::vector<Thing>& things, const Affine& c
     world.to_sun = Normalize(Turn(*view_to_world, Add(Add(up, left, 0.6), back, 0.35)));
 }
 
+bool Sun::IsInPicture(const Vector& place, const Lens& lens, double wider) {
+    return place[2] > 0.0 && std::abs(place[0] / (place[2] * lens[0]) + lens[2]) < 1.0 &&
+           std::abs(place[1] / (place[2] * lens[1]) + lens[3]) < wider;
+}
+
 double Sun::FindRange(World& world, const std::vector<Thing>& things, const Lens& lens, u32 corner,
                       double wider) const {
     std::vector<std::pair<double, double>> seen;
@@ -729,8 +741,7 @@ double Sun::FindRange(World& world, const std::vector<Thing>& things, const Lens
                 continue;
             }
             ahead.emplace_back(place[2], thing.vertices);
-            if (std::abs(place[0] / (place[2] * lens[0]) + lens[2]) < 1.0 &&
-                std::abs(place[1] / (place[2] * lens[1]) + lens[3]) < wider) {
+            if (IsInPicture(place, lens, wider)) {
                 seen.emplace_back(place[2], thing.vertices);
             }
         }
@@ -761,6 +772,28 @@ double Sun::FindRange(World& world, const std::vector<Thing>& things, const Lens
         range->off = 0;
     }
     return range->farthest;
+}
+
+double Sun::FindRoundReach(const std::vector<Thing>& things, const Lens& lens, double wider,
+                           double farthest) {
+    // Shadows do not reach far, or whole rooms would be dark below their ceilings. But somebody who
+    // stands near the camera needs a whole shadow. Landscapes are round too, but larger.
+    double tallest = 0.0;
+    for (const Thing& thing : things) {
+        const double height = 2.0 * thing.size;
+        if (!thing.shape->is_round || height <= tallest || height > 0.6 * farthest) {
+            continue;
+        }
+        const auto& points = thing.shape->points;
+        const auto in_picture = std::ranges::count_if(points, [&](const Vector& point) {
+            return IsInPicture(thing.to_view * point, lens, wider);
+        });
+        if (static_cast<std::size_t>(in_picture) * 2 >= points.size()) {
+            tallest = height;
+        }
+    }
+    // The sun's light comes down at an angle, and a shadow fades out before its end.
+    return std::clamp(1.22 * tallest + 0.1 * farthest, 0.2 * farthest, 0.6 * farthest);
 }
 
 } // namespace Fusion

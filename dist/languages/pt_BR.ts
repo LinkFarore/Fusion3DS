@@ -4372,18 +4372,18 @@ Por favor, verifique a instalação do FFmpeg usada para compilação.</translat
     </message>
     <message>
         <location filename="../../src/citra_qt/citra_qt.cpp" line="516"/>
-        <source>The `azahar` executable is being run directly rather than via the Azahar.app bundle.
+        <source>The `fusion3ds` executable is being run directly rather than via the Fusion3DS.app bundle.
 
 When run this way, the app may be missing certain functionality such as camera emulation.
 
 It is recommended to instead run Fusion3DS using the `open` command, e.g.:
-`open ./Azahar.app`</source>
-        <translation>O executável `azahar` está sendo iniciado diretamente, em vez de ser através do pacote Azahar.app.
+`open ./Fusion3DS.app`</source>
+        <translation>O executável `fusion3ds` está sendo iniciado diretamente, em vez de ser através do pacote Fusion3DS.app.
 
 Dessa forma, o aplicativo pode apresentar falhas em certas funcionalidades, como a emulação de câmera.
 
 Recomenda-se, em vez disso, iniciar o Fusion3DS usando o comando open, por exemplo:
-`open ./Azahar.app`</translation>
+`open ./Fusion3DS.app`</translation>
     </message>
     <message>
         <location filename="../../src/citra_qt/citra_qt.cpp" line="626"/>
@@ -5201,8 +5201,8 @@ Use por sua conta e risco!</translation>
     </message>
     <message>
         <location filename="../../src/citra_qt/citra_qt.cpp" line="4192"/>
-        <source>%1 is missing. Please &lt;a href=&apos;https://github.com/azahar-emu/azahar/wiki/Dumping-System-Files&apos;&gt;dump your system archives&lt;/a&gt;.&lt;br/&gt;Continuing emulation may result in crashes and bugs.</source>
-        <translation>%1 está ausente. Por favor, &lt;a href=&apos;https://github.com/azahar-emu/azahar/wiki/Dumping-System-Files&apos;&gt;faça o dump dos arquivos de sistema&lt;/a&gt;.&lt;br/&gt;Continuar a emulação pode resultar em travamentos e bugs.</translation>
+        <source>%1 is missing. Please &lt;a href=&apos;%2&apos;&gt;dump your system archives&lt;/a&gt;.&lt;br/&gt;Continuing emulation may result in crashes and bugs.</source>
+        <translation>%1 está ausente. Por favor, &lt;a href=&apos;%2&apos;&gt;faça o dump dos arquivos de sistema&lt;/a&gt;.&lt;br/&gt;Continuar a emulação pode resultar em travamentos e bugs.</translation>
     </message>
     <message>
         <location filename="../../src/citra_qt/citra_qt.cpp" line="4199"/>

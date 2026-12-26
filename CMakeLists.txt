@@ -646,15 +646,15 @@ endif()
 # http://standards.freedesktop.org/icon-theme-spec/icon-theme-spec-latest.html
 # http://standards.freedesktop.org/shared-mime-info-spec/shared-mime-info-spec-latest.html
 if(ENABLE_QT AND UNIX AND NOT APPLE)
-    install(FILES "${PROJECT_SOURCE_DIR}/dist/azahar.desktop"
+    install(FILES "${PROJECT_SOURCE_DIR}/dist/fusion3ds.desktop"
             DESTINATION "${CMAKE_INSTALL_PREFIX}/share/applications"
-            RENAME "org.azahar_emu.Azahar.desktop")
+            RENAME "app.fusion3ds.Fusion3DS.desktop")
     install(FILES "${PROJECT_SOURCE_DIR}/dist/azahar.svg"
             DESTINATION "${CMAKE_INSTALL_PREFIX}/share/icons/hicolor/scalable/apps"
-            RENAME "org.azahar_emu.Azahar.svg")
+            RENAME "app.fusion3ds.Fusion3DS.svg")
     install(FILES "${PROJECT_SOURCE_DIR}/dist/azahar.png"
             DESTINATION "${CMAKE_INSTALL_PREFIX}/share/icons/hicolor/512x512/apps"
-            RENAME "org.azahar_emu.Azahar.png")
-    install(FILES "${PROJECT_SOURCE_DIR}/dist/org.azahar_emu.Azahar.xml"
+            RENAME "app.fusion3ds.Fusion3DS.png")
+    install(FILES "${PROJECT_SOURCE_DIR}/dist/app.fusion3ds.Fusion3DS.xml"
             DESTINATION "${CMAKE_INSTALL_PREFIX}/share/mime/packages")
 endif()

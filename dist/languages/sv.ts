@@ -4377,18 +4377,18 @@ Kontrollera din FFmpeg-installation som användes för kompilering.</translation
     </message>
     <message>
         <location filename="../../src/citra_qt/citra_qt.cpp" line="516"/>
-        <source>The `azahar` executable is being run directly rather than via the Azahar.app bundle.
+        <source>The `fusion3ds` executable is being run directly rather than via the Fusion3DS.app bundle.
 
 When run this way, the app may be missing certain functionality such as camera emulation.
 
 It is recommended to instead run Fusion3DS using the `open` command, e.g.:
-`open ./Azahar.app`</source>
-        <translation>Den körbara filen `azahar` körs direkt istället för via Azahar.app-paketet.
+`open ./Fusion3DS.app`</source>
+        <translation>Den körbara filen `fusion3ds` körs direkt istället för via Fusion3DS.app-paketet.
 
 När appen körs på detta sätt kan vissa funktioner, såsom kameraemulering, saknas.
 
 Det rekommenderas istället att köra Fusion3DS med kommandot `open`, t.ex.:
-`open ./Azahar.app`</translation>
+`open ./Fusion3DS.app`</translation>
     </message>
     <message>
         <location filename="../../src/citra_qt/citra_qt.cpp" line="626"/>
@@ -5206,8 +5206,8 @@ Använd på egen risk!</translation>
     </message>
     <message>
         <location filename="../../src/citra_qt/citra_qt.cpp" line="4192"/>
-        <source>%1 is missing. Please &lt;a href=&apos;https://github.com/azahar-emu/azahar/wiki/Dumping-System-Files&apos;&gt;dump your system archives&lt;/a&gt;.&lt;br/&gt;Continuing emulation may result in crashes and bugs.</source>
-        <translation>%1 saknas. &lt;a href=&apos;https://github.com/azahar-emu/azahar/wiki/Dumping-System-Files&apos;&gt;Dumpa dina systemarkiv&lt;/a&gt;.&lt;br/&gt;Om emuleringen fortsätter kan det leda till krascher och fel.</translation>
+        <source>%1 is missing. Please &lt;a href=&apos;%2&apos;&gt;dump your system archives&lt;/a&gt;.&lt;br/&gt;Continuing emulation may result in crashes and bugs.</source>
+        <translation>%1 saknas. &lt;a href=&apos;%2&apos;&gt;Dumpa dina systemarkiv&lt;/a&gt;.&lt;br/&gt;Om emuleringen fortsätter kan det leda till krascher och fel.</translation>
     </message>
     <message>
         <location filename="../../src/citra_qt/citra_qt.cpp" line="4199"/>

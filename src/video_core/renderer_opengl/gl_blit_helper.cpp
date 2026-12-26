@@ -377,6 +377,7 @@ void BlitHelper::DrawOcclusion(Surface& color, Surface& depth, Common::Rectangle
     glProgramUniform4fv(occlusion_program.handle, 2, 1, view.depth.data());
     glProgramUniform4fv(occlusion_program.handle, 3, 1, view.lens.data());
     glProgramUniform4fv(occlusion_program.handle, 4, 1, view.fog.data());
+    glProgramUniform4fv(occlusion_program.handle, 5, 1, view.exact.data());
     SetParams(occlusion_program, depth.RealExtent(), rect);
     Draw(occlusion_program, color.Handle(), draw_fbo.handle, 0, rect);
 }

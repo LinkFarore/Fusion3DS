@@ -108,6 +108,9 @@ public:
                            const Layout::FramebufferLayout& layout);
 
 protected:
+    /// Hands over a finished screenshot. From then on another one can be requested.
+    void CompleteScreenshot(bool invert_y);
+
     /// Waits until the GPU is at most one game frame behind the emulation.
     /// Called on VBlanks where the guest application submits a frame.
     virtual void LimitFramesAheadOfGpu() {}

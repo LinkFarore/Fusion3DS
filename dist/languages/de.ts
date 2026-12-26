@@ -4373,18 +4373,18 @@ Bitte überprüfe deine FFmpeg-Installation, die für die Kompilierung verwendet
     </message>
     <message>
         <location filename="../../src/citra_qt/citra_qt.cpp" line="516"/>
-        <source>The `azahar` executable is being run directly rather than via the Azahar.app bundle.
+        <source>The `fusion3ds` executable is being run directly rather than via the Fusion3DS.app bundle.
 
 When run this way, the app may be missing certain functionality such as camera emulation.
 
 It is recommended to instead run Fusion3DS using the `open` command, e.g.:
-`open ./Azahar.app`</source>
-        <translation>Die ausführbare Datei `azahar` wurde direkt und nicht über das Azahar.app-Bundle gestartet.
+`open ./Fusion3DS.app`</source>
+        <translation>Die ausführbare Datei `fusion3ds` wurde direkt und nicht über das Fusion3DS.app-Bundle gestartet.
 
 Bei dieser Ausführungsmethode fehlen möglicherweise bestimmte Funktionen der Anwendung, wie z. B. die Kameraemulation.
 
 Es wird empfohlen, Fusion3DS stattdessen mit dem Befehl `open` zu starten, z. B.:
-`open ./Azahar.app`</translation>
+`open ./Fusion3DS.app`</translation>
     </message>
     <message>
         <location filename="../../src/citra_qt/citra_qt.cpp" line="626"/>
@@ -5202,7 +5202,7 @@ Nutzung auf eigene Gefahr!</translation>
     </message>
     <message>
         <location filename="../../src/citra_qt/citra_qt.cpp" line="4192"/>
-        <source>%1 is missing. Please &lt;a href=&apos;https://github.com/azahar-emu/azahar/wiki/Dumping-System-Files&apos;&gt;dump your system archives&lt;/a&gt;.&lt;br/&gt;Continuing emulation may result in crashes and bugs.</source>
+        <source>%1 is missing. Please &lt;a href=&apos;%2&apos;&gt;dump your system archives&lt;/a&gt;.&lt;br/&gt;Continuing emulation may result in crashes and bugs.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>

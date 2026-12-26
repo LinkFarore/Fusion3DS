@@ -50,6 +50,13 @@ u32 CornerOf(const Pica::RasterizerRegs& rasterizer) {
     return (static_cast<u32>(rect.left) << 16) | static_cast<u16>(rect.bottom);
 }
 
+/// Tells flat things apart. `place` counts the places in the order of drawing that have some.
+u64 NameOfFlat(const Pica::RegsInternal& regs, u32 place) {
+    const std::array<u32, 4> name{place, regs.texturing.texture0.GetPhysicalAddress(),
+                                  regs.vs.main_offset, regs.pipeline.num_vertices};
+    return Common::ComputeHash64(name.data(), sizeof(name));
+}
+
 template <typename Setting>
 float Strength(Setting setting, float normal, float strong) {
     return setting == Setting::Off ? 0.0f : setting == Setting::Strong ? strong : normal;
@@ -141,8 +148,17 @@ void Occlusion::OnDraw(Pica::PicaCore& pica, bool is_indexed, bool is_scene, boo
         return other.color == target && other.corner == CornerOf(regs.rasterizer);
     });
     if (scene != scenes.end()) {
-        scene->before_flat = scene->drawn.all;
-        if (!scene->shaded && IsMostOf(scene->drawn.all, scene->expected.all)) {
+        // At a cut, or when much goes out of sight at once, there is less than in the picture
+        // before. But the menus still begin with the same thing. If some were drawn before that,
+        // it is too late, as they would be shaded too.
+        bool menus_begin = false;
+        if (scene->before_flat != scene->drawn.all) {
+            const bool had_menus = HasMenus(*scene);
+            scene->before_flat = scene->drawn.all;
+            scene->last_flat = NameOfFlat(regs, ++scene->flat_places);
+            menus_begin = !had_menus && scene->last_flat == scene->expected_menus;
+        }
+        if (!scene->shaded && (IsMostOf(scene->drawn.all, scene->expected.all) || menus_begin)) {
             Shade(pica, *scene);
         }
     }
@@ -177,14 +193,15 @@ void Occlusion::Finish(Pica::PicaCore& pica, Scene& scene) {
         size = sizes.begin() + next_size;
         next_size = (next_size + 1) % sizes.size();
     }
-    *size = {scene.color, scene.corner, scene.drawn, scene.is_helper};
+    // What had more of the scene behind it was no menu.
+    const u64 menus = scene.before_flat == scene.drawn.all ? scene.last_flat : 0;
+    *size = {scene.color, scene.corner, scene.drawn, menus, scene.is_helper};
     scene = {};
 }
 
 void Occlusion::ShadeAtEnd(Pica::PicaCore& pica, Scene& scene) {
     // When menus were drawn over the scene already, it is better to leave it as it is this once.
-    const bool has_menus = scene.before_flat != 0 && IsMostOf(scene.before_flat, scene.drawn.all);
-    if (!scene.shaded && !has_menus) {
+    if (!scene.shaded && !HasMenus(scene)) {
         Shade(pica, scene);
     }
     DropSun(pica, scene);
@@ -212,6 +229,19 @@ std::optional<Occlusion::Camera> Occlusion::FindCamera(Pica::PicaCore& pica, boo
     };
     const float away = product(3, 3);
     Camera camera{.slope = product(2, 3) / away};
+    // Far away the depth hardly changes, so a small error of the slope would make the sky seem to
+    // be many times as far away. The slope is exact when the vertex moves about as far as it is
+    // away.
+    const auto farther = [&](std::size_t axis) { return points[axis + 1][3] - points[0][3]; };
+    const std::size_t axis = std::ranges::max(std::array<std::size_t, 3>{0, 1, 2}, {},
+                                              [&](std::size_t i) { return std::abs(farther(i)); });
+    if (farther(axis) != 0.0f) {
+        std::array<float, 3> move{};
+        move[axis] = step * std::max(std::abs(points[0][3]), 0.01f) / farther(axis);
+        Place(pica, is_indexed, FirstVertex, move, [&](const Point& point) {
+            camera.slope = (point[2] - points[0][2]) / (point[3] - points[0][3]);
+        });
+    }
     camera.base = points[0][2] - camera.slope * points[0][3];
     const auto is_good = [](const Camera& found) {
         return std::isfinite(found.slope) && std::isfinite(found.base) && found.base != 0.0f;
@@ -377,6 +407,7 @@ bool Occlusion::AddToScene(Pica::PicaCore& pica, bool is_indexed) {
         *scene = {.color = color, .corner = corner};
         if (size != sizes.end()) {
             scene->expected = size->amount;
+            scene->expected_menus = size->menus;
             scene->was_helper = size->is_helper;
         }
         // Buffers begin with the last line, and those of the picture may be larger than it.
@@ -400,6 +431,8 @@ bool Occlusion::AddToScene(Pica::PicaCore& pica, bool is_indexed) {
             return false;
         }
         scene->drawn = {};
+        scene->before_flat = 0;
+        scene->flat_places = 0;
         scene->lenses = {};
         scene->fog_vertices = 0;
         DropSun(pica, *scene);
@@ -678,7 +711,7 @@ void Occlusion::DrawShadows(Pica::PicaCore& pica, Scene& scene, const OcclusionV
                 .lens = place->lens,
                 .fog = view.fog,
                 .rows = place->from_view,
-                .reach = {place->reach, 0.0f, 0.0f, 0.0f},
+                .reach = {place->reach, place->round_reach, 0.0f, 0.0f},
             };
             pica.GetRasterizer()->DrawShadows(*scene.casters, shadows, place->from_picture);
         }
@@ -715,10 +748,13 @@ void Occlusion::Shade(Pica::PicaCore& pica, Scene& scene) {
     const auto depth = DepthOf(rasterizer, {scene.camera.slope, scene.camera.base});
     const bool by_distance =
         rasterizer.depthmap_enable == Pica::RasterizerRegs::DepthBuffering::WBuffering;
+    const bool has_16_bits =
+        scene.framebuffer.framebuffer.depth_format == Pica::FramebufferRegs::DepthFormat::D16;
     OcclusionView view{
         .depth = {depth[0], depth[1], by_distance ? 1.0f : 0.0f, shade},
         // The picture stands on its side, so its height is the x axis.
         .lens = {lens[0], lens[1] * wider, Radius, Radius / aspect},
+        .exact = {has_16_bits ? 1.0f / 0xFFFF : 1.0f / 0xFFFFFF, 0.0f, 0.0f, 0.0f},
     };
     FindFog(scene, view);
     view.fog[3] = light;

@@ -73,6 +73,7 @@
 #endif
 #include "citra_qt/game_list.h"
 #include "citra_qt/hotkeys.h"
+#include "citra_qt/links.h"
 #include "citra_qt/loading_screen.h"
 #include "citra_qt/movie/movie_play_dialog.h"
 #include "citra_qt/movie/movie_record_dialog.h"
@@ -520,12 +521,12 @@ GMainWindow::GMainWindow(Core::System& system_)
     if (AppleUtils::IsRunningFromTerminal()) {
         Popups::Warning(
             this, tr("Warning"),
-            tr("The `azahar` executable is being run directly rather than via the Azahar.app "
+            tr("The `fusion3ds` executable is being run directly rather than via the Fusion3DS.app "
                "bundle.\n\n"
                "When run this way, the app may be missing certain functionality such as camera "
                "emulation.\n\n"
                "It is recommended to instead run Fusion3DS using the `open` command, e.g.:\n"
-               "`open ./Azahar.app`"));
+               "`open ./Fusion3DS.app`"));
     }
 #endif
 
@@ -1281,10 +1282,8 @@ void GMainWindow::ConnectMenuEvents() {
     connect_menu(ui->action_Pause, &GMainWindow::OnPauseContinueGame);
     connect_menu(ui->action_Stop, &GMainWindow::OnStopGame);
     connect_menu(ui->action_Restart, [this] { BootGame(QString(game_path)); });
-    connect_menu(ui->action_Report_Compatibility, []() {
-        QDesktopServices::openUrl(
-            QUrl(QStringLiteral("https://github.com/LinkFarore/Fusion3DS/issues")));
-    });
+    connect_menu(ui->action_Report_Compatibility,
+                 []() { QDesktopServices::openUrl(QUrl(QStringLiteral(FUSION3DS_LINK_REPORT))); });
     connect_menu(ui->action_Configure, &GMainWindow::OnConfigure, QAction::PreferencesRole);
     connect_menu(ui->action_Configure_Current_Game, &GMainWindow::OnConfigurePerGame);
 
@@ -1377,10 +1376,8 @@ void GMainWindow::ConnectMenuEvents() {
         QString path = QString::fromStdString(FileUtil::GetUserPath(FileUtil::UserPath::LogDir));
         QDesktopServices::openUrl(QUrl::fromLocalFile(path));
     });
-    connect_menu(ui->action_FAQ, []() {
-        QDesktopServices::openUrl(
-            QUrl(QStringLiteral("https://github.com/LinkFarore/Fusion3DS#readme")));
-    });
+    connect_menu(ui->action_FAQ,
+                 []() { QDesktopServices::openUrl(QUrl(QStringLiteral(FUSION3DS_LINK_HELP))); });
     connect_menu(ui->action_About, &GMainWindow::OnMenuAboutCitra, QAction::AboutRole);
 }
 
@@ -3609,6 +3606,10 @@ void GMainWindow::OnCaptureScreenshot() {
             OnPauseGame();
         }
         std::string path = UISettings::values.screenshot_path.GetValue();
+        if (path.empty()) {
+            // The settings fill it in, but they may never have been opened.
+            path = FileUtil::GetUserPath(FileUtil::UserPath::UserDir) + "screenshots/";
+        }
         if (!FileUtil::IsDirectory(path)) {
             if (!FileUtil::CreateFullPath(path)) {
                 Popups::Information(this, tr("Invalid Screenshot Directory"),
@@ -4446,9 +4447,9 @@ void GMainWindow::OnCoreError(Core::System::ResultStatus result, std::string det
     bool can_continue = true;
     if (result == Core::System::ResultStatus::ErrorSystemFiles) {
         const QString common_message =
-            tr("%1 is missing. Please <a "
-               "href='https://github.com/azahar-emu/azahar/wiki/Dumping-System-Files'>dump your "
-               "system archives</a>.<br/>Continuing emulation may result in crashes and bugs.");
+            tr("%1 is missing. Please <a href='%2'>dump your system archives</a>.<br/>Continuing "
+               "emulation may result in crashes and bugs.")
+                .replace(QStringLiteral("%2"), QStringLiteral(FUSION3DS_LINK_SYSTEM_FILES));
 
         if (!details.empty()) {
             message = common_message.arg(QString::fromStdString(details));
@@ -5131,9 +5132,9 @@ int LaunchQtFrontend(int argc, char* argv[]) {
 
     // Init settings params
     QCoreApplication::setOrganizationName(QStringLiteral("Fusion3DS"));
-    QCoreApplication::setOrganizationDomain(QStringLiteral("fusion3ds"));
+    QCoreApplication::setOrganizationDomain(QStringLiteral("fusion3ds.app"));
     QCoreApplication::setApplicationName(QStringLiteral("Fusion3DS"));
-    QGuiApplication::setDesktopFileName(QStringLiteral("fusion3ds"));
+    QGuiApplication::setDesktopFileName(QStringLiteral("app.fusion3ds.Fusion3DS"));
 
     auto rounding_policy = GetHighDpiRoundingPolicy();
     QApplication::setHighDpiScaleFactorRoundingPolicy(rounding_policy);

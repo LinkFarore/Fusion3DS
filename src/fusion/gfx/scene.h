@@ -67,7 +67,8 @@ struct Draw {
     u64 content_key = 0;  ///< The same shape and textures, wherever the shape is
     u64 object_key = 0;   ///< The same without the pass
     u64 list_key = 0;     ///< The same without the length, as a list of particles grows and shrinks
-    u64 loose_key = 0;    ///< The same without addresses, which some games change every frame
+    u64 loose_key = 0;    ///< The same without addresses, which some games change every frame, but
+                          ///< with how it mixes its colors
 };
 
 /// One step of a frame. `draw` is an index into the frame's draws.

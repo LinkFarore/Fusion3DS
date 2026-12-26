@@ -1,9 +1,9 @@
 [Desktop Entry]
 Version=1.0
 Type=Application
-Name=Azahar Room
-Comment=Multiplayer room host for Azahar
-Icon=org.azahar_emu.Azahar
+Name=Fusion3DS Room
+Comment=Multiplayer room host for Fusion3DS
+Icon=app.fusion3ds.Fusion3DS
 TryExec=azahar-room
 Exec=azahar-room %f
 Categories=Game;Emulator;

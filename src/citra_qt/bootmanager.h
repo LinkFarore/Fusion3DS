@@ -212,7 +212,6 @@ private:
     static std::unique_ptr<Frontend::GraphicsContext> main_context;
 
     /// Temporary storage of the screenshot taken
-    QImage screenshot_image;
     QByteArray geometry;
     bool first_frame = false;
     bool has_focus = false;

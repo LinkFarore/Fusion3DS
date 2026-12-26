@@ -52,7 +52,7 @@ struct ShadowView {
     std::array<float, 4> fog{};
     /// These take a point as the camera sees it, and 1.
     ShadowRows rows{};
-    /// x is how far shadows reach. The rest is not used.
+    /// x is how far shadows reach, and y is the same for round things. The rest is not used.
     std::array<float, 4> reach{};
 };
 
@@ -91,6 +91,7 @@ public:
         ShadowRows from_view{};        ///< Take a point as the camera sees it, and 1
         ShadowRows from_picture{};     ///< Take x, y and w as the vertex shader gives them, and 1
         float reach = 0.0f;            ///< How far shadows reach
+        float round_reach = 0.0f;      ///< The same for round things
         std::array<double, 2> depth{}; ///< As in Object, but more exact
     };
 
@@ -130,7 +131,8 @@ private:
         u32 corner = 0;
         double farthest = 0.0;
         double radius = 0.0;
-        u32 off = 0; ///< In how many pictures another one was better
+        u32 off = 0;              ///< In how many pictures another one was better
+        double round_reach = 0.0; ///< How far shadows of round things reach
     };
 
     struct World {
@@ -165,6 +167,8 @@ private:
 
     static std::optional<Lens> FindLens(const std::vector<Object>& objects);
     std::vector<Thing> FindThings(const std::vector<Object>& objects, const Lens& lens);
+    /// Whether the picture shows a point in front of the camera.
+    static bool IsInPicture(const Vector& place, const Lens& lens, double wider);
     /// Finds the camera that most things agree on, if they stood still in this world. `last` is
     /// the one before, if it is known.
     std::optional<Guess> FindCamera(const World& world, const std::vector<Thing>& things,
@@ -174,6 +178,9 @@ private:
     /// How far away the things are that the shadow map has to hold
     double FindRange(World& world, const std::vector<Thing>& things, const Lens& lens, u32 corner,
                      double wider) const;
+    /// How far the shadows of round things should reach
+    static double FindRoundReach(const std::vector<Thing>& things, const Lens& lens, double wider,
+                                 double farthest);
 
     std::unordered_map<u64, Shape> shapes;
     std::vector<World> worlds;

@@ -1,3 +1,5 @@
+![Fusion3DS: your 3DS games, rebuilt for PC](docs/images/banner.jpg)
+
 # Fusion3DS
 
 Fusion3DS is a Nintendo 3DS emulator that recompiles games ahead of time. It turns the code of a game
@@ -7,9 +9,15 @@ an interpreter. A game does not need a recompilation project of its own.
 It is based on [Azahar](https://github.com/azahar-emu/azahar) and carries on its work on the rest of
 the console. It is a separate project: please do not report its problems to Azahar.
 
+Its website is [fusion3ds.app](https://fusion3ds.app/).
+
 **This is early development.** Test versions for Windows are on the
 [Releases](https://github.com/LinkFarore/Fusion3DS/releases) page. Expect problems, and keep copies of
 saves you care about.
+
+![Six games running in Fusion3DS: Mario Kart 7, Super Smash Bros., Kingdom Hearts 3D, Kid Icarus: Uprising, Luigi’s Mansion: Dark Moon and Yoshi’s New Island](docs/images/games.jpg)
+
+*Recorded in Fusion3DS with all picture effects on.*
 
 ## What works
 
@@ -23,6 +31,8 @@ code, so do not share it.
 
 ## The home screen
 
+![The home screen in several themes, a game’s page and a folder](docs/images/home-screen.jpg)
+
 Your games are tiles on a grid that you can make larger or smaller. A click opens a game's page, with
 *Launch* on it. Mouse, keyboard and controller all work.
 
@@ -34,6 +44,8 @@ Cybercore and Metalheart. You can also add Nintendo 3DS themes, homebrew or dump
 console: Fusion3DS takes the background, tile frames, colors, sounds and music from them. No such
 themes come with it. *View > Home Screen* switches to a plain list.
 
+![The sixteen themes that come with Fusion3DS](docs/images/themes.jpg)
+
 ## Playing on recompiled code
 
 Click a game and choose *Recompile*. It is done once per game and usually takes 3 to 25 minutes.
@@ -41,13 +53,29 @@ Until then the game runs on Azahar's JIT.
 
 ## Pictures
 
-Emulation > Configure > Graphics > Enhancements has effects that work in many 3D games. All are off at first.
+Emulation > Configure > Graphics > Enhancements has effects that work in many 3D games. All are experimental
+and off at first.
 
 - **Smooth Motion** draws pictures between the game's own, so that 30 a second look like 60.
 - **Widescreen** shows more of the scene at the sides, in 16:9 or 21:9.
 - **Ambient Occlusion**, **Rim Light** and **Sun Shadows** add shade in corners, light on edges and
   shadows on the ground.
-- **Smooth Models** (experimental) makes models that are near look round instead of angular.
+- **Smooth Models** makes models that are near look round instead of angular.
+
+![Left the game’s 30 pictures a second, right 60 with Smooth Motion](docs/images/smooth-motion.webp)
+
+![The same moment in the original shape, in 16:9 and in 21:9](docs/images/widescreen.jpg)
+
+*White lines: the original picture. Blue lines: 16:9. The whole picture: 21:9.*
+
+<img src="docs/images/sun-shadows.jpg" alt="Sun Shadows off and on" width="49%"> <img src="docs/images/ambient-occlusion.jpg" alt="Ambient Occlusion off and on" width="49%">
+<img src="docs/images/rim-light.jpg" alt="Rim Light off and on" width="49%"> <img src="docs/images/smooth-models.jpg" alt="Smooth Models off and on" width="49%">
+
+*The effects are shown at their strongest setting.*
+
+The touch screen can lie on top of the game in a corner:
+
+![A race with the map of the touch screen in the corner](docs/images/overlay.jpg)
 
 ## Building
 

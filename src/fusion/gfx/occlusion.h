@@ -30,6 +30,8 @@ struct OcclusionView {
     /// Fog hides the shade as well: all of it is seen up to the distance x, and a part of z from
     /// the distance y on. w is how bright the rim light is.
     std::array<float, 4> fog{};
+    /// x is how far apart two values in the depth buffer are. The rest is not used.
+    std::array<float, 4> exact{};
 };
 
 /**
@@ -110,8 +112,11 @@ private:
         Camera camera;
         std::array<Lens, 6> lenses{};
         Amount drawn;
-        Amount expected;     ///< What the picture before had
-        u64 before_flat = 0; ///< How much there was when the last flat thing was drawn
+        Amount expected;        ///< What the picture before had
+        u64 expected_menus = 0; ///< What its menus began with, or 0
+        u64 before_flat = 0;    ///< How much there was when the last flat thing was drawn
+        u64 last_flat = 0;      ///< The first flat thing of those that were drawn then
+        u32 flat_places = 0;    ///< How often flat things came after others
         Pica::FramebufferRegs framebuffer{};
         Pica::RasterizerRegs rasterizer{};
         u32 fog_vertices = 0; ///< Of the largest draw in fog
@@ -127,6 +132,10 @@ private:
 
     static bool IsMostOf(u64 part, u64 whole) {
         return part * 20 >= whole * 17;
+    }
+    /// Whether what was drawn last lies over the scene.
+    static bool HasMenus(const Scene& scene) {
+        return scene.before_flat != 0 && IsMostOf(scene.before_flat, scene.drawn.all);
     }
     static bool IsNearlyAllOf(u64 part, u64 whole) {
         return whole != 0 && part * 50 >= whole * 49;
@@ -168,6 +177,7 @@ private:
         PAddr color = 0;
         u32 corner = 0;
         Amount amount;
+        u64 menus = 0; ///< What they began with, or 0
         bool is_helper = false;
     };
     std::array<Size, 12> sizes{};

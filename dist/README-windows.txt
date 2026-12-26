@@ -67,7 +67,7 @@ Layout > Overlay shows one screen large with the other on top of it.
 Report a problem
 ----------------
 
-https://github.com/LinkFarore/Fusion3DS/issues
+https://fusion3ds.app/report/
 
 Say which game and region it is, whether it was recompiled, OpenGL or Vulkan, your graphics card,
 and which effects were on. Add the log: Help > Open Log Folder. Read it first, as it can contain

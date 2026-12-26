@@ -2,6 +2,7 @@
 // Licensed under GPLv3 or any later version
 // Refer to the LICENSE.txt file included.
 
+#include <utility>
 #include "common/settings.h"
 #include "core/core.h"
 #include "core/frontend/emu_window.h"
@@ -92,5 +93,12 @@ void RendererBase::RequestScreenshot(void* data, std::function<void(bool)> callb
     settings.screenshot_complete_callback = callback;
     settings.screenshot_framebuffer_layout = layout;
     settings.screenshot_requested = true;
+}
+
+void RendererBase::CompleteScreenshot(bool invert_y) {
+    // Saving takes a while, and the next request may replace the callback in the meantime.
+    const auto callback = std::exchange(settings.screenshot_complete_callback, {});
+    settings.screenshot_requested = false;
+    callback(invert_y);
 }
 } // namespace VideoCore

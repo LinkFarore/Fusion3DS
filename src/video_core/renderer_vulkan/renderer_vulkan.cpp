@@ -1192,7 +1192,7 @@ void RendererVulkan::LimitFramesAheadOfGpu() {
 }
 
 void RendererVulkan::RenderScreenshot() {
-    if (!settings.screenshot_requested.exchange(false)) {
+    if (!settings.screenshot_requested) {
         return;
     }
 
@@ -1200,7 +1200,7 @@ void RendererVulkan::RenderScreenshot() {
         RenderScreenshotWithStagingCopy();
     }
 
-    settings.screenshot_complete_callback(false);
+    CompleteScreenshot(false);
 }
 
 void RendererVulkan::RenderScreenshotWithStagingCopy() {
@@ -1488,6 +1488,7 @@ bool RendererVulkan::TryRenderScreenshotWithHostMemory() {
     }
 
     // Image data has been copied directly to host memory
+    vmaDestroyImage(instance.GetAllocator(), frame.image, frame.allocation);
     device.destroyFramebuffer(frame.framebuffer);
     device.destroyImageView(frame.image_view);
 

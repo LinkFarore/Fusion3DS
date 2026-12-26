@@ -19,6 +19,7 @@ layout(push_constant) uniform PushConstants {
     vec4 depth;
     vec4 lens;
     vec4 fog;
+    vec4 exact;
 };
 #else
 layout(location = 0) uniform vec2 tex_scale;
@@ -26,6 +27,7 @@ layout(location = 1) uniform vec2 tex_offset;
 layout(location = 2) uniform vec4 depth;
 layout(location = 3) uniform vec4 lens;
 layout(location = 4) uniform vec4 fog;
+layout(location = 5) uniform vec4 exact;
 #endif
 
 // Which way is up in the picture, that stands on its side.
@@ -39,6 +41,11 @@ float Distance(vec2 uv) {
     }
     float distance = depth.z != 0.0 ? (value - depth.y) / depth.x : depth.y / (value - depth.x);
     return max(distance, 0.0);
+}
+
+// How much farther away something has to be to have another value in the depth buffer.
+float DepthStep(float distance) {
+    return exact.x * (depth.z != 0.0 ? 1.0 / abs(depth.x) : distance * distance / abs(depth.y));
 }
 
 vec3 Place(vec2 uv, float distance) {
@@ -129,10 +136,18 @@ void main() {
     if (distance == 0.0) {
         return;
     }
-    vec2 pixel = 1.0 / vec2(textureSize(depth_tex, 0));
+    float size = tex_scale.x * float(textureSize(depth_tex, 0).x);
+    float reach = lens.z * 2.0 * lens.x * distance;
+    // Very far away, two values of the depth are farther apart than two pixels. The way to the next
+    // pixel says nothing about the surface there, so it goes to one that is some pixels away.
+    float depth_step = DepthStep(distance);
+    float footprint = 2.0 * lens.x * distance / size;
+    float apart = clamp(floor(2.0 * depth_step / footprint), 1.0, max(0.01 * size, 1.0));
+    vec2 pixel = apart / vec2(textureSize(depth_tex, 0));
     vec3 place = Place(texcoord, distance);
-    vec3 normal = cross(Step(texcoord, place, vec2(pixel.x, 0.0)),
-                        Step(texcoord, place, vec2(0.0, pixel.y)));
+    vec3 along_x = Step(texcoord, place, vec2(pixel.x, 0.0));
+    vec3 along_y = Step(texcoord, place, vec2(0.0, pixel.y));
+    vec3 normal = cross(along_x, along_y);
     float len = length(normal);
     if (!(len > 0.0)) {
         return;
@@ -144,11 +159,9 @@ void main() {
 
     // Each pixel looks in other directions. Where pixels are large that would show as dots, so
     // more of them are looked at there.
-    float size = tex_scale.x * float(textureSize(depth_tex, 0).x);
     int samples = depth.w == 0.0 ? 0 : int(clamp(30720.0 / size, 24.0, 64.0));
     vec2 low = tex_offset;
     vec2 high = tex_offset + tex_scale;
-    float reach = lens.z * 2.0 * lens.x * distance;
     float turn = fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(0.06711056, 0.00583715))));
     float sum = 0.0;
     for (int i = 0; i < samples; ++i) {
@@ -175,7 +188,13 @@ void main() {
 
     // Nothing darkens what is white from light.
     seen *= 1.0 - smoothstep(0.9, 1.0, min(min(before.r, before.g), before.b));
-    color.rgb *= mix(1.0, light, seen);
+    // Nor what is so far away that the depth does not tell what is in front there, like the sky.
+    float known = 1.0 - smoothstep(0.015, 0.03, depth_step / reach);
+    // The sky between leaves has none of itself that far to the sides, only leaves.
+    if (apart > 1.0 && max(abs(along_x.z), abs(along_y.z)) > reach) {
+        known = 0.0;
+    }
+    color.rgb *= mix(1.0, light, seen * known);
     if (fog.w != 0.0) {
         // Dark things get some light too, but not what the game has faded to black.
         float extra = min(max(max(before.r, before.g), before.b), 0.15);

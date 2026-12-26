@@ -3,9 +3,11 @@
 // Refer to the LICENSE.txt file included.
 
 #include <chrono>
+#include <memory>
 #include <thread>
 #include <QApplication>
 #include <QHBoxLayout>
+#include <QImage>
 #include <QKeyEvent>
 #include <QMessageBox>
 #include <QPainter>
@@ -773,12 +775,14 @@ void GRenderWindow::CaptureScreenshot(u32 res_scale, const QString& screenshot_p
     }
 
     const auto layout{Layout::FrameLayoutFromResolutionScale(res_scale, is_secondary)};
-    screenshot_image = QImage(QSize(layout.width, layout.height), QImage::Format_RGB32);
+    // Each screenshot has a picture of its own, as the one before may still be drawn or saved.
+    const auto image =
+        std::make_shared<QImage>(QSize(layout.width, layout.height), QImage::Format_RGB32);
     renderer.RequestScreenshot(
-        screenshot_image.bits(),
-        [this, screenshot_path](bool invert_y) {
+        image->bits(),
+        [image, screenshot_path](bool invert_y) {
             const std::string std_screenshot_path = screenshot_path.toStdString();
-            if (GetMirroredImage(screenshot_image, false, invert_y).save(screenshot_path)) {
+            if (GetMirroredImage(*image, false, invert_y).save(screenshot_path)) {
                 LOG_INFO(Frontend, "Screenshot saved to \"{}\"", std_screenshot_path);
             } else {
                 LOG_ERROR(Frontend, "Failed to save screenshot to \"{}\"", std_screenshot_path);
