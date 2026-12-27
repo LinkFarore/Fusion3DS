@@ -8,9 +8,9 @@ import java.net.HttpURLConnection
 import java.net.URL
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.JsonArray
-import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import org.citra.citra_emu.utils.Log
 
 object UpdateChecker {
@@ -44,71 +44,49 @@ object UpdateChecker {
         }
     }
 
-    private fun String.stripQuotes(): String? {
-        if (this.first() != '"' || this.last() != '"') {
-            return null
-        }
-        return this.drop(1).dropLast(1)
+    /**
+     * Fusion3DS: the newest release that has a file for Android and is newer than this version, or
+     * null. A release may be for computers only.
+     */
+    fun getNewerRelease(current: String): String? {
+        val response = getResponse("https://api.github.com/repos/LinkFarore/Fusion3DS/releases")
+        return if (response == null) null else findNewerRelease(response, current)
     }
 
-    fun getLatestRelease(includePrereleases: Boolean): String? {
-        val updateCheckUrl = "https://api.github.com"
-        var updateCheckPath = "/repos/azahar-emu/azahar"
-        if (includePrereleases) { // This can return either a prerelease or a stable release,
-            // whichever is more recent.
-            val updateCheckTagsPath = "$updateCheckPath/tags"
-            val updateCheckReleasesPath = "$updateCheckPath/releases"
+    fun findNewerRelease(releases: String, current: String): String? = try {
+        Json.parseToJsonElement(releases).jsonArray
+            .map { it.jsonObject }
+            .filter { release ->
+                release["assets"]!!.jsonArray.any {
+                    it.jsonObject["name"]!!.jsonPrimitive.content.endsWith(".apk")
+                }
+            }
+            .map { it["tag_name"]!!.jsonPrimitive.content }
+            .filter { compareVersions(it, current) > 0 }
+            .maxWithOrNull(::compareVersions)
+    } catch (e: Exception) {
+        Log.error("[UpdateChecker] JSON decode failed: $e")
+        null
+    }
 
-            val tagsResponse = getResponse(updateCheckUrl + updateCheckTagsPath)
-            val releasesResponse = getResponse(updateCheckUrl + updateCheckReleasesPath)
+    /** Versions look like 0.1.0-beta3. Without what follows the dash they are newer than with it. */
+    fun compareVersions(a: String, b: String): Int {
+        fun numbers(text: String) = Regex("\\d+").findAll(text).map { it.value.toInt() }.toList()
+        fun compare(x: List<Int>, y: List<Int>) = (0 until maxOf(x.size, y.size))
+            .map { x.getOrElse(it) { 0 }.compareTo(y.getOrElse(it) { 0 }) }
+            .firstOrNull { it != 0 } ?: 0
+        val main = compare(numbers(a.substringBefore('-')), numbers(b.substringBefore('-')))
+        val (stageA, stageB) = listOf(a, b).map { it.substringAfter('-', "") }
+        return when {
+            main != 0 -> main
 
-            if (tagsResponse.isNullOrEmpty() || releasesResponse.isNullOrEmpty()) {
-                return null
-            }
+            stageA.isEmpty() || stageB.isEmpty() -> stageB.length.compareTo(stageA.length)
 
-            var latestTag: String?
-            try {
-                latestTag = Json.decodeFromString<JsonArray>(
-                    tagsResponse
-                )[0].jsonObject["name"].toString().stripQuotes()
-            } catch (e: Exception) {
-                Log.error("[UpdateChecker] JSON decode failed: $e")
-                return null
+            else -> {
+                val name = Regex("^[a-z]*")
+                val names = name.find(stageA)!!.value.compareTo(name.find(stageB)!!.value)
+                if (names != 0) names else compare(numbers(stageA), numbers(stageB))
             }
-            if (latestTag.isNullOrEmpty()) {
-                Log.error("[UpdateChecker] Failed to strip quotes from tag or tag was blank")
-                return null
-            }
-            val latestTagHasRelease = releasesResponse.contains("\"$latestTag\"")
-            // If there is a newer tag, but that tag has no associated release, don't prompt the
-            // user to update.
-            if (!latestTagHasRelease) {
-                return null
-            }
-
-            return latestTag
-        } else { // Stable releases only
-            updateCheckPath += "/releases/latest"
-            val response = getResponse(updateCheckUrl + updateCheckPath)
-
-            if (response.isNullOrEmpty()) {
-                return null
-            }
-
-            var latestTag: String?
-            try {
-                latestTag = Json.decodeFromString<JsonElement>(
-                    response
-                ).jsonObject["tag_name"].toString().stripQuotes()
-            } catch (e: Exception) {
-                Log.error("[UpdateChecker] JSON decode failed: $e")
-                return null
-            }
-            if (latestTag.isNullOrEmpty()) {
-                Log.error("[UpdateChecker] Failed to strip quotes from tag or tag was blank")
-                return null
-            }
-            return latestTag
         }
     }
 }

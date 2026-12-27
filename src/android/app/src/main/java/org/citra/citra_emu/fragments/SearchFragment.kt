@@ -26,7 +26,6 @@ import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.preference.PreferenceManager
 import androidx.recyclerview.widget.GridLayoutManager
-import info.debatty.java.stringsimilarity.Jaccard
 import info.debatty.java.stringsimilarity.JaroWinkler
 import java.time.temporal.ChronoField
 import java.util.Locale
@@ -35,6 +34,8 @@ import org.citra.citra_emu.CitraApplication
 import org.citra.citra_emu.R
 import org.citra.citra_emu.adapters.GameAdapter
 import org.citra.citra_emu.databinding.FragmentSearchBinding
+import org.citra.citra_emu.fusion.HomeScreen
+import org.citra.citra_emu.fusion.HomeTheme
 import org.citra.citra_emu.model.Game
 import org.citra.citra_emu.viewmodel.GamesViewModel
 import org.citra.citra_emu.viewmodel.HomeViewModel
@@ -94,6 +95,9 @@ class SearchFragment : Fragment() {
         if (savedInstanceState != null) {
             binding.searchText.setText(savedInstanceState.getString(SEARCH_TEXT))
         }
+
+        HomeScreen.dressText(binding.noticeText)
+        binding.iconNoResults.setColorFilter(HomeTheme.current(requireContext()).text)
 
         val inflater = LayoutInflater.from(requireContext())
 
@@ -174,7 +178,37 @@ class SearchFragment : Fragment() {
 
     private inner class ScoredGame(val score: Double, val item: Game)
 
+    /** The games of the last thirty days */
+    private fun newestFirst(games: List<Game>, key: (Game) -> String): List<Game> {
+        val oldest = System.currentTimeMillis() - 30 * ChronoField.MILLI_OF_DAY.range().maximum
+        return games.map { it to preferences.getLong(key(it), 0L) }
+            .filter { it.second > oldest }
+            .sortedByDescending { it.second }
+            .map { it.first }
+    }
+
+    /** More than one if the title has the text, else how much one of its words is like it. */
+    private fun similarity(text: String, title: String): Double {
+        val place = title.indexOf(text)
+        return when {
+            place == 0 -> 3.0
+            place > 0 && !title[place - 1].isLetterOrDigit() -> 2.0
+            place > 0 -> 1.5
+            text.length < 3 -> 0.0
+            else -> title.split(' ', ':', '-').maxOf { JaroWinkler().similarity(text, it) }
+        }
+    }
+
     private fun filterAndSearch() {
+        binding.noticeText.setText(
+            if (binding.searchText.text.isEmpty() &&
+                binding.chipGroup.checkedChipId == View.NO_ID
+            ) {
+                R.string.search_and_filter_games
+            } else {
+                R.string.search_nothing
+            }
+        )
         if (binding.searchText.text.toString().isEmpty() &&
             binding.chipGroup.checkedChipId == View.NO_ID
         ) {
@@ -185,19 +219,11 @@ class SearchFragment : Fragment() {
         val baseList = gamesViewModel.games.value
         val filteredList: List<Game> = when (binding.chipGroup.checkedChipId) {
             R.id.chip_recently_played -> {
-                baseList.filter {
-                    val lastPlayedTime = preferences.getLong(it.keyLastPlayedTime, 0L)
-                    lastPlayedTime >
-                        (System.currentTimeMillis() - ChronoField.MILLI_OF_DAY.range().maximum)
-                }
+                newestFirst(baseList) { it.keyLastPlayedTime }
             }
 
             R.id.chip_recently_added -> {
-                baseList.filter {
-                    val addedTime = preferences.getLong(it.keyAddedToLibraryTime, 0L)
-                    addedTime >
-                        (System.currentTimeMillis() - ChronoField.MILLI_OF_DAY.range().maximum)
-                }
+                newestFirst(baseList) { it.keyAddedToLibraryTime }
             }
 
             R.id.chip_installed -> baseList.filter { it.isInstalled }
@@ -213,11 +239,10 @@ class SearchFragment : Fragment() {
         }
 
         val searchTerm = binding.searchText.text.toString().lowercase(Locale.getDefault())
-        val searchAlgorithm = if (searchTerm.length > 1) Jaccard(2) else JaroWinkler()
         val sortedList: List<Game> = filteredList.mapNotNull { game ->
             val title = game.title.lowercase(Locale.getDefault())
-            val score = searchAlgorithm.similarity(searchTerm, title)
-            if (score > 0.03) {
+            val score = similarity(searchTerm.trim(), title)
+            if (score > 0.85) {
                 ScoredGame(score, game)
             } else {
                 null

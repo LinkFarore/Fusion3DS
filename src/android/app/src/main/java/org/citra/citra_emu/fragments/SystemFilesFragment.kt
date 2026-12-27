@@ -227,22 +227,22 @@ class SystemFilesFragment : Fragment() {
 
                     if (!setupStateCached!![0]) {
                         textO3ds = getString(R.string.setup_system_files_possible)
-                        colorO3ds = R.color.citra_primary_blue
+                        colorO3ds = R.color.state_none
 
                         textN3ds = getString(R.string.setup_system_files_o3ds_needed)
-                        colorN3ds = R.color.citra_primary_yellow
+                        colorN3ds = R.color.state_part
 
                         buttonN3ds.isEnabled = false
                     } else {
                         textO3ds = getString(R.string.setup_system_files_completed)
-                        colorO3ds = R.color.citra_primary_green
+                        colorO3ds = R.color.state_done
 
                         if (!setupStateCached!![1]) {
                             textN3ds = getString(R.string.setup_system_files_possible)
-                            colorN3ds = R.color.citra_primary_blue
+                            colorN3ds = R.color.state_none
                         } else {
                             textN3ds = getString(R.string.setup_system_files_completed)
-                            colorN3ds = R.color.citra_primary_green
+                            colorN3ds = R.color.state_done
                         }
                     }
 

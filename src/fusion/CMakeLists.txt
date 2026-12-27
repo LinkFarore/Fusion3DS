@@ -33,15 +33,28 @@ if (ENABLE_FUSION_RECOMPILER)
     set(RECOMPILER_SOURCE ${PROJECT_SOURCE_DIR}/tools/recompiler)
     set(RECOMPILER_TARGET ${CMAKE_CURRENT_BINARY_DIR}/recompiler)
     set(RECOMPILER_NAME 3dsrecomp${CMAKE_EXECUTABLE_SUFFIX})
+    set(RECOMPILER_BUILT ${RECOMPILER_TARGET}/release)
+    set(RECOMPILER_FOLDER ${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/recompiler)
+    set(RECOMPILER_FLAGS)
+    if (APPLE)
+        # An Apple Mac can build for an Intel one too
+        list(LENGTH CMAKE_OSX_ARCHITECTURES RECOMPILER_ARCHITECTURES)
+        if (RECOMPILER_ARCHITECTURES EQUAL 1)
+            string(REPLACE "arm64" "aarch64" RECOMPILER_TRIPLE "${CMAKE_OSX_ARCHITECTURES}-apple-darwin")
+            set(RECOMPILER_FLAGS --target ${RECOMPILER_TRIPLE})
+            set(RECOMPILER_BUILT ${RECOMPILER_TARGET}/${RECOMPILER_TRIPLE}/release)
+        endif()
+        set(RECOMPILER_FOLDER
+            ${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/fusion3ds.app/Contents/Resources/recompiler)
+    endif()
     # cargo knows by itself whether there is anything to do.
     add_custom_target(fusion_recompiler ALL
         COMMAND ${CARGO} build --release --locked --manifest-path ${RECOMPILER_SOURCE}/Cargo.toml
-                --target-dir ${RECOMPILER_TARGET}
-        COMMAND ${CMAKE_COMMAND} -E make_directory
-                ${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/recompiler
+                --target-dir ${RECOMPILER_TARGET} ${RECOMPILER_FLAGS}
+        COMMAND ${CMAKE_COMMAND} -E make_directory ${RECOMPILER_FOLDER}
         COMMAND ${CMAKE_COMMAND} -E copy_if_different
-                ${RECOMPILER_TARGET}/release/${RECOMPILER_NAME}
-                ${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/recompiler/${RECOMPILER_NAME}
+                ${RECOMPILER_BUILT}/${RECOMPILER_NAME}
+                ${RECOMPILER_FOLDER}/${RECOMPILER_NAME}
         WORKING_DIRECTORY ${RECOMPILER_SOURCE}
         USES_TERMINAL
         VERBATIM)

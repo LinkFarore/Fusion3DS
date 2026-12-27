@@ -268,13 +268,23 @@ object NativeLibrary {
     private var coreErrorAlertResult = false
     private val coreErrorAlertLock = Object()
 
-    private fun onCoreErrorImpl(title: String, message: String, canContinue: Boolean) {
+    private fun onCoreErrorImpl(
+        title: String,
+        message: String,
+        canContinue: Boolean,
+        canClose: Boolean
+    ) {
         val emulationActivity = sEmulationActivity.get()
         if (emulationActivity == null) {
             Log.error("[NativeLibrary] EmulationActivity not present")
             return
         }
-        val fragment = CoreErrorDialogFragment.newInstance(title, message, canContinue)
+        val fragment = CoreErrorDialogFragment.newInstance(
+            title,
+            message,
+            canContinue,
+            canClose
+        )
         fragment.show(emulationActivity.supportFragmentManager, CoreErrorDialogFragment.TAG)
     }
 
@@ -355,7 +365,12 @@ object NativeLibrary {
         }
 
         // Show the AlertDialog on the main thread.
-        emulationActivity.runOnUiThread(Runnable { onCoreErrorImpl(title, message, canContinue) })
+        // Fusion3DS: a save state that cannot be loaded leaves the game as it is
+        val canClose =
+            error != CoreError.ErrorSavestate && error != CoreError.ErrorSavestateBuildMismatch
+        emulationActivity.runOnUiThread {
+            onCoreErrorImpl(title, message, canContinue, canClose)
+        }
 
         // Wait for the lock to notify that it is complete.
         synchronized(coreErrorAlertLock) {
@@ -1016,9 +1031,11 @@ object NativeLibrary {
                     userChosen = true
                 }
             }
-            dialog.setNegativeButton(R.string.abort_button) { _: DialogInterface?, _: Int ->
-                coreErrorAlertResult = false
-                userChosen = true
+            if (requireArguments().getBoolean(CAN_CLOSE)) {
+                dialog.setNegativeButton(R.string.abort_button) { _: DialogInterface?, _: Int ->
+                    coreErrorAlertResult = false
+                    userChosen = true
+                }
             }
             val alert = dialog.create()
             alert.show()
@@ -1042,17 +1059,20 @@ object NativeLibrary {
             const val TITLE = "title"
             const val MESSAGE = "message"
             const val CAN_CONTINUE = "canContinue"
+            const val CAN_CLOSE = "canClose"
 
             fun newInstance(
                 title: String,
                 message: String,
-                canContinue: Boolean
+                canContinue: Boolean,
+                canClose: Boolean
             ): CoreErrorDialogFragment {
                 val frag = CoreErrorDialogFragment()
                 val args = Bundle()
                 args.putString(TITLE, title)
                 args.putString(MESSAGE, message)
                 args.putBoolean(CAN_CONTINUE, canContinue)
+                args.putBoolean(CAN_CLOSE, canClose)
                 frag.arguments = args
                 return frag
             }

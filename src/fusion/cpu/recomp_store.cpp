@@ -35,6 +35,7 @@ constexpr const char* LibraryExtension = "so";
 
 std::mutex store_mutex;
 std::string override_path;
+std::string library_directory;
 std::unordered_map<u64, std::weak_ptr<Library>> open_libraries;
 std::atomic_bool enabled = true;
 
@@ -42,6 +43,16 @@ std::string PathFor(u64 title_id) {
     return !override_path.empty()
                ? override_path
                : LibraryDirectory() + fmt::format("{:016X}.{}", title_id, LibraryExtension);
+}
+
+/// The path as FileUtil takes it. On Android it looks in the player's folder of saves, unless the
+/// path begins with an exclamation mark.
+std::string Direct(const std::string& path) {
+#ifdef ANDROID
+    return '!' + path;
+#else
+    return path;
+#endif
 }
 
 /// Deletes a library, or returns false when a game still runs on it. FileUtil::Delete would only
@@ -83,7 +94,15 @@ std::vector<u8> ReadUpdateCode(u64 title_id) {
 } // namespace
 
 std::string LibraryDirectory() {
+    if (!library_directory.empty()) {
+        return library_directory;
+    }
     return FileUtil::GetUserPath(FileUtil::UserPath::UserDir) + "recompiled/";
+}
+
+void SetLibraryDirectory(std::string path) {
+    std::scoped_lock lock{store_mutex};
+    library_directory = std::move(path);
 }
 
 void SetLibraryOverride(std::string path) {
@@ -100,7 +119,7 @@ void SetEnabled(bool enabled_) {
 }
 
 bool HasLibrary(u64 title_id) {
-    return FileUtil::Exists(LibraryPath(title_id));
+    return FileUtil::Exists(Direct(LibraryPath(title_id)));
 }
 
 std::string LibraryPath(u64 title_id) {
@@ -148,7 +167,7 @@ void SaveHints(u64 title_id, const std::unordered_map<u32, u64>& missed) {
     const std::string path = LibraryDirectory() + fmt::format("{:016X}.hints", title_id);
     std::set<u32> addresses;
     std::string text;
-    FileUtil::ReadFileToString(true, path, text);
+    FileUtil::ReadFileToString(true, Direct(path), text);
     std::istringstream lines{text};
     for (std::string line; std::getline(lines, line);) {
         if (const u32 address = static_cast<u32>(std::strtoul(line.c_str(), nullptr, 16))) {
@@ -166,7 +185,7 @@ void SaveHints(u64 title_id, const std::unordered_map<u32, u64>& missed) {
     for (const u32 address : addresses) {
         text += fmt::format("{:08X}\n", address);
     }
-    FileUtil::WriteStringToFile(true, path, text);
+    FileUtil::WriteStringToFile(true, Direct(path), text);
 }
 
 std::shared_ptr<Library> OpenForTitle(u64 title_id) {
@@ -175,7 +194,7 @@ std::shared_ptr<Library> OpenForTitle(u64 title_id) {
         return library;
     }
     const std::string path = PathFor(title_id);
-    if (!FileUtil::Exists(path)) {
+    if (!FileUtil::Exists(Direct(path))) {
         LOG_INFO(Core_ARM11, "Title {:016X} has no recompiled code yet", title_id);
         return nullptr;
     }

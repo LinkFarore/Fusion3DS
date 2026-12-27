@@ -1,0 +1,24 @@
+name: Tell us how it runs
+description: You tried a game or a device and want to say how well it works
+body:
+  - type: input
+    id: device
+    attributes:
+      label: Device and system
+      placeholder: MacBook Pro 2019, Intel, macOS 15
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Fusion3DS version
+      placeholder: 0.1.0-beta3
+    validations:
+      required: true
+  - type: textarea
+    id: games
+    attributes:
+      label: Games and how they run
+      description: Speed, sound, pictures, how far you played, and whether the game was recompiled
+    validations:
+      required: true

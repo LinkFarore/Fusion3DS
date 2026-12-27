@@ -20,6 +20,7 @@ import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.navigation.findNavController
 import androidx.recyclerview.widget.LinearLayoutManager
+import androidx.recyclerview.widget.RecyclerView
 import com.google.android.material.divider.MaterialDividerItemDecoration
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
@@ -48,7 +49,17 @@ class CheatListFragment : Fragment() {
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
 
-        binding.cheatList.adapter = CheatsAdapter(requireActivity(), cheatsViewModel)
+        val cheatsAdapter = CheatsAdapter(requireActivity(), cheatsViewModel)
+        fun showWhetherEmpty() {
+            binding.noCheats.visibility =
+                if (cheatsAdapter.itemCount == 0) View.VISIBLE else View.GONE
+        }
+        cheatsAdapter.registerAdapterDataObserver(object : RecyclerView.AdapterDataObserver() {
+            override fun onItemRangeInserted(start: Int, count: Int) = showWhetherEmpty()
+            override fun onItemRangeRemoved(start: Int, count: Int) = showWhetherEmpty()
+        })
+        binding.cheatList.adapter = cheatsAdapter
+        showWhetherEmpty()
         binding.cheatList.layoutManager = LinearLayoutManager(requireContext())
         binding.cheatList.addItemDecoration(
             MaterialDividerItemDecoration(

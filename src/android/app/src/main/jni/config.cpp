@@ -241,6 +241,12 @@ void Config::ReadValues() {
     ReadSetting("Renderer", Settings::values.delay_game_render_thread_us);
     ReadSetting("Renderer", Settings::values.simulate_3ds_gpu_timings);
     ReadSetting("Renderer", Settings::values.disable_right_eye_render);
+    ReadSetting("Renderer", Settings::values.smooth_motion);
+    ReadSetting("Renderer", Settings::values.smooth_models);
+    ReadSetting("Renderer", Settings::values.widescreen);
+    ReadSetting("Renderer", Settings::values.ambient_occlusion);
+    ReadSetting("Renderer", Settings::values.rim_light);
+    ReadSetting("Renderer", Settings::values.sun_shadows);
     ReadSetting("Renderer", Settings::values.swap_eyes_3d);
     ReadSetting("Renderer", Settings::values.render_3d_which_display);
     // Layout

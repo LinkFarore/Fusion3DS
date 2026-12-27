@@ -1,0 +1,120 @@
+# Builds and tests the Mac version. It publishes nothing: the downloads are among the run's artifacts.
+name: Mac
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version, the same as the git tag of the release
+        default: 0.1.0-beta3
+  push:
+    branches: [ mac ]
+
+concurrency:
+  group: mac-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  VERSION: ${{ inputs.version || '0.1.0-beta3' }}
+
+jobs:
+  mac:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: arm64, arch: arm64, runner: macos-26, tools: osx-arm64 }
+          - { name: x86_64, arch: x86_64, runner: macos-26-intel, tools: osx-64 }
+          # GitHub often has no Mac with an Apple chip free. An Intel one builds for them too, but tests nothing.
+          - { name: arm64-untested, arch: arm64, runner: macos-26-intel, tools: osx-64 }
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.runner }}
+    env:
+      ARCH: ${{ matrix.arch }}
+      TESTED: ${{ matrix.name == matrix.arch }}
+      RUST: ${{ matrix.arch == 'arm64' && 'aarch64' || 'x86_64' }}-apple-darwin
+      CONDA: ${{ matrix.arch == 'arm64' && 'osx-arm64' || 'osx-64' }}
+      TOOLS: ${{ matrix.tools }}
+      CCACHE_DIR: ${{ github.workspace }}/.ccache
+      CCACHE_COMPILERCHECK: content
+      CCACHE_SLOPPINESS: time_macros
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          submodules: recursive
+      - uses: actions/cache/restore@v5
+        with:
+          path: ${{ env.CCACHE_DIR }}
+          key: mac-${{ matrix.name }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: mac-${{ matrix.name }}-
+      - name: Tools
+        run: |
+          # Homebrew has nothing ready to use for Intel Macs any more and would build for an hour
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/micromamba" \
+              https://github.com/mamba-org/micromamba-releases/releases/download/2.10.0-1/micromamba-$TOOLS
+          case $TOOLS in
+          osx-arm64) sum=488515013ecdeb3756bb81439a58d612866abecd0b3f3bbbc69de5e31a04efff ;;
+          osx-64) sum=0d6a447ffb45a422089b10da0ee284a975e3c511e8445d561ce527626c542324 ;;
+          esac
+          echo "$sum  $RUNNER_TEMP/micromamba" | shasum -a 256 -c
+          chmod +x "$RUNNER_TEMP/micromamba"
+          "$RUNNER_TEMP/micromamba" create -y -p "$RUNNER_TEMP/tools" --platform "$TOOLS" \
+              -c conda-forge --override-channels ccache
+          mkdir "$RUNNER_TEMP/programs"
+          ln -s "$RUNNER_TEMP/tools/bin/ccache" "$RUNNER_TEMP/micromamba" "$RUNNER_TEMP/programs"
+          echo "$RUNNER_TEMP/programs" >> "$GITHUB_PATH"
+          rustup target add "$RUST"
+          (cd tools/recompiler && rustup target add "$RUST")
+      - name: C compiler for games
+        run: |
+          micromamba create -y -p "$RUNNER_TEMP/compiler" --platform "$CONDA" \
+              -c conda-forge --override-channels clang=23 lld=23
+          tools/packaging/pick-compiler-mac.sh "$RUNNER_TEMP/compiler" "$RUNNER_TEMP/picked"
+      - name: Test the recompiler
+        if: ${{ matrix.name == matrix.arch }}
+        working-directory: tools/recompiler
+        run: CC="$RUNNER_TEMP/picked/bin/clang" cargo test --release --locked --target "$RUST"
+      - name: Build
+        run: |
+          target=
+          # Building the tests runs them once, to list them
+          if [ $TESTED = false ]; then
+              target="-DCMAKE_SYSTEM_NAME=Darwin -DCMAKE_SYSTEM_PROCESSOR=$ARCH -DENABLE_TESTS=OFF"
+          fi
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release \
+              -DCMAKE_OSX_ARCHITECTURES="$ARCH" $target \
+              -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
+              -DENABLE_FFMPEG=OFF -DENABLE_ROOM_STANDALONE=OFF \
+              -DENABLE_QT_UPDATE_CHECKER=ON -DFUSION3DS_VERSION="$VERSION"
+          cmake --build build
+          cmake --build build --target bundle
+      - uses: actions/cache/save@v5
+        if: ${{ !cancelled() }}
+        with:
+          path: ${{ env.CCACHE_DIR }}
+          key: mac-${{ matrix.name }}-${{ github.run_id }}-${{ github.run_attempt }}
+      - name: Test
+        if: ${{ matrix.name == matrix.arch }}
+        run: ctest --test-dir build -C Release --output-on-failure
+      - name: Pack
+        run: |
+          python3 tools/packaging/package-mac.py --build build --arch "$ARCH" \
+              --compiler "$RUNNER_TEMP/picked" --version "$VERSION" --out packed
+      - uses: actions/upload-artifact@v7
+        with:
+          name: Fusion3DS-mac-${{ matrix.name }}
+          path: packed/*.zip
+      - name: Start it
+        if: ${{ matrix.name == matrix.arch }}
+        run: |
+          packed/Fusion3DS.app/Contents/Resources/recompiler/compiler/bin/clang --version
+          tools/packaging/start-mac.sh packed/Fusion3DS.app
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: pictures-${{ matrix.name }}
+          path: started/*.png
+          if-no-files-found: ignore

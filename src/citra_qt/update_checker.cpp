@@ -2,9 +2,12 @@
 // Licensed under GPLv2 or any later version
 // Refer to the misc/licenses/gplv2.txt file included.
 
+#include <algorithm>
 #include <optional>
 #include <string>
-#include <fmt/format.h>
+#include <string_view>
+#include <utility>
+#include <vector>
 #include <httplib.h>
 #include <json.hpp>
 #include "common/logging/log.h"
@@ -53,56 +56,94 @@ static std::optional<std::string> GetResponse(std::string url, std::string path)
     return response.body;
 }
 
-std::optional<std::string> UpdateChecker::GetLatestRelease(bool include_prereleases) {
-    constexpr auto update_check_url = "https://api.github.com";
-    std::string update_check_path = "/repos/LinkFarore/Fusion3DS";
-    try {
-        if (include_prereleases) { // This can return either a prerelease or a stable release,
-                                   // whichever is more recent.
-            const auto update_check_tags_path = update_check_path + "/tags";
-            const auto update_check_releases_path = update_check_path + "/releases";
+#ifdef _WIN32
+constexpr std::string_view system_name = "-windows-";
+#elif defined(__APPLE__)
+constexpr std::string_view system_name = "-mac-";
+#else
+constexpr std::string_view system_name = "-linux-";
+#endif
 
-            const auto tags_response = GetResponse(update_check_url, update_check_tags_path);
-            const auto releases_response =
-                GetResponse(update_check_url, update_check_releases_path);
-
-            if (!tags_response || !releases_response)
-                return {};
-
-            const std::string latest_tag =
-                nlohmann::json::parse(tags_response.value()).at(0).at("name");
-            const bool latest_tag_has_release =
-                releases_response.value().find(fmt::format("\"{}\"", latest_tag)) !=
-                std::string::npos;
-
-            // If there is a newer tag, but that tag has no associated release, don't prompt the
-            // user to update.
-            if (!latest_tag_has_release)
-                return {};
-
-            return latest_tag;
-        } else { // Stable releases only
-            update_check_path += "/releases/latest";
-            const auto response = GetResponse(update_check_url, update_check_path);
-
-            if (!response)
-                return {};
-
-            const std::string latest_tag = nlohmann::json::parse(response.value()).at("tag_name");
-            return latest_tag;
+static std::vector<int> GetNumbers(std::string_view text) {
+    std::vector<int> numbers;
+    bool in_number = false;
+    for (const char c : text) {
+        const bool is_digit = c >= '0' && c <= '9';
+        if (is_digit) {
+            if (!in_number) {
+                numbers.push_back(0);
+            }
+            numbers.back() = numbers.back() % 100000000 * 10 + (c - '0');
         }
+        in_number = is_digit;
+    }
+    // 1.0 is the same as 1.0.0
+    while (!numbers.empty() && numbers.back() == 0) {
+        numbers.pop_back();
+    }
+    return numbers;
+}
 
-    } catch (nlohmann::detail::out_of_range&) {
-        LOG_ERROR(Frontend,
-                  "Parsing JSON response from {}{} failed during update check: "
-                  "nlohmann::detail::out_of_range",
-                  update_check_url, update_check_path);
+static int CompareNumbers(std::string_view a, std::string_view b) {
+    const auto x = GetNumbers(a);
+    const auto y = GetNumbers(b);
+    return x < y ? -1 : (y < x ? 1 : 0);
+}
+
+int UpdateChecker::CompareVersions(const std::string& a, const std::string& b) {
+    // Such as 0.1.0-beta2: the numbers, and a stage that a finished version does not have
+    const auto split = [](const std::string& version) {
+        const std::size_t dash = version.find('-');
+        return std::pair{version.substr(0, dash),
+                         dash == std::string::npos ? std::string{} : version.substr(dash + 1)};
+    };
+    const auto [main_a, stage_a] = split(a);
+    const auto [main_b, stage_b] = split(b);
+    if (const int main = CompareNumbers(main_a, main_b); main != 0) {
+        return main;
+    }
+    if (stage_a.empty() || stage_b.empty()) {
+        return static_cast<int>(stage_a.empty()) - static_cast<int>(stage_b.empty());
+    }
+    const auto name = [](const std::string& stage) {
+        return stage.substr(0, stage.find_first_of("0123456789.-"));
+    };
+    if (const int names = name(stage_a).compare(name(stage_b)); names != 0) {
+        return names;
+    }
+    return CompareNumbers(stage_a, stage_b);
+}
+
+std::optional<std::string> UpdateChecker::GetNewerRelease(const std::string& version,
+                                                          bool include_prereleases) {
+    constexpr auto update_check_url = "https://api.github.com";
+    constexpr auto update_check_path = "/repos/LinkFarore/Fusion3DS/releases";
+    const auto response = GetResponse(update_check_url, update_check_path);
+    if (!response) {
         return {};
-    } catch (nlohmann::detail::type_error&) {
-        LOG_ERROR(Frontend,
-                  "Parsing JSON response from {}{} failed during update check: "
-                  "nlohmann::detail::type_error",
-                  update_check_url, update_check_path);
+    }
+    try {
+        std::optional<std::string> newest;
+        for (const auto& release : nlohmann::json::parse(*response)) {
+            if (release.at("draft").get<bool>() ||
+                (release.at("prerelease").get<bool>() && !include_prereleases)) {
+                continue;
+            }
+            // Not every release is for every system.
+            const auto& assets = release.at("assets");
+            const bool has_file = std::any_of(assets.begin(), assets.end(), [](const auto& asset) {
+                return asset.at("name").template get<std::string>().find(system_name) !=
+                       std::string::npos;
+            });
+            const std::string tag = release.at("tag_name");
+            if (has_file && CompareVersions(tag, newest.value_or(version)) > 0) {
+                newest = tag;
+            }
+        }
+        return newest;
+    } catch (const nlohmann::json::exception& e) {
+        LOG_ERROR(Frontend, "Parsing JSON response from {}{} failed during update check: {}",
+                  update_check_url, update_check_path, e.what());
         return {};
     }
 }

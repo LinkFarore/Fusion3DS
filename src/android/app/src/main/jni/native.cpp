@@ -238,7 +238,7 @@ static Core::System::ResultStatus RunCitra(const std::string& filepath) {
     // Citra core only supports a single running instance
     std::scoped_lock lock(running_mutex);
 
-    LOG_INFO(Frontend, "Azahar starting...");
+    LOG_INFO(Frontend, "Fusion3DS starting...");
 
     MicroProfileOnThreadCreate("EmuThread");
 
@@ -461,6 +461,13 @@ void InitializeGpuDriver(const std::string& hook_lib_dir, const std::string& cus
     if (!handle) {
         handle = adrenotools_open_libvulkan(RTLD_NOW, featureFlags, nullptr, hook_lib_dir.c_str(),
                                             nullptr, nullptr, file_redirect_dir_, nullptr);
+    }
+
+    // Without a handle the renderer opens the system driver itself.
+    if (!handle) {
+        LOG_ERROR(Frontend, "adrenotools could not open a Vulkan driver, using the system's");
+        vulkan_library.reset();
+        return;
     }
 
     vulkan_library = std::make_shared<Common::DynamicLibrary>(handle);
@@ -1244,7 +1251,7 @@ void Java_org_citra_citra_1emu_NativeLibrary_loadState([[maybe_unused]] JNIEnv* 
 
 void Java_org_citra_citra_1emu_NativeLibrary_logDeviceInfo([[maybe_unused]] JNIEnv* env,
                                                            [[maybe_unused]] jobject obj) {
-    LOG_INFO(Frontend, "Azahar Version: {} | {}-{}", Common::g_build_fullname, Common::g_scm_branch,
+    LOG_INFO(Frontend, "Fusion3DS Version: {} | {}-{}", Common::g_build_fullname, Common::g_scm_branch,
              Common::g_scm_desc);
     LOG_INFO(Frontend, "Host CPU: {}", Common::GetCPUCaps().cpu_string);
     // There is no decent way to get the OS version, so we log the API level instead.

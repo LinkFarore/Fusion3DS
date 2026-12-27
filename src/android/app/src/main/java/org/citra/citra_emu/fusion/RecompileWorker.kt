@@ -1,0 +1,193 @@
+// Copyright 2026 Fusion3DS Project
+// Licensed under GPLv3 or any later version
+// Refer to the LICENSE.txt file included.
+
+package org.citra.citra_emu.fusion
+
+import android.app.ActivityManager
+import android.app.NotificationManager
+import android.content.Context
+import android.content.pm.ServiceInfo
+import android.os.Build
+import androidx.core.app.NotificationCompat
+import androidx.work.ForegroundInfo
+import androidx.work.WorkManager
+import androidx.work.Worker
+import androidx.work.WorkerParameters
+import androidx.work.workDataOf
+import java.io.File
+import java.io.IOException
+import java.util.Date
+import org.citra.citra_emu.BuildConfig
+import org.citra.citra_emu.R
+import org.citra.citra_emu.utils.Log
+
+/** Runs the recompiler for one game and shows how far it is. */
+class RecompileWorker(private val context: Context, params: WorkerParameters) :
+    Worker(context, params) {
+    private val title = inputData.getString(Recompiler.KEY_TITLE).orEmpty()
+    private val titleId = inputData.getLong(Recompiler.KEY_TITLE_ID, 0)
+
+    @Volatile
+    private var process: Process? = null
+
+    override fun getForegroundInfo() = progressInfo(0, 0)
+
+    override fun doWork(): Result {
+        val workFolder = Recompiler.workFolder(context)
+        var error = ""
+        try {
+            try {
+                setForegroundAsync(progressInfo(0, 0)).get()
+            } catch (e: Exception) {
+                // Android refuses this if it starts the work again by itself, after the app was gone.
+                Log.warning("[RecompileWorker] No notification while recompiling: $e")
+            }
+            workFolder.deleteRecursively()
+            workFolder.mkdirs()
+            error = run(workFolder)
+        } catch (e: Exception) {
+            Log.error("[RecompileWorker] $e")
+            error = e.message ?: e.toString()
+        } finally {
+            process?.destroy()
+            workFolder.deleteRecursively()
+        }
+        if (isStopped) {
+            return Result.failure()
+        }
+        showEnd(error)
+        val output = workDataOf(Recompiler.KEY_ERROR to error)
+        return if (error.isEmpty()) Result.success(output) else Result.failure(output)
+    }
+
+    /** The recompiler stops its compilers and itself when its input ends. */
+    override fun onStopped() {
+        try {
+            process?.outputStream?.close()
+        } catch (_: IOException) {
+        }
+    }
+
+    /** Returns what went wrong, or nothing. */
+    private fun run(workFolder: File): String {
+        val path = inputData.getString(Recompiler.KEY_PATH)!!
+        val command = mutableListOf(
+            Recompiler.program(context).path,
+            "build",
+            path,
+            workFolder.path,
+            "--install",
+            "--library-dir",
+            Recompiler.libraryFolder(context).path,
+            "--background",
+            "--stop-with-input"
+        )
+        val update = Recompiler.updatePath(titleId)
+        if (update.isNotEmpty()) {
+            command += listOf("--update", update)
+        }
+        val builder = ProcessBuilder(command).redirectErrorStream(true)
+        builder.environment()["CC"] = Recompiler.prepareCompiler(context)
+        builder.environment()["TMPDIR"] = context.cacheDir.path
+        val running = builder.start()
+        process = running
+        if (isStopped) {
+            onStopped()
+        }
+
+        val report = CrashReport.recompiling(context)
+        val memory = ActivityManager.MemoryInfo()
+        context.getSystemService(ActivityManager::class.java).getMemoryInfo(memory)
+        report.writeText(
+            "Fusion3DS ${BuildConfig.GIT_VERSION} (${BuildConfig.GIT_HASH})\n" +
+                "${Build.MODEL}, Android ${Build.VERSION.RELEASE}, ${Build.SUPPORTED_ABIS[0]}\n" +
+                "${memory.availMem shr 20} of ${memory.totalMem shr 20} MB of memory free, " +
+                "${workFolder.usableSpace shr 20} MB of storage\n" +
+                "${Date()}: $title\n"
+        )
+        var lastLine = ""
+        running.inputStream.bufferedReader().forEachLine { line ->
+            if (line.isNotBlank()) {
+                lastLine = line
+                Log.info("[RecompileWorker] $line")
+                report.appendText("$line\n")
+            }
+            COMPILED.matchEntire(line)?.let {
+                showProgress(it.groupValues[1].toInt(), it.groupValues[2].toInt())
+            }
+        }
+        val code = running.waitFor()
+        report.appendText("${Date()}: ended with code $code, stopped $isStopped\n")
+        // Newer versions of Android load only code that nobody can change.
+        Recompiler.libraryFolder(context).listFiles()?.forEach { it.setReadOnly() }
+        return when {
+            code == 0 -> ""
+
+            // 128 and more: a signal ended it, so its last line does not say why.
+            code >= 128 -> context.getString(R.string.recompile_ended, code)
+
+            lastLine.isEmpty() -> "The recompiler ended with code $code"
+
+            else -> lastLine
+        }
+    }
+
+    private fun showProgress(done: Int, total: Int) {
+        if (isStopped) {
+            return
+        }
+        setProgressAsync(
+            workDataOf(Recompiler.KEY_DONE to done, Recompiler.KEY_TOTAL to total)
+        )
+        setForegroundAsync(progressInfo(done, total))
+    }
+
+    private fun builder() = NotificationCompat.Builder(
+        context,
+        context.getString(R.string.recompile_channel_id)
+    ).setSmallIcon(R.drawable.ic_stat_notification_logo)
+
+    private fun progressInfo(done: Int, total: Int): ForegroundInfo {
+        val notification = builder()
+            .setContentTitle(context.getString(R.string.recompile_running, title))
+            .setProgress(total, done, total == 0)
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .addAction(
+                R.drawable.ic_clear,
+                context.getString(R.string.recompile_stop),
+                WorkManager.getInstance(context).createCancelPendingIntent(id)
+            )
+            .build()
+        return ForegroundInfo(
+            PROGRESS_ID,
+            notification,
+            ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
+        )
+    }
+
+    private fun showEnd(error: String) {
+        val text = if (error.isEmpty()) {
+            context.getString(R.string.recompile_done, title)
+        } else {
+            context.getString(R.string.recompile_failed, title, error)
+        }
+        context.getSystemService(NotificationManager::class.java).notify(
+            Recompiler.tag(titleId),
+            END_ID,
+            builder()
+                .setContentTitle(context.getString(R.string.recompile))
+                .setContentText(text)
+                .setStyle(NotificationCompat.BigTextStyle().bigText(text))
+                .setAutoCancel(true)
+                .build()
+        )
+    }
+
+    private companion object {
+        const val PROGRESS_ID = 0xF3D50001.toInt()
+        const val END_ID = 0xF3D50002.toInt()
+        val COMPILED = Regex("compiled (\\d+) of (\\d+)")
+    }
+}

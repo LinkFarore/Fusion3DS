@@ -4,6 +4,7 @@
 
 #include <array>
 #include <cmath>
+#include <QFontDatabase>
 #include <QPainter>
 #include <QStandardPaths>
 #include "citra_qt/util/util.h"
@@ -18,11 +19,16 @@
 #endif
 
 QFont GetMonospaceFont() {
+#ifdef __APPLE__
+    // There is no font called "monospace", and looking for it takes up to a second.
+    return QFontDatabase::systemFont(QFontDatabase::FixedFont);
+#else
     QFont font(QStringLiteral("monospace"));
     // Automatic fallback to a monospace font on on platforms without a font called "monospace"
     font.setStyleHint(QFont::Monospace);
     font.setFixedPitch(true);
     return font;
+#endif
 }
 
 QString ReadableByteSize(qulonglong size) {

@@ -179,6 +179,11 @@ void KernelSystem::ResetThreadIDs() {
     next_thread_id = 0;
 }
 
+void KernelSystem::SetRunning804MHz(bool enable) {
+    running_804MHz = enable;
+    timing.SetNew3dsSpeed(enable);
+}
+
 void KernelSystem::UpdateCPUAndMemoryState(u64 title_id, MemoryMode memory_mode,
                                            New3dsHwCapabilities n3ds_hw_cap) {
     if (Settings::values.is_new_3ds) {
@@ -257,6 +262,7 @@ void KernelSystem::serialize(Archive& ar, const unsigned int) {
             SetCurrentProcess(stored_processes[current_cpu->GetID()]);
         }
         timing.SetCurrentTimer(current_cpu->GetID());
+        timing.SetNew3dsSpeed(running_804MHz);
     }
 }
 SERIALIZE_IMPL(KernelSystem)

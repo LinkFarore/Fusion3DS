@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
     <uses-feature
         android:name="android.hardware.touchscreen"
         android:required="false"/>
@@ -31,6 +32,8 @@
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" />
     <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" />
 
@@ -49,7 +52,8 @@
 
         <activity
             android:name="org.citra.citra_emu.ui.main.MainActivity"
-            android:theme="@style/Theme.Citra.Splash.Main"
+            android:configChanges="uiMode"
+            android:theme="@style/Theme.Fusion.Splash"
             android:exported="true">
 
             <!-- This intentfilter marks this Activity as the one that gets launched from Home screen. -->
@@ -63,13 +67,13 @@
         <activity
             android:name="org.citra.citra_emu.features.settings.ui.SettingsActivity"
             android:configChanges="orientation|screenSize|uiMode"
-            android:theme="@style/Theme.Citra.Main"
+            android:theme="@style/Theme.Fusion.White"
             android:label="@string/preferences_settings"/>
 
         <activity
             android:name="org.citra.citra_emu.activities.EmulationActivity"
             android:exported="true"
-            android:theme="@style/Theme.Citra.Main"
+            android:theme="@style/Theme.Fusion.White"
             android:launchMode="singleTop">
 
             <intent-filter>
@@ -85,8 +89,14 @@
         <activity
             android:name="org.citra.citra_emu.features.cheats.ui.CheatsActivity"
             android:exported="false"
-            android:theme="@style/Theme.Citra.Main"
+            android:theme="@style/Theme.Fusion.White"
             android:label="@string/cheats"/>
+
+        <!-- Fusion3DS: recompiling goes on while other apps are used -->
+        <service
+            android:name="androidx.work.impl.foreground.SystemForegroundService"
+            android:foregroundServiceType="dataSync"
+            tools:node="merge" />
     </application>
 
 </manifest>

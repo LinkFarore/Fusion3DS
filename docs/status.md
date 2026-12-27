@@ -334,6 +334,71 @@ models that are near look round instead of angular.
 - Known limit: what lies on a surface as a mesh of its own, like eyes on a face, keeps its straight outer
   edge while the surface below is bent.
 
+## Mac
+
+Built on GitHub's Macs by `.github/workflows/mac.yml`, as one download for Intel and one for Apple chips.
+
+- On an Intel Mac with macOS 26 the recompiler's tests and all 101 tests of the program pass. The packed app
+  opens its window, the home screen looks right, and a tiny program starts with Vulkan (MoltenVK) and the JIT.
+- GitHub's Macs are virtual. macOS answers no program there that asks for an icon, and the graphics chip
+  lacks two things that MoltenVK uses, so `tools/packaging/start-mac.sh` goes around these. None of it is in the app.
+
+Not tested: a real Mac, a real game, recompiling a game in the app, sound, controllers, and the version for
+Apple chips beyond building it.
+
+## Android
+
+The app is Azahar's with the home screen in the launcher's themes, Fusion3DS's effects in the graphics
+settings, and a Recompile button on each game's page. The recompiler and its C compiler are in the app
+and run in the background, with a notification.
+
+- Everything was tried without a phone: programs built for Android ran among the system files of
+  Android 11 on a PC processor. There A Link Between Worlds was recompiled the way the app does it, in
+  18 minutes on three cores, and played for 240 refreshes. Pictures and timing were the same as on
+  Linux, with recompiled code and with the JIT. Its code took 0.2 s recompiled and 1.2 s with the JIT.
+- A recompiled game gives the same results on an ARM processor (emulated by QEMU) as on a PC.
+- OpenGL ES 3.2 in Mesa's software renderer: ambient occlusion, rim light and sun shadows give exactly
+  the pictures of OpenGL. With widescreen, smooth models and three times the resolution, up to 2,800
+  pixels of a window of 1280 by 900 differ a little.
+- The home screen, a game's page, the theme picker and the settings were looked at in pictures that
+  Robolectric made.
+
+- `tools/checks/android_settings.py` finds settings that Android's default settings file lacks. The app
+  stops at its start if there is one, so run it after adding a setting.
+
+On a Galaxy S21 Ultra with Android 14 the first two test builds closed at the start, or once a folder was
+chosen. Both faults are fixed. The third got through the setup, but no game started, because the
+libraries that open the graphics driver were not in the APK (`libhook_impl.so`, `libmain_hook.so`). Look for
+them in `lib/arm64-v8a` of each APK.
+
+The fourth plays Xenoblade Chronicles 3D there, with drops in fights; recompiling it failed on that
+phone at first and worked later, with the app kept open. In BlueStacks with Android 13, on a PC processor, the same
+version recompiled it in 4 minutes 33 seconds. Since then:
+
+- A compiler that the system ended, as Android does when memory runs out, runs again on its own.
+- What the recompiler said, with the free memory and storage, is in `fusion3ds_recompile.txt`, and
+  Share Log sends it. The app's own log is replaced with each game.
+
+Xenoblade's first fight drew 15 to 19 FPS in BlueStacks with the processor time left over on the PC. New
+3DS games got the processor speed of the old 3DS, on every system. With twice that speed or more the
+same fight held 30 FPS, and took about 6 ms for each refresh instead of 4. They now get the 804 MHz they
+ask for, three times as much: the fight holds 30 FPS in BlueStacks (11 readings over 110 seconds). How a
+phone copes with the extra work is not measured yet.
+
+The whole app has the look and the sounds of the chosen theme, and reads themes made for a 3DS, as on the
+desktop. Folders, favorites and sorting of the desktop's home screen are still missing.
+
+In BlueStacks every page, all 16 themes, themes from a 3DS, music and sounds, save states, Smooth Motion
+(30 pictures a second became 60) and leaving and coming back were tried without a crash on Vulkan. Mario
+Kart 7, Super Smash Bros. and Ocarina of Time 3D ran at full speed. On OpenGL ES a game's start closed
+BlueStacks, because its compiler has no clip distances but does not say so. Games start there now and look
+right, but at 0.4 to 7 FPS, so Vulkan is the one to use. How fast OpenGL ES is on a phone is not known.
+
+Known: a game runs on while its menu is open, "Rotate Screen Upright" uses only part of the screen, and
+Back from the cheats goes to the home screen.
+
+Not tested: heat, controllers, other phones and tablets.
+
 ## Overlay layout
 
 View > Screen Layout > **Overlay** fills the window with one screen and shows the other small on top of

@@ -27,3 +27,18 @@ And of the Linux download:
 | Headers of the GNU C Library and Linux, from conda-forge | The same | C library `2.28` | LGPL 2.1 or later, and GPL 2 with the system call note, see `licences` there |
 | [Qt](https://www.qt.io), GCC's libraries and others, from conda-forge | `usr/lib` and `usr/plugins` | See `licences/libraries/origins.txt` there | Each has its own in `licences/libraries` |
 | [AppImage runtime](https://github.com/AppImage/type2-runtime) | The start of the file | `fedfad5` | MIT, see `misc/licenses/appimage-runtime.txt`; it holds libfuse (LGPL 2.1), squashfuse (BSD) and zstd (BSD) |
+
+And of the Mac app:
+
+| Project | Where | Taken at | Licence |
+| --- | --- | --- | --- |
+| [LLVM](https://github.com/llvm/llvm-project): clang and lld with the libraries they use, from [conda-forge](https://conda-forge.org) | `Contents/Resources/recompiler/compiler`, picked by `tools/packaging/pick-compiler-mac.sh` | `23` | Apache 2.0 with LLVM exceptions and others, see `licences` there |
+| [Qt](https://www.qt.io) | `Contents/Frameworks` and `Contents/PlugIns` | `CMakeLists.txt` | LGPL 3 |
+| [MoltenVK](https://github.com/KhronosGroup/MoltenVK) | `Contents/Frameworks` | `CMakeModules/DownloadExternals.cmake` | Apache 2.0 |
+
+And of the Android app:
+
+| Project | Where | Taken at | Licence |
+| --- | --- | --- | --- |
+| [LLVM](https://github.com/llvm/llvm-project): clang and lld, built from source by `tools/packaging/build-compiler-android.sh` | `lib/<abi>/libclang.so` and `assets/compiler-<abi>.zip` | `23.1.7` | Apache 2.0 with LLVM exceptions, shown in the app |
+| [Android NDK](https://developer.android.com/ndk): headers and import libraries of the C library, picked by `tools/packaging/pick_compiler_android.py` | `assets/compiler-<abi>.zip` | `27.3.13750724` | BSD and others, see `NOTICE` in that file |

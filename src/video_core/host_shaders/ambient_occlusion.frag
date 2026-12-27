@@ -4,6 +4,9 @@
 
 //? #version 450
 
+precision highp float;
+precision highp sampler2D;
+
 // Darkens the places that other things nearby keep the light from, and brightens edges. See fusion/gfx/occlusion.h
 
 layout(location = 0) in vec2 texcoord;

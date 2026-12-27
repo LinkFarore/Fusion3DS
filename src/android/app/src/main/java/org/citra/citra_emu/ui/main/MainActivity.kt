@@ -37,7 +37,6 @@ import androidx.work.ExistingWorkPolicy
 import androidx.work.OneTimeWorkRequest
 import androidx.work.OutOfQuotaPolicy
 import androidx.work.WorkManager
-import com.google.android.material.color.MaterialColors
 import com.google.android.material.navigation.NavigationBarView
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.TimeSource
@@ -55,11 +54,10 @@ import org.citra.citra_emu.features.settings.utils.SettingsFile
 import org.citra.citra_emu.fragments.GrantMissingFilesystemPermissionFragment
 import org.citra.citra_emu.fragments.GrantMissingLanPermissionFragment
 import org.citra.citra_emu.fragments.SelectUserDirectoryDialogFragment
-import org.citra.citra_emu.fragments.UpdateUserDirectoryDialogFragment
+import org.citra.citra_emu.fusion.HomeScreen
 import org.citra.citra_emu.utils.BuildUtil
 import org.citra.citra_emu.utils.CiaInstallWorker
 import org.citra.citra_emu.utils.CitraDirectoryHelper
-import org.citra.citra_emu.utils.CitraDirectoryUtils
 import org.citra.citra_emu.utils.DirectoryInitialization
 import org.citra.citra_emu.utils.FileBrowserHelper
 import org.citra.citra_emu.utils.InsetsHelper
@@ -81,29 +79,28 @@ class MainActivity :
 
     companion object {
         const val KEY_SETUP_CURRENT_PAGE = "SetupCurrentPage"
+
+        /** Fusion3DS: the page of the navigation bar to open first */
+        const val EXTRA_PAGE = "Page"
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         RefreshRateUtil.enforceRefreshRate(this)
 
         val splashScreen = installSplashScreen()
-        CitraDirectoryUtils.attemptAutomaticUpdateDirectory()
         splashScreen.setKeepOnScreenCondition {
             !DirectoryInitialization.areCitraDirectoriesReady() &&
-                PermissionsHandler.hasWriteAccess(this) &&
-                !CitraDirectoryUtils.needToUpdateManually()
+                PermissionsHandler.hasWriteAccess(this)
         }
 
         if (PermissionsHandler.hasWriteAccess(applicationContext) &&
-            DirectoryInitialization.areCitraDirectoriesReady() &&
-            !CitraDirectoryUtils.needToUpdateManually()
+            DirectoryInitialization.areCitraDirectoriesReady()
         ) {
             // load the global settings from the config file at program launch
             SettingsFile.loadGlobalSettings(CitraSettings.activeSettings)
             GamepadHelper.migrateGamepadSharedPrefsToActiveSettings()
         }
 
-        ThemeUtil.themeChangeListener(this)
         ThemeUtil.setTheme(this)
         super.onCreate(savedInstanceState)
         NativeLibrary.initMultiplayer()
@@ -123,28 +120,18 @@ class MainActivity :
                 ContextCompat.getColor(applicationContext, android.R.color.transparent)
         }
 
-        binding.statusBarShade.setBackgroundColor(
-            ThemeUtil.getColorWithOpacity(
-                MaterialColors.getColor(
-                    binding.root,
-                    com.google.android.material.R.attr.colorSurface
-                ),
-                ThemeUtil.SYSTEM_BAR_ALPHA
-            )
+        HomeScreen.dress(
+            this,
+            binding.root,
+            binding.navigationView as NavigationBarView,
+            if (InsetsHelper.getSystemGestureType(applicationContext) !=
+                InsetsHelper.GESTURE_NAVIGATION
+            ) {
+                listOf(binding.statusBarShade, binding.navigationBarShade)
+            } else {
+                listOf(binding.statusBarShade)
+            }
         )
-        if (InsetsHelper.getSystemGestureType(applicationContext) !=
-            InsetsHelper.GESTURE_NAVIGATION
-        ) {
-            binding.navigationBarShade.setBackgroundColor(
-                ThemeUtil.getColorWithOpacity(
-                    MaterialColors.getColor(
-                        binding.root,
-                        com.google.android.material.R.attr.colorSurface
-                    ),
-                    ThemeUtil.SYSTEM_BAR_ALPHA
-                )
-            )
-        }
 
         var applicationsClickTimestamp = TimeSource.Monotonic.markNow()
 
@@ -217,6 +204,11 @@ class MainActivity :
         checkUserPermissions()
 
         ThemeUtil.setCorrectTheme(this)
+        val navHost = supportFragmentManager.findFragmentById(R.id.fragment_container)
+        HomeScreen.dressSystemBars(
+            this,
+            (navHost as NavHostFragment).navController.currentDestination?.id
+        )
         super.onResume()
     }
 
@@ -276,10 +268,6 @@ class MainActivity :
             SelectUserDirectoryDialogFragment.newInstance(this)
                 .show(supportFragmentManager, SelectUserDirectoryDialogFragment.TAG)
             return
-        } else if (CitraDirectoryUtils.needToUpdateManually()) {
-            UpdateUserDirectoryDialogFragment.newInstance(this)
-                .show(supportFragmentManager, UpdateUserDirectoryDialogFragment.TAG)
-            return
         }
 
         if (!BuildUtil.isGooglePlayBuild) {
@@ -319,6 +307,9 @@ class MainActivity :
     }
 
     private fun setUpNavigation(savedInstanceState: Bundle?, navController: NavController) {
+        navController.addOnDestinationChangedListener { _, page, _ ->
+            HomeScreen.dressSystemBars(this, page.id)
+        }
         val firstTimeSetup = PreferenceManager.getDefaultSharedPreferences(applicationContext)
             .getBoolean(CitraSettings.PREF_FIRST_APP_LAUNCH, true)
 
@@ -327,7 +318,12 @@ class MainActivity :
             navController.navigate(R.id.firstTimeSetupFragment)
             homeViewModel.navigatedToSetup = true
         } else {
-            (binding.navigationView as NavigationBarView).setupWithNavController(navController)
+            val bar = binding.navigationView as NavigationBarView
+            bar.setupWithNavController(navController)
+            val page = intent.getIntExtra(EXTRA_PAGE, 0)
+            if (savedInstanceState == null && page != 0) {
+                bar.selectedItemId = page
+            }
         }
     }
 

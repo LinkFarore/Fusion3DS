@@ -7,6 +7,7 @@
 #include "common/settings.h"
 #include "video_core/custom_textures/custom_format.h"
 #include "video_core/renderer_opengl/gl_driver.h"
+#include "video_core/renderer_opengl/gl_shader_util.h"
 #include "video_core/renderer_opengl/gl_vars.h"
 
 namespace OpenGL {
@@ -163,12 +164,45 @@ void Driver::DeduceVendor() {
     }
 }
 
+/// Fusion3DS: true for an Android emulator, which passes OpenGL ES on to the PC's OpenGL and names it
+/// in brackets: "OpenGL ES 3.2 (4.5.0 NVIDIA 580.88)". BlueStacks lists GL_EXT_clip_cull_distance,
+/// but its compiler lacks it, and it says of a failed shader that it was compiled.
+static bool IsPassedToDesktopGL(std::string_view version) {
+    const auto bracket = version.find(" (");
+    return version.starts_with("OpenGL ES") && bracket != version.npos &&
+           bracket + 3 < version.size() && version[bracket + 2] == '4' &&
+           version[bracket + 3] == '.';
+}
+
+/// Fusion3DS: some drivers list the extension, but their compiler lacks it.
+static bool CanWriteClipDistance() {
+    const GLuint shader = LoadShader(R"(
+void main() {
+    gl_Position = vec4(0.0);
+    gl_ClipDistance[0] = 0.0;
+}
+)",
+                                     GL_VERTEX_SHADER, "clip distance test");
+    GLint compiled = GL_FALSE;
+    if (shader != 0) {
+        glGetShaderiv(shader, GL_COMPILE_STATUS, &compiled);
+        glDeleteShader(shader);
+    }
+    return compiled == GL_TRUE;
+}
+
 void Driver::CheckExtensionSupport() {
     ext_buffer_storage = GLAD_GL_EXT_buffer_storage;
     arb_buffer_storage = GLAD_GL_ARB_buffer_storage;
     arb_clear_texture = GLAD_GL_ARB_clear_texture;
     arb_get_texture_sub_image = GLAD_GL_ARB_get_texture_sub_image;
     arb_texture_compression_bptc = GLAD_GL_ARB_texture_compression_bptc;
+    if (is_gles && GLAD_GL_EXT_clip_cull_distance &&
+        (IsPassedToDesktopGL(gl_version) || !CanWriteClipDistance())) {
+        // OpenGLState asks glad, too
+        LOG_WARNING(Render_OpenGL, "Shaders do not know the extension GL_EXT_clip_cull_distance");
+        GLAD_GL_EXT_clip_cull_distance = 0;
+    }
     clip_cull_distance = !is_gles || GLAD_GL_EXT_clip_cull_distance;
     ext_texture_compression_s3tc = GLAD_GL_EXT_texture_compression_s3tc;
     ext_shader_framebuffer_fetch = GLAD_GL_EXT_shader_framebuffer_fetch;

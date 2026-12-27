@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Help
+    url: https://fusion3ds.app/help/
+    about: How to install Fusion3DS, add games and recompile them

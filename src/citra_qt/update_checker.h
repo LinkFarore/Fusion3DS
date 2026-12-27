@@ -8,5 +8,9 @@
 #include <string>
 
 namespace UpdateChecker {
-std::optional<std::string> GetLatestRelease(bool);
+/// Returns the newest release that is newer than this version and has a file for this system.
+std::optional<std::string> GetNewerRelease(const std::string& version, bool include_prereleases);
+
+/// Returns less than 0 if a is older than b, more than 0 if it is newer, and 0 if they are equal.
+int CompareVersions(const std::string& a, const std::string& b);
 }

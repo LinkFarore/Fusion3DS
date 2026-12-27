@@ -35,6 +35,8 @@
 // optimized the multiplication by a multiply-by-constant division.
 // Rounding to the nearest integer should be fine
 constexpr u64 BASE_CLOCK_RATE_ARM11 = 268111856;
+/// A New 3DS can run its cores this many times as fast, at 804 MHz.
+constexpr double NEW_3DS_CLOCK_FACTOR = 3.0;
 constexpr u64 MAX_VALUE_TO_MULTIPLY = std::numeric_limits<s64>::max() / BASE_CLOCK_RATE_ARM11;
 
 /// Refresh rate defined by ratio of ARM11 frequency to ARM11 ticks per frame
@@ -235,10 +237,13 @@ public:
         // Stores a scaling for the internal clockspeed. Changing this number results in
         // under/overclocking the guest cpu
         double cpu_clock_scale = 1.0;
+        // What AddTicks still has to count, less than one tick
+        double part_of_tick = 0.0;
 
         template <class Archive>
         void serialize(Archive& ar, const unsigned int) {
             MoveEvents();
+            part_of_tick = 0.0;
             ar & event_queue;
             ar & event_fifo_id;
             ar & slice_length;
@@ -281,6 +286,9 @@ public:
      */
     void UpdateClockSpeed(u32 cpu_clock_percentage);
 
+    /// Runs the cores at the 804 MHz of a New 3DS, for the games that ask for it, or at 268 MHz.
+    void SetNew3dsSpeed(bool enable);
+
     std::chrono::microseconds GetGlobalTimeUs() const;
 
     std::shared_ptr<Timer> GetTimer(std::size_t cpu_id);
@@ -300,6 +308,8 @@ private:
 
     std::vector<std::shared_ptr<Timer>> timers;
     Timer* current_timer = nullptr;
+    u32 clock_percentage = 100;
+    bool new_3ds_speed = false;
 
     // When true, the event queue can't be modified. Used while deserializing to workaround
     // destructor side effects.

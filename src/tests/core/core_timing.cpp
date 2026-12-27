@@ -6,6 +6,7 @@
 
 #include <array>
 #include <bitset>
+#include <cstdlib>
 #include <string>
 #include "common/file_util.h"
 #include "core/core.h"
@@ -194,6 +195,39 @@ TEST_CASE("CoreTiming[ChainScheduling]", "[core]") {
     timing.GetTimer(0)->SetNextSlice(); // cb_rs
     REQUIRE(0 == reschedules);
     REQUIRE(MAX_SLICE_LENGTH == timing.GetTimer(0)->GetDowncount());
+}
+
+TEST_CASE("CoreTiming[New3dsSpeed]", "[core]") {
+    Core::Timing timing(1, 100, 0);
+    auto timer = timing.GetTimer(0);
+
+    timer->Advance();
+    timer->SetNextSlice();
+    const s64 start = timer->GetDowncount();
+
+    timer->AddTicks(300);
+    REQUIRE(start - 300 == timer->GetDowncount());
+
+    // Three times the work in the same time
+    timing.SetNew3dsSpeed(true);
+    timer->AddTicks(900);
+    REQUIRE(start - 600 == timer->GetDowncount());
+
+    // Short steps add up
+    for (int i = 0; i < 900; ++i) {
+        timer->AddTicks(1);
+    }
+    REQUIRE(std::abs(start - 900 - timer->GetDowncount()) <= 1);
+
+    // The player's own setting counts on top of it
+    timing.UpdateClockSpeed(200);
+    timer->AddTicks(600);
+    REQUIRE(std::abs(start - 1000 - timer->GetDowncount()) <= 1);
+
+    timing.UpdateClockSpeed(100);
+    timing.SetNew3dsSpeed(false);
+    timer->AddTicks(100);
+    REQUIRE(std::abs(start - 1100 - timer->GetDowncount()) <= 1);
 }
 
 // TODO: Add tests for multiple timers

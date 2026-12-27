@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
 
-    <string name="app_notification_running">Το Azahar εκτελείται</string>
+    <string name="app_notification_running">Το Fusion3DS εκτελείται</string>
     <!-- Home Strings -->
     <string name="grid_menu_core_settings">Ρυθμίσεις</string>
     <string name="home_options">Επιλογές</string>
@@ -30,7 +30,6 @@
     <string name="warning_cancel">Ακύρωση</string>
     <string name="select">Επιλογή</string>
     <string name="invalid_selection">Μη έγκυρη επιλογή</string>
-    <string name="set_up_theme_settings">Ρυθμίσεις θέματος</string>
     <string name="setup_set_theme">Ορισμός θέματος</string>
 
     <string name="controller_axis_vertical">Κάθετος άξονας</string>
@@ -115,7 +114,6 @@
     <string name="preferences_graphics">Γραφικά</string>
     <string name="preferences_audio">Ήχος</string>
     <string name="preferences_debug">Έλεγχος σφαλμάτων</string>
-    <string name="preferences_theme">Θέμα και χρώμα</string>
     <string name="preferences_layout">Διάταξη</string>
     <string name="emulation_save_state">Αποθήκευση κατάστασης</string>
     <string name="emulation_load_state">Φόρτωση κατάστασης</string>
@@ -194,9 +192,7 @@
     <string name="memory_exabyte">EB</string>
 
     <!-- Material You theme -->
-    <string name="material_you">Material You</string>
     <!-- Static theme color -->
-    <string name="static_theme_color">Χρώμα θέματος</string>
     <!-- Language names -->
     <string name="language_japanese">Ιαπωνικά (日本語)</string>
     <string name="language_french">Γαλλικά (Français)</string>

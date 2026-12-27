@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
 
-    <string name="app_notification_channel_description">Azahar 3DS emulatorius</string>
-    <string name="app_notification_running">Azahar veikia</string>
+    <string name="app_notification_channel_description">Fusion3DS 3DS emulatorius</string>
+    <string name="app_notification_running">Fusion3DS veikia</string>
     <!-- Home Strings -->
     <string name="grid_menu_core_settings">Nustatymai</string>
     <string name="home_options">Pasirinkimai</string>
@@ -70,7 +70,6 @@
     <string name="preferences_camera">Kamera</string>
     <string name="preferences_graphics">Grafika</string>
     <string name="preferences_audio">Garsas</string>
-    <string name="preferences_theme">Tema ir Spalva</string>
     <string name="preferences_layout">Išdėstymas</string>
     <string name="emulation_show_fps">Rodyti FPS</string>
     <string name="emulation_edit_layout">Redaguoti išdėstymą</string>
@@ -91,7 +90,6 @@
     <string name="cheats_edit">Redaguoti</string>
     <string name="cheats_delete">Ištrinti</string>
     <!-- Black backgrounds theme -->
-    <string name="use_black_backgrounds">Juodas fonas</string>
     <string name="language_english">Anglų</string>
     <!-- Sound output modes -->
     <string name="mono">Mono</string>

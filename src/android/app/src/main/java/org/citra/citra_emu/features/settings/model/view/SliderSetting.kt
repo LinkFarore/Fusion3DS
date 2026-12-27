@@ -75,7 +75,7 @@ class SliderSetting(
 
                 else -> ""
             }
-        } ?: defaultValue?.toString() ?: ""
+        } ?: getValue?.invoke()?.roundToInt()?.toString() ?: defaultValue?.toString() ?: ""
 
     fun setSelectedValue(selection: Int): AbstractSetting<Int> {
         @Suppress("UNCHECKED_CAST")

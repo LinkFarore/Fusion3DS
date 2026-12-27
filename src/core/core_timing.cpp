@@ -44,9 +44,17 @@ s64 Timing::GenerateBaseTicks() {
 }
 
 void Timing::UpdateClockSpeed(u32 cpu_clock_percentage) {
+    clock_percentage = cpu_clock_percentage;
+    // Ticks always count at the speed of the old 3DS, so faster cores take fewer for the same work.
+    const double speed = clock_percentage / 100.0 * (new_3ds_speed ? NEW_3DS_CLOCK_FACTOR : 1);
     for (auto& timer : timers) {
-        timer->cpu_clock_scale = 100.0 / cpu_clock_percentage;
+        timer->cpu_clock_scale = 1.0 / speed;
     }
+}
+
+void Timing::SetNew3dsSpeed(bool enable) {
+    new_3ds_speed = enable;
+    UpdateClockSpeed(clock_percentage);
 }
 
 TimingEventType* Timing::RegisterEvent(const std::string& name, TimedCallback callback) {
@@ -176,7 +184,11 @@ u64 Timing::Timer::GetTicks() const {
 }
 
 void Timing::Timer::AddTicks(u64 ticks) {
-    downcount -= static_cast<u64>(ticks * cpu_clock_scale);
+    // The rest counts the next time, or short steps would take no time at all on a fast core.
+    const double scaled = static_cast<double>(ticks) * cpu_clock_scale + part_of_tick;
+    const auto whole = static_cast<u64>(scaled);
+    part_of_tick = scaled - static_cast<double>(whole);
+    downcount -= whole;
 }
 
 u64 Timing::Timer::GetIdleTicks() const {

@@ -4,7 +4,7 @@
 
 [![Latest release](https://img.shields.io/github/v/release/LinkFarore/Fusion3DS?label=release&color=ff4350&labelColor=2b3350)](https://github.com/LinkFarore/Fusion3DS/releases/latest)
 [![Downloads](https://img.shields.io/github/downloads/LinkFarore/Fusion3DS/total?label=downloads&color=2bbcf7&labelColor=2b3350)](https://github.com/LinkFarore/Fusion3DS/releases)
-[![Platform: Windows and Linux](https://img.shields.io/badge/platform-Windows%20%7C%20Linux-2bbcf7?labelColor=2b3350)](https://github.com/LinkFarore/Fusion3DS/releases/latest)
+[![Platform: Windows, Linux, Mac and Android](https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20Mac%20%7C%20Android-2bbcf7?labelColor=2b3350)](https://github.com/LinkFarore/Fusion3DS/releases/latest)
 [![License: GPLv3 or later](https://img.shields.io/badge/license-GPLv3%2B-2bbcf7?labelColor=2b3350)](LICENSE.txt)
 [![Website: fusion3ds.app](https://img.shields.io/badge/website-fusion3ds.app-2bbcf7?labelColor=2b3350)](https://fusion3ds.app/)
 
@@ -17,13 +17,36 @@ the console. It is a separate project: please do not report its problems to Azah
 
 Its website is [fusion3ds.app](https://fusion3ds.app/).
 
-**This is early development.** Test versions for Windows and Linux are on the
+**This is early development.** Test versions for Windows, Linux, Mac and Android are on the
 [Releases](https://github.com/LinkFarore/Fusion3DS/releases) page. Expect problems, and keep copies of
-saves you care about.
+saves you care about. The Mac and Android versions are new and have been tried on very few devices, so
+[reports](https://github.com/LinkFarore/Fusion3DS/issues/new/choose) about them help most.
 
 ![Six games running in Fusion3DS: Mario Kart 7, Super Smash Bros., Kingdom Hearts 3D, Kid Icarus: Uprising, Luigi’s Mansion: Dark Moon and Yoshi’s New Island](docs/images/games.jpg)
 
 *Recorded in Fusion3DS with all picture effects on.*
+
+## Which download
+
+| System | File | Needs |
+| --- | --- | --- |
+| Windows | `windows-x64.zip` | Windows 10 or 11 |
+| Linux | `linux-x64.AppImage` | a system from 2020 or later |
+| Mac with an Intel processor | `mac-intel.zip` | macOS 13.4 or later |
+| Mac with an Apple chip (M1 and later) | `mac-apple-silicon.zip` | macOS 13.4 or later |
+| Android | `android.apk` | Android 10 or later, a 64-bit processor and Vulkan |
+
+**Mac:** the app is not signed by an Apple developer. After the first try to open it, allow it in System
+Settings > Privacy & Security with *Open Anyway*.
+
+**Android:** open the APK on the phone and allow your browser or file manager to install apps. If you had
+a test version from before 0.1.0-beta3, remove it first. Your saves stay in the folder you chose.
+
+## Reporting a problem
+
+[Open a report](https://github.com/LinkFarore/Fusion3DS/issues/new/choose) and fill in the form. Please
+attach the log: Help > Open Log Folder on a computer, or Options > Share Log on Android.
+Please do not attach games, keys or system files.
 
 ## What works
 
@@ -117,6 +140,24 @@ micromamba create -p env -c conda-forge clangxx_linux-64 lld sysroot_linux-64=2.
 Use its compiler with `-fuse-ld=lld`, set `CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_LINKER` to it as well,
 and add `-DENABLE_LTO=OFF -DENABLE_FFMPEG=OFF` to the options above. `pick-compiler-linux.sh` in the
 same folder picks the C compiler that goes into the download.
+
+The Mac version is built by `.github/workflows/mac.yml` on GitHub's Macs, with
+`tools/packaging/pick-compiler-mac.sh` and `tools/packaging/package-mac.py`. Started by hand or with
+a push to the branch `mac`, it leaves the downloads among the run's artifacts.
+
+The Android version is built with the Android SDK, NDK 27.3.13750724 and Java 17 or newer. The first
+line builds the recompiler and its C compiler for the phone out of the source of LLVM 23. It takes
+an hour or two, and the app works without it, but then it cannot recompile games. Give Rust the
+targets `aarch64-linux-android` and `x86_64-linux-android` before.
+
+```
+tools/packaging/build-compiler-android.sh <LLVM source> <NDK> <work folder>
+cd src/android
+./gradlew assembleVanillaRelease
+```
+
+`FUSION3DS_VERSION` names the version. `ANDROID_KEYSTORE_FILE`, `ANDROID_KEY_ALIAS` and
+`ANDROID_KEYSTORE_PASS` sign it with a key of your own, otherwise a test key is used.
 
 ## Licence
 

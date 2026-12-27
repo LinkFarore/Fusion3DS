@@ -33,9 +33,10 @@ import org.citra.citra_emu.adapters.HomeSettingAdapter
 import org.citra.citra_emu.databinding.DialogSoftwareKeyboardBinding
 import org.citra.citra_emu.databinding.FragmentHomeSettingsBinding
 import org.citra.citra_emu.features.settings.SettingKeys
-import org.citra.citra_emu.features.settings.model.CitraSettings
 import org.citra.citra_emu.features.settings.ui.SettingsActivity
 import org.citra.citra_emu.features.settings.utils.SettingsFile
+import org.citra.citra_emu.fusion.CrashReport
+import org.citra.citra_emu.fusion.ThemePicker
 import org.citra.citra_emu.model.Game
 import org.citra.citra_emu.model.HomeSetting
 import org.citra.citra_emu.ui.main.MainActivity
@@ -58,6 +59,12 @@ class HomeSettingsFragment : Fragment() {
     private val preferences
         get() =
             PreferenceManager.getDefaultSharedPreferences(CitraApplication.appContext)
+
+    /** Fusion3DS: themes from a 3DS */
+    private val addThemes =
+        registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { files ->
+            ThemePicker.import(requireActivity() as MainActivity, files)
+        }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -183,10 +190,10 @@ class HomeSettingsFragment : Fragment() {
                 details = homeViewModel.gamesDir
             ),
             HomeSetting(
-                R.string.preferences_theme,
-                R.string.theme_and_color_description,
+                R.string.home_theme,
+                R.string.home_theme_description,
                 R.drawable.ic_palette,
-                { SettingsActivity.launch(requireContext(), CitraSettings.SECTION_THEME, "") }
+                { ThemePicker.show(mainActivity) { addThemes.launch(arrayOf("*/*")) } }
             ),
             HomeSetting(
                 R.string.about,
@@ -254,30 +261,39 @@ class HomeSettingsFragment : Fragment() {
         }
 
     private fun shareLog() {
+        // Fusion3DS: a new line also puts the ones before it into the file
+        Log.info("[HomeSettingsFragment] Sharing the log")
         val logDirectory = DocumentFile.fromTreeUri(
             requireContext(),
             PermissionsHandler.citraDirectory
         )?.findFile("log")
-        val currentLog = logDirectory?.findFile("azahar_log.txt")
-        val oldLog = logDirectory?.findFile("azahar_log.old.txt")
-
-        val intent = Intent().apply {
-            action = Intent.ACTION_SEND
-            type = "text/plain"
+        // Fusion3DS: all of them, and what is known about the last crash
+        CrashReport.files(requireContext()).forEach { from ->
+            val to = logDirectory?.findFile(from.name)
+                ?: logDirectory?.createFile("application/octet-stream", from.name)
+            to?.let {
+                requireContext().contentResolver.openOutputStream(it.uri, "wt")?.use { out ->
+                    from.inputStream().use { file -> file.copyTo(out) }
+                }
+            }
         }
-        if (!Log.gameLaunched && oldLog?.exists() == true) {
-            intent.putExtra(Intent.EXTRA_STREAM, oldLog.uri)
-            startActivity(Intent.createChooser(intent, getText(R.string.share_log)))
-        } else if (currentLog?.exists() == true) {
-            intent.putExtra(Intent.EXTRA_STREAM, currentLog.uri)
-            startActivity(Intent.createChooser(intent, getText(R.string.share_log)))
-        } else {
+        val logs = logDirectory?.listFiles().orEmpty()
+            .filter { it.name?.startsWith("fusion3ds_") == true }
+            .map { it.uri }
+        if (logs.isEmpty()) {
             Toast.makeText(
                 requireContext(),
                 getText(R.string.share_log_not_found),
                 Toast.LENGTH_SHORT
             ).show()
+            return
         }
+        val intent = Intent(Intent.ACTION_SEND_MULTIPLE).apply {
+            type = "*/*"
+            putParcelableArrayListExtra(Intent.EXTRA_STREAM, ArrayList(logs))
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        startActivity(Intent.createChooser(intent, getText(R.string.share_log)))
     }
 
     private fun setInsets() = ViewCompat.setOnApplyWindowInsetsListener(

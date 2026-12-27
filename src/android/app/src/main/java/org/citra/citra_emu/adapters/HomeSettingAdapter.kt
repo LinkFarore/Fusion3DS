@@ -4,6 +4,7 @@
 
 package org.citra.citra_emu.adapters
 
+import android.os.SystemClock
 import android.text.TextUtils
 import android.view.LayoutInflater
 import android.view.View
@@ -40,7 +41,15 @@ class HomeSettingAdapter(
         holder.bind(options[position])
     }
 
+    private var lastClick = 0L
+
     override fun onClick(view: View) {
+        // Fusion3DS: fast taps would open the same page several times
+        if (SystemClock.elapsedRealtime() - lastClick < 800) {
+            return
+        }
+        lastClick = SystemClock.elapsedRealtime()
+
         val holder = view.tag as HomeOptionViewHolder
         if (holder.option.isEnabled.invoke()) {
             holder.option.onClick.invoke()

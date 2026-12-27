@@ -22,13 +22,13 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.preference.PreferenceManager
-import androidx.recyclerview.widget.GridLayoutManager
 import com.google.android.material.color.MaterialColors
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.transition.MaterialFadeThrough
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.citra.citra_emu.BuildConfig
 import org.citra.citra_emu.CitraApplication
 import org.citra.citra_emu.NativeLibrary
@@ -37,8 +37,9 @@ import org.citra.citra_emu.adapters.GameAdapter
 import org.citra.citra_emu.databinding.FragmentGamesBinding
 import org.citra.citra_emu.features.settings.model.BooleanSetting
 import org.citra.citra_emu.features.settings.model.CitraSettings
-import org.citra.citra_emu.features.settings.model.IntSetting
 import org.citra.citra_emu.features.updatechecker.UpdateChecker
+import org.citra.citra_emu.fusion.HomeScreen
+import org.citra.citra_emu.fusion.HomeTheme
 import org.citra.citra_emu.model.Game
 import org.citra.citra_emu.utils.BuildUtil
 import org.citra.citra_emu.viewmodel.CompressProgressDialogViewModel
@@ -154,14 +155,13 @@ class GamesFragment : Fragment() {
                 pendingCompressInvocation = inputPath
                 onCompressDecompressLauncher.launch(suggestedName)
                 this.shouldCompress = shouldCompress
-            }
+            },
+            tileTheme = HomeTheme.current(requireContext())
         )
 
+        HomeScreen.dressText(binding.noticeText)
         binding.gridGames.apply {
-            layoutManager = GridLayoutManager(
-                requireContext(),
-                resources.getInteger(R.integer.game_grid_columns)
-            )
+            HomeScreen.layOut(this)
             adapter = this@GamesFragment.gameAdapter
         }
 
@@ -237,16 +237,19 @@ class GamesFragment : Fragment() {
         setInsets()
     }
 
-    private fun getMajorVersion(version: String): Int? = version.split('.')[0].toIntOrNull()
+    private var wasLeft = false
 
-    private fun isPrereleaseBuild(): Boolean {
-        val version = BuildConfig.GIT_VERSION
-        return (
-            version.contains("alpha") ||
-                version.contains("beta") ||
-                version.contains("rc") ||
-                version.contains("test")
-            )
+    override fun onStart() {
+        super.onStart()
+        if (wasLeft) {
+            wasLeft = false
+            gamesViewModel.reloadGamesQuietly()
+        }
+    }
+
+    override fun onStop() {
+        super.onStop()
+        wasLeft = true
     }
 
     override fun onResume() {
@@ -259,32 +262,16 @@ class GamesFragment : Fragment() {
             CitraSettings.activeSettings.get(BooleanSetting.CHECK_FOR_UPDATES) &&
             !homeViewModel.updatePromptShown
         ) {
-            Thread({
-                val checkForPrereleaseUpdates =
-                    isPrereleaseBuild() ||
-                        (CitraSettings.activeSettings.get(IntSetting.UPDATE_CHECK_CHANNEL) == 1)
-                val latestReleaseTag = UpdateChecker.getLatestRelease(checkForPrereleaseUpdates)
-
-                if (!latestReleaseTag.isNullOrEmpty() &&
-                    latestReleaseTag != BuildConfig.GIT_VERSION
-                ) {
-                    val latestMajorVersion = getMajorVersion(latestReleaseTag)
-                    val currentMajorVersion = getMajorVersion(BuildConfig.GIT_VERSION)
-                    if (latestMajorVersion != null &&
-                        currentMajorVersion != null &&
-                        currentMajorVersion <= latestMajorVersion
-                    ) {
-                        UpdateAvailableNotificationFragment.newInstance(
-                            latestReleaseTag,
-                            checkForPrereleaseUpdates
-                        )
-                            .show(
-                                requireActivity().supportFragmentManager,
-                                UpdateAvailableNotificationFragment.TAG
-                            )
-                    }
+            viewLifecycleOwner.lifecycleScope.launch {
+                val version = withContext(Dispatchers.IO) {
+                    UpdateChecker.getNewerRelease(BuildConfig.GIT_VERSION)
                 }
-            }).start()
+                val manager = activity?.supportFragmentManager
+                if (version != null && manager != null && !manager.isStateSaved) {
+                    UpdateAvailableNotificationFragment.newInstance(version)
+                        .show(manager, UpdateAvailableNotificationFragment.TAG)
+                }
+            }
             homeViewModel.updatePromptShown = true
         }
     }

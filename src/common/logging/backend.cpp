@@ -177,13 +177,16 @@ public:
         // Prevent logs from exceeding a set maximum size in the event that log entries are spammed.
         const auto write_limit = 100_MiB;
         const bool write_limit_exceeded = bytes_written > write_limit;
-        if (entry.log_level >= Level::Error || write_limit_exceeded) {
+        // A log is often read or sent while the program still runs, so nothing waits here for long.
+        const bool flush_is_due = entry.timestamp - last_flush >= std::chrono::seconds{1};
+        if (entry.log_level >= Level::Error || write_limit_exceeded || flush_is_due) {
             if (write_limit_exceeded) {
                 // Stop writing after the write limit is exceeded.
                 // Don't close the file so we can print a stacktrace if necessary
                 enabled = false;
             }
             file->Flush();
+            last_flush = entry.timestamp;
         }
     }
 
@@ -205,6 +208,7 @@ private:
     std::unique_ptr<FileUtil::IOFile> file;
     bool enabled = true;
     std::size_t bytes_written = 0;
+    std::chrono::microseconds last_flush{};
 };
 
 /**

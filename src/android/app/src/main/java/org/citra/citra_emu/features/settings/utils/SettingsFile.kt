@@ -188,7 +188,7 @@ object SettingsFile {
             NativeLibrary.createConfigFile()
         } else {
             throw IllegalStateException(
-                "Azahar directory unavailable when accessing config file!"
+                "Fusion3DS directory unavailable when accessing config file!"
             )
         }
     }

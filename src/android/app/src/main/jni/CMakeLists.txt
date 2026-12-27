@@ -19,6 +19,8 @@ add_library(citra-android SHARED
     default_ini.h
     emu_window/emu_window.cpp
     emu_window/emu_window.h
+    fusion_recompiler.cpp
+    fusion_themes.cpp
     game_info.cpp
     id_cache.cpp
     id_cache.h
@@ -33,6 +35,16 @@ add_library(citra-android SHARED
     system_save_game.cpp
     native_log.cpp
 )
+
+# Fusion3DS: the parts of the home screen that need no Qt
+set(LAUNCHER ${PROJECT_SOURCE_DIR}/src/fusion/launcher)
+target_sources(citra-android PRIVATE
+    ${LAUNCHER}/audio.cpp
+    ${LAUNCHER}/synth.cpp
+    ${LAUNCHER}/theme_file.cpp
+    ${LAUNCHER}/wave_file.cpp
+)
+target_link_libraries(citra-android PRIVATE lodepng)
 
 target_link_libraries(citra-android PRIVATE audio_core citra_common citra_core input_common network)
 target_link_libraries(citra-android PRIVATE android camera2ndk inih jnigraphics log mediandk yuv)
@@ -51,6 +63,8 @@ if (ENABLE_VULKAN)
     )
     if ("arm64" IN_LIST ARCHITECTURE)
         target_link_libraries(citra-android PRIVATE adrenotools)
+        # Fusion3DS: loaded by name while a game starts, so nothing else makes Gradle build them.
+        add_dependencies(citra-android hook_impl main_hook file_redirect_hook gsl_alloc_hook)
     endif()
 endif()
 

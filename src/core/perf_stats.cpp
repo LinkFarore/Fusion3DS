@@ -12,6 +12,7 @@
 #include <fmt/chrono.h>
 #include <fmt/format.h>
 #include "common/file_util.h"
+#include "common/logging/log.h"
 #include "common/settings.h"
 #include "core/core_timing.h"
 #include "core/perf_stats.h"
@@ -30,6 +31,8 @@ constexpr std::size_t IgnoreFrames = 5;
 namespace Core {
 
 bool PerfStats::game_frames_updated = true;
+std::atomic<u32> PerfStats::pipelines_made = 0;
+std::atomic<u64> PerfStats::pipeline_time_us = 0;
 
 PerfStats::PerfStats(u64 title_id) : title_id(title_id) {}
 
@@ -58,6 +61,7 @@ void PerfStats::EndSVCProcessing() {
     const auto svc_time = Clock::now() - start_svc_time;
     accumulated_svc_time += svc_time;
     svc_time_in_code += svc_time;
+    sums.svc += svc_time;
 }
 
 void PerfStats::BeginCodeExecution() {
@@ -66,7 +70,9 @@ void PerfStats::BeginCodeExecution() {
 }
 
 void PerfStats::EndCodeExecution() {
-    total_code_time += Clock::now() - start_code_time - svc_time_in_code;
+    const auto code_time = Clock::now() - start_code_time - svc_time_in_code;
+    total_code_time += code_time;
+    sums.code += code_time;
 }
 
 double PerfStats::GetCodeExecutionTime() const {
@@ -78,7 +84,9 @@ void PerfStats::BeginIPCProcessing() {
 }
 
 void PerfStats::EndIPCProcessing() {
-    accumulated_ipc_time += (Clock::now() - start_ipc_time);
+    const auto ipc_time = Clock::now() - start_ipc_time;
+    accumulated_ipc_time += ipc_time;
+    sums.ipc += ipc_time;
 }
 
 void PerfStats::BeginGPUProcessing() {
@@ -86,7 +94,9 @@ void PerfStats::BeginGPUProcessing() {
 }
 
 void PerfStats::EndGPUProcessing() {
-    accumulated_gpu_time += (Clock::now() - start_gpu_time);
+    const auto gpu_time = Clock::now() - start_gpu_time;
+    accumulated_gpu_time += gpu_time;
+    sums.gpu += gpu_time;
 }
 
 void PerfStats::StartSwap() {
@@ -94,7 +104,9 @@ void PerfStats::StartSwap() {
 }
 
 void PerfStats::EndSwap() {
-    accumulated_swap_time += (Clock::now() - start_swap_time);
+    const auto swap_time = Clock::now() - start_swap_time;
+    accumulated_swap_time += swap_time;
+    sums.swap += swap_time;
 }
 
 void PerfStats::BeginSystemFrame() {
@@ -121,12 +133,54 @@ void PerfStats::EndSystemFrame() {
 
     previous_frame_length = frame_end - previous_frame_end;
     previous_frame_end = frame_end;
+
+    LogSpeed(frame_end, frame_time);
+}
+
+void PerfStats::LogSpeed(Clock::time_point now, Clock::duration frame_time) {
+    const auto reset = [this, now] {
+        sums = {.start = now,
+                .pipelines = pipelines_made.load(),
+                .pipeline_time_us = pipeline_time_us.load()};
+    };
+    // The emulation was paused, or has just started.
+    if (previous_frame_length > 2s || current_index <= IgnoreFrames) {
+        reset();
+        return;
+    }
+
+    sums.frame += frame_time;
+    sums.longest = std::max(sums.longest, frame_time);
+    sums.slow_frames += duration_cast<DoubleSecs>(frame_time).count() > FRAME_LENGTH ? 1 : 0;
+    sums.system_frames += 1;
+    const double seconds = duration_cast<DoubleSecs>(now - sums.start).count();
+    if (seconds < 10.0) {
+        return;
+    }
+
+    const auto per_frame = [this](Clock::duration time) {
+        return std::max(duration_cast<DoubleSecs>(time).count(), 0.0) * 1000.0 /
+               sums.system_frames;
+    };
+    // The times lie inside each other: the GPU's in the IPC's, and that in the kernel calls'.
+    LOG_INFO(Core,
+             "Speed {:.0f}%, {:.0f} FPS, {:.1f} ms per refresh (longest {:.0f}, {} of {} too slow): "
+             "game code {:.1f}, kernel {:.1f}, services {:.1f}, GPU {:.1f}, display {:.1f}; "
+             "{} pipelines made in {} ms",
+             sums.system_frames * FRAME_LENGTH / seconds * 100.0, sums.game_frames / seconds,
+             per_frame(sums.frame), duration_cast<DoubleSecs>(sums.longest).count() * 1000.0,
+             sums.slow_frames, sums.system_frames, per_frame(sums.code),
+             per_frame(sums.svc - sums.ipc), per_frame(sums.ipc - sums.gpu), per_frame(sums.gpu),
+             per_frame(sums.swap), pipelines_made.load() - sums.pipelines,
+             (pipeline_time_us.load() - sums.pipeline_time_us) / 1000);
+    reset();
 }
 
 void PerfStats::EndGameFrame() {
     std::scoped_lock lock{object_mutex};
 
     game_frames += 1;
+    sums.game_frames += 1;
     total_game_frames += 1;
     PerfStats::game_frames_updated = true;
 }

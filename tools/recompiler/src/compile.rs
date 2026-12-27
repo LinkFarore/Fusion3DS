@@ -48,6 +48,35 @@ fn wait(command: &mut Command) -> std::io::Result<ExitStatus> {
     }
 }
 
+/// did the system end it, as Android and Linux do to big programs when memory runs out
+#[cfg(unix)]
+fn killed(status: &std::io::Result<ExitStatus>) -> bool {
+    use std::os::unix::process::ExitStatusExt;
+    status.as_ref().is_ok_and(|status| status.signal() == Some(libc::SIGKILL))
+}
+
+#[cfg(not(unix))]
+fn killed(_: &std::io::Result<ExitStatus>) -> bool {
+    false
+}
+
+/// how often something the system ended gets another go, and how long to wait before
+const RETRIES: usize = 5;
+const RETRY_PAUSE: std::time::Duration = std::time::Duration::from_secs(3);
+
+/// runs what command makes, again when the system ended it
+fn wait_again(mut command: impl FnMut() -> Command) -> std::io::Result<ExitStatus> {
+    let mut status = wait(&mut command());
+    for _ in 0..RETRIES {
+        if !killed(&status) || ABORT.load(Ordering::Relaxed) {
+            break;
+        }
+        std::thread::sleep(RETRY_PAUSE);
+        status = wait(&mut command());
+    }
+    status
+}
+
 /// ends the compilers and what they started, like clang's linker, when this process ends in any way
 /// ABORT only reaches what runs directly, and nothing at all runs after a kill
 #[cfg(windows)]
@@ -172,9 +201,9 @@ fn lower(command: &mut Command) {
 #[cfg(not(any(unix, windows)))]
 fn lower(_: &mut Command) {}
 
-/// memory the system can spare, MemAvailable on linux and free physical memory on windows, or none if it can't tell
+/// memory the system can spare, MemAvailable on linux, free physical memory on windows and free and inactive pages on a mac, or none if it can't tell
 fn spare_memory() -> Option<u64> {
-    #[cfg(target_os = "linux")]
+    #[cfg(any(target_os = "linux", target_os = "android"))]
     {
         let info = std::fs::read_to_string("/proc/meminfo").ok()?;
         let line = info.lines().find(|line| line.starts_with("MemAvailable:"))?;
@@ -206,7 +235,28 @@ fn spare_memory() -> Option<u64> {
             (GlobalMemoryStatusEx(&mut status) != 0).then_some(status.available_physical)
         }
     }
-    #[cfg(not(any(target_os = "linux", windows)))]
+    #[cfg(target_os = "macos")]
+    {
+        const HOST_VM_INFO64: i32 = 4;
+        // fields of vm_statistics64 in their first revision, counted in u32s. later ones only add to the end
+        const COUNT: u32 = 38;
+        const FREE: usize = 0;
+        const INACTIVE: usize = 2;
+        unsafe extern "C" {
+            fn mach_host_self() -> u32;
+            fn host_statistics64(host: u32, flavor: i32, info: *mut u32, count: *mut u32) -> i32;
+            fn getpagesize() -> i32;
+        }
+        // safe bc it writes no more than count says, and u64s line it up like the struct
+        unsafe {
+            let mut info = [0u64; COUNT as usize / 2];
+            let mut count = COUNT;
+            let pages: *mut u32 = info.as_mut_ptr().cast();
+            (host_statistics64(mach_host_self(), HOST_VM_INFO64, pages, &mut count) == 0)
+                .then(|| (*pages.add(FREE) as u64 + *pages.add(INACTIVE) as u64) * getpagesize() as u64)
+        }
+    }
+    #[cfg(not(any(target_os = "linux", target_os = "android", target_os = "macos", windows)))]
     None
 }
 
@@ -258,12 +308,36 @@ pub fn objects(
     let mut order: Vec<usize> = (0..sources.len()).collect();
     order.sort_by_key(|&i| std::cmp::Reverse(needs[i]));
 
+    // what compiles one source
+    let command = |index: usize| {
+        let path = dir.join(&sources[index]);
+        let mut command = compiler.command();
+        if background {
+            lower(&mut command);
+        }
+        command
+            .args(FLAGS)
+            .args(PLAIN_FLAGS)
+            // more flags to try out, split by spaces
+            .args(std::env::var("RECOMP_CFLAGS").unwrap_or_default().split_whitespace())
+            .args(if gcc { GCC_FLAGS } else { &[] })
+            .args(if cfg!(windows) { &[][..] } else { UNIX_FLAGS })
+            .arg("-I")
+            .arg(dir)
+            .arg("-c")
+            .arg(&path)
+            .arg("-o")
+            .arg(path.with_extension("o"));
+        command
+    };
+
     // next in order to start, plus memory and compilers in use
     let state = Mutex::new((0usize, 0u64, 0usize));
     let freed = Condvar::new();
     let done = AtomicUsize::new(0);
     let stopped = AtomicBool::new(false);
     let failures = Mutex::new(Vec::new());
+    let again = Mutex::new(Vec::new());
     std::thread::scope(|scope| {
         for _ in 0..jobs {
             scope.spawn(|| loop {
@@ -283,30 +357,15 @@ pub fn objects(
                     }
                 };
                 let Some(index) = index else { break };
-                let source = &sources[index];
-                let path = dir.join(source);
-                let mut command = compiler.command();
-                if background {
-                    lower(&mut command);
+                let status = wait(&mut command(index));
+                let ended_early = killed(&status);
+                if ended_early {
+                    again.lock().unwrap().push(index);
+                } else if !status.as_ref().is_ok_and(|s| s.success()) {
+                    println!("{} did not compile, {status:?}", sources[index]);
+                    failures.lock().unwrap().push(sources[index].clone());
                 }
-                command
-                    .args(FLAGS)
-                    .args(PLAIN_FLAGS)
-                    // more flags to try out, split by spaces
-                    .args(std::env::var("RECOMP_CFLAGS").unwrap_or_default().split_whitespace())
-                    .args(if gcc { GCC_FLAGS } else { &[] })
-                    .args(if cfg!(windows) { &[][..] } else { UNIX_FLAGS })
-                    .arg("-I")
-                    .arg(dir)
-                    .arg("-c")
-                    .arg(&path)
-                    .arg("-o")
-                    .arg(path.with_extension("o"));
-                let status = wait(&mut command);
-                if !status.is_ok_and(|s| s.success()) {
-                    failures.lock().unwrap().push(source.clone());
-                }
-                if !progress(done.fetch_add(1, Ordering::Relaxed) + 1, sources.len()) {
+                if !ended_early && !progress(done.fetch_add(1, Ordering::Relaxed) + 1, sources.len()) {
                     stopped.store(true, Ordering::Relaxed);
                 }
                 let mut state = state.lock().unwrap();
@@ -319,7 +378,24 @@ pub fn objects(
     if stopped.into_inner() || ABORT.load(Ordering::Relaxed) {
         return Err("stopped".to_owned());
     }
-    let failures = failures.into_inner().unwrap();
+    let mut failures = failures.into_inner().unwrap();
+    // one at a time now, that takes the least memory
+    for index in again.into_inner().unwrap() {
+        println!("the system ended the compiler of {}, trying again", sources[index]);
+        let status = wait_again(|| command(index));
+        if ABORT.load(Ordering::Relaxed) {
+            return Err("stopped".to_owned());
+        }
+        if killed(&status) {
+            return Err(format!("the system ended the compiler, memory may have run out ({})", sources[index]));
+        }
+        if !status.is_ok_and(|s| s.success()) {
+            failures.push(sources[index].clone());
+        }
+        if !progress(done.fetch_add(1, Ordering::Relaxed) + 1, sources.len()) {
+            return Err("stopped".to_owned());
+        }
+    }
     if !failures.is_empty() {
         return Err(format!("{} failed to compile, {}", failures.len(), failures.join(" ")));
     }
@@ -328,13 +404,17 @@ pub fn objects(
 
 /// links objects into a shared lib, on windows gcc's runtime goes in too so the DLL needs no buddies
 pub fn shared(compiler: &Compiler, objects: &[PathBuf], library: &Path) -> Result<(), String> {
-    let mut command = compiler.command();
-    if cfg!(windows) && compiler.is_gcc() {
-        command.arg("-static-libgcc");
-    }
     let library = std::path::absolute(library).map_err(|e| format!("linking failed, {e}"))?;
-    let objects = from_folder(&mut command, objects);
-    let status = wait(command.arg("-shared").arg("-o").arg(library).args(objects));
+    let static_runtime = cfg!(windows) && compiler.is_gcc();
+    let status = wait_again(|| {
+        let mut command = compiler.command();
+        if static_runtime {
+            command.arg("-static-libgcc");
+        }
+        let objects = from_folder(&mut command, objects);
+        command.arg("-shared").arg("-o").arg(&library).args(objects);
+        command
+    });
     if ABORT.load(Ordering::Relaxed) {
         return Err("stopped".to_owned());
     }
@@ -420,5 +500,29 @@ mod tests {
     fn a_compiler_that_does_not_run_is_turned_down() {
         let error = check(Some(&Compiler::new("/nowhere/cc", &[]))).unwrap_err();
         assert!(error.starts_with("there is no C compiler (/nowhere/cc)"), "{error}");
+    }
+
+    /// a compiler the system ended gets another go, one that always ends that way is reported
+    #[cfg(unix)]
+    #[test]
+    fn a_compiler_the_system_ended_runs_again() {
+        use std::os::unix::fs::PermissionsExt;
+        let Some(real) = Compiler::find() else { return };
+        let dir = std::env::temp_dir().join(format!("3dsrecomp killed {}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let program = dir.join("cc");
+        let mark = dir.join("mark");
+        let script = format!(
+            "#!/bin/sh\n[ \"$1\" = --version ] || [ -e '{0}' ] || {{ touch '{0}'; kill -9 $$; }}\nexec {1} \"$@\"\n",
+            mark.display(),
+            real.describe()
+        );
+        std::fs::write(&program, script).unwrap();
+        std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755)).unwrap();
+        std::fs::write(dir.join("a.c"), "int a(void) { return 1; }\n").unwrap();
+        let library = dir.join("liba.so");
+        compile(&Compiler::new(&program, &[]), &dir, &["a.c".to_owned()], &library, &|_, _| true, false).unwrap();
+        assert!(mark.exists() && library.exists());
+        std::fs::remove_dir_all(dir).unwrap();
     }
 }

@@ -1,0 +1,38 @@
+# Puts the downloads of a finished run of mac.yml into a release that is still a draft
+name: Mac downloads into a draft
+
+on:
+  workflow_dispatch:
+    inputs:
+      run:
+        description: Number of the run of the Mac workflow
+        required: true
+      tag:
+        description: Tag of the draft
+        required: true
+
+permissions:
+  actions: read
+  contents: write
+
+jobs:
+  upload:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      RUN: ${{ inputs.run }}
+      TAG: ${{ inputs.tag }}
+    steps:
+      - run: |
+          test "$(gh release view "$TAG" --json isDraft --jq .isDraft)" = true
+          gh run download "$RUN" --pattern 'Fusion3DS-mac-*' --dir runs
+          mkdir out
+          # The one for Apple chips is there twice if GitHub had a Mac with such a chip. The tested one goes last.
+          for name in arm64-untested arm64 x86_64; do
+              if [ -d "runs/Fusion3DS-mac-$name" ]; then cp "runs/Fusion3DS-mac-$name"/*.zip out/; fi
+          done
+          cd out
+          ls "Fusion3DS-$TAG-mac-apple-silicon.zip" "Fusion3DS-$TAG-mac-intel.zip"
+          sha256sum *.zip
+          gh release upload "$TAG" *.zip

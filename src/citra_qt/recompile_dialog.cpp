@@ -33,9 +33,16 @@ constexpr QLatin1String ProgramSuffix{".exe"};
 constexpr QLatin1String ProgramSuffix{""};
 #endif
 
+#ifdef __APPLE__
+/// What is no program of its own has to be here, or macOS refuses the application's signature.
+constexpr QLatin1String Folder{"/../Resources/recompiler"};
+#else
+constexpr QLatin1String Folder{"/recompiler"};
+#endif
+
 /// The folder next to the application that holds the recompiler and its C compiler.
 QDir RecompilerFolder() {
-    return QDir{QCoreApplication::applicationDirPath() + QStringLiteral("/recompiler")};
+    return QDir{QDir::cleanPath(QCoreApplication::applicationDirPath() + Folder)};
 }
 
 QString RecompilerPath() {

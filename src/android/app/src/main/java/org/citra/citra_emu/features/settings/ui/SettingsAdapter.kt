@@ -387,8 +387,12 @@ class SettingsAdapter(val fragmentView: SettingsFragmentView, val context: Conte
                 override fun onTextChanged(p0: CharSequence?, p1: Int, p2: Int, p3: Int) {}
             })
 
-            addOnChangeListener { _: Slider, value: Float, _: Boolean ->
+            addOnChangeListener { _: Slider, value: Float, fromUser: Boolean ->
                 sliderProgress = item.roundedFloat(value)
+                // Fusion3DS: whoever types a number is not done yet, so leave the text alone
+                if (!fromUser) {
+                    return@addOnChangeListener
+                }
                 var sliderString = sliderProgress.toString()
                 if (item.setting?.defaultValue !is Float) {
                     sliderString = sliderProgress.roundToInt().toString()

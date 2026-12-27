@@ -55,6 +55,27 @@ class LicensesFragment : Fragment() {
 
         val licenses = listOf(
             License(
+                R.string.license_3dsrecomp,
+                R.string.license_3dsrecomp_description,
+                R.string.license_3dsrecomp_link,
+                R.string.license_3dsrecomp_copyright,
+                R.string.license_mit
+            ),
+            License(
+                R.string.license_llvm,
+                R.string.license_llvm_description,
+                R.string.license_llvm_link,
+                R.string.license_llvm_copyright,
+                R.string.license_llvm_text
+            ),
+            License(
+                R.string.license_nunito,
+                R.string.license_nunito_description,
+                R.string.license_nunito_link,
+                R.string.license_nunito_copyright,
+                R.string.license_nunito_text
+            ),
+            License(
                 R.string.license_adreno_tools,
                 R.string.license_adreno_tools_description,
                 R.string.license_adreno_tools_link,

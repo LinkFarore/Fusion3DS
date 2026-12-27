@@ -6,7 +6,6 @@
     android:id="@+id/constraint_search"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="?attr/colorSurface"
     android:clipToPadding="false">
 
     <RelativeLayout
@@ -28,6 +27,7 @@
                 android:id="@+id/icon_no_results"
                 android:layout_width="match_parent"
                 android:layout_height="80dp"
+                android:importantForAccessibility="no"
                 android:src="@drawable/ic_search" />
 
             <com.google.android.material.textview.MaterialTextView
@@ -91,6 +91,8 @@
                     android:hint="@string/home_search_games"
                     android:inputType="text"
                     android:maxLines="1"
+                    android:textColor="?attr/colorOnSurface"
+                    android:textColorHint="?attr/colorOnSurfaceVariant"
                     android:imeOptions="flagNoFullscreen" />
 
             </LinearLayout>

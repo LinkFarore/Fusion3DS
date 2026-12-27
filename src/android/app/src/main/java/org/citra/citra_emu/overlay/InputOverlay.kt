@@ -23,6 +23,7 @@ import android.view.SurfaceView
 import android.view.View
 import android.view.View.OnTouchListener
 import androidx.core.content.ContextCompat
+import androidx.core.content.edit
 import androidx.core.view.ViewCompat
 import androidx.preference.PreferenceManager
 import java.lang.NullPointerException
@@ -1069,6 +1070,22 @@ class InputOverlay(context: Context?, attrs: AttributeSet?) :
                 resources.getInteger(R.integer.N3DS_BUTTON_COMBO_PORTRAIT_Y).toFloat() / 1000 * maxY
             )
             .apply()
+
+        // Fusion3DS: on short screens the touch screen reaches down to where these buttons lie, so
+        // they go beside the middle of the top screen, where games show the least.
+        val triggers = resources.getInteger(R.integer.N3DS_TRIGGER_L_PORTRAIT_Y)
+        val gameHeight = (240f / 400 + 240f / 320) * maxX
+        if (gameHeight > maxY * triggers / 1000) {
+            preferences.edit {
+                listOf(
+                    NativeLibrary.ButtonType.TRIGGER_L,
+                    NativeLibrary.ButtonType.TRIGGER_R,
+                    NativeLibrary.ButtonType.BUTTON_ZL,
+                    NativeLibrary.ButtonType.BUTTON_ZR,
+                    NativeLibrary.ButtonType.BUTTON_SWAP
+                ).forEach { putFloat("$it$portrait-Y", 0.2f * maxX) }
+            }
+        }
     }
 
     override fun isInEditMode(): Boolean = isInEditMode

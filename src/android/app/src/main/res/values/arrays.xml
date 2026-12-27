@@ -16,6 +16,7 @@
         <item>@string/emulation_screen_layout_single</item>
         <item>@string/emulation_screen_layout_sidebyside</item>
         <item>@string/emulation_screen_layout_hybrid</item>
+        <item>@string/emulation_screen_layout_overlay</item>
         <item>@string/emulation_screen_layout_original</item>
         <item>@string/emulation_screen_layout_custom</item>
     </string-array>
@@ -25,6 +26,7 @@
         <item>1</item>
         <item>3</item>
         <item>4</item>
+        <item>6</item>
         <item>0</item>
         <item>5</item>
     </integer-array>
@@ -100,7 +102,6 @@
         <item>4</item>
         <item>5</item>
     </integer-array>
-
 
     <string-array name="regionNames">
         <item>@string/auto_select</item>
@@ -218,7 +219,6 @@
         <item>705</item>
     </integer-array>
 
-
     <string-array name="cameraImageSourceNames">
         <item>@string/blank</item>
         <item>@string/still_image</item>
@@ -305,6 +305,24 @@
         <item>3</item>
     </integer-array>
 
+    <string-array name="widescreenNames">
+        <item>@string/off</item>
+        <item>@string/widescreen_16_9</item>
+        <item>@string/widescreen_21_9</item>
+    </string-array>
+
+    <string-array name="effectStrengthNames">
+        <item>@string/off</item>
+        <item>@string/effect_normal</item>
+        <item>@string/effect_strong</item>
+    </string-array>
+
+    <integer-array name="effectValues">
+        <item>0</item>
+        <item>1</item>
+        <item>2</item>
+    </integer-array>
+
     <string-array name="graphicsApiNames">
         <item>@string/opengles</item>
         <item>@string/vulkan</item>
@@ -340,40 +358,6 @@
     </string-array>
     <integer-array name="textureSamplingValues">
         <item>0</item>
-        <item>1</item>
-        <item>2</item>
-    </integer-array>
-
-    <string-array name="staticThemeNames">
-        <item>Blue (Default)</item>
-        <item>Cyan</item>
-        <item>Red</item>
-        <item>Green</item>
-        <item>Yellow</item>
-        <item>Orange</item>
-        <item>Violet</item>
-        <item>Pink</item>
-        <item>Gray</item>
-    </string-array>
-    <integer-array name="staticThemeValues">
-        <item>0</item>
-        <item>1</item>
-        <item>2</item>
-        <item>3</item>
-        <item>4</item>
-        <item>5</item>
-        <item>6</item>
-        <item>7</item>
-        <item>8</item>
-    </integer-array>
-
-    <string-array name="themeModeEntries">
-        <item>@string/theme_mode_follow_system</item>
-        <item>@string/theme_mode_light</item>
-        <item>@string/theme_mode_dark</item>
-    </string-array>
-    <integer-array name="themeModeValues">
-        <item>-1</item>
         <item>1</item>
         <item>2</item>
     </integer-array>

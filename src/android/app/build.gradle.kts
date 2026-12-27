@@ -24,11 +24,12 @@ val autoVersion = (((System.currentTimeMillis() / 1000) - 1451606400) / 10).toIn
 val abiFilter = listOf("arm64-v8a", "x86_64")
 
 val downloadedJniLibsPath = "${layout.buildDirectory.get().asFile.path}/downloadedJniLibs"
+val launcherAssets = layout.buildDirectory.dir("launcherAssets")
 
 android {
     namespace = "org.citra.citra_emu"
 
-    compileSdkVersion = "android-37"
+    compileSdkVersion = "android-37.0"
     ndkVersion = "27.3.13750724"
 
     compileOptions {
@@ -61,9 +62,7 @@ android {
     }
 
     defaultConfig {
-        // The application ID refers to Lime3DS to allow for
-        // the Play Store listing, which was originally set up for Lime3DS, to still be used.
-        applicationId = "org.azahar_emu.azahar"
+        applicationId = "app.fusion3ds"
         minSdk = 29
         targetSdk = 37
         versionCode = autoVersion
@@ -84,6 +83,8 @@ android {
                     // sizes
                     "-DENABLE_GDBSTUB=OFF" // Disable GDB stub
                 )
+                // Without tests and tools
+                targets("citra-android")
             }
         }
 
@@ -180,7 +181,6 @@ android {
         register("googlePlay") {
             dimension = "version"
             versionNameSuffix = "-googleplay"
-            applicationId = "io.github.lime3ds.android"
         }
     }
 
@@ -195,6 +195,7 @@ android {
         named("main") {
             // Set up path for downloaded native libraries
             jniLibs.srcDir(downloadedJniLibsPath)
+            assets.srcDir(launcherAssets)
         }
     }
 }
@@ -242,7 +243,23 @@ val unzipVulkanValidationLayers = tasks.register<Copy>("unzipVulkanValidationLay
     into(downloadedJniLibsPath)
 }
 
+// Fusion3DS: the validation layers are for finding faults, and they are large.
+androidComponents {
+    onVariants(selector().withBuildType("release")) {
+        it.packaging.jniLibs.excludes.add("**/libVkLayer_khronos_validation.so")
+    }
+}
+
+// Fusion3DS: the home screen has the themes of the desktop version.
+val copyLauncherThemes = tasks.register<Sync>("copyLauncherThemes") {
+    from("../../../dist/launcher_themes") {
+        exclude("**/*.qrc")
+    }
+    into(launcherAssets.map { it.dir("launcher_themes") })
+}
+
 tasks.named("preBuild") {
+    dependsOn(copyLauncherThemes)
     dependsOn(unzipVulkanValidationLayers)
 }
 
@@ -251,6 +268,9 @@ ktlint {
 }
 
 fun getGitVersion(): String {
+    // Releases are built before their tag is made.
+    System.getenv("FUSION3DS_VERSION")?.let { return it }
+
     var versionName = "0.0"
 
     try {

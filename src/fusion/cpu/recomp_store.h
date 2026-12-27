@@ -20,6 +20,10 @@ class Library;
 /// The folder recompiled code is kept in. It is made from the player's own games and never shared.
 std::string LibraryDirectory();
 
+/// Puts that folder elsewhere, before any game runs. Android runs no code from the folder with the
+/// player's saves. The path ends with a slash.
+void SetLibraryDirectory(std::string path);
+
 /// Uses the library at `path` for every title, for tests. An empty path goes back to the folder.
 void SetLibraryOverride(std::string path);
 

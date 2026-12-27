@@ -134,8 +134,28 @@ public:
     }
     /// Boolean representing whether game_frames has been updated since last time it was presented
     static bool game_frames_updated;
+    /// Fusion3DS: graphics pipelines made since the program started, and how long that took. The
+    /// first time something is on screen often waits for them.
+    static std::atomic<u32> pipelines_made;
+    static std::atomic<u64> pipeline_time_us;
 
 private:
+    /// Fusion3DS: sums since the last line about the speed in the log
+    struct SpeedSums {
+        Clock::time_point start = Clock::now();
+        Clock::duration frame{}, longest{}, code{}, svc{}, ipc{}, gpu{}, swap{};
+        u32 system_frames = 0;
+        u32 game_frames = 0;
+        u32 slow_frames = 0;
+        u32 pipelines = 0;
+        u64 pipeline_time_us = 0;
+    };
+
+    /// Writes where the time went to the log every ten seconds, for faults that players report.
+    void LogSpeed(Clock::time_point now, Clock::duration frame_time);
+
+    SpeedSums sums;
+
     mutable std::mutex object_mutex;
 
     /// Title ID for the game that is running. 0 if there is no game running yet

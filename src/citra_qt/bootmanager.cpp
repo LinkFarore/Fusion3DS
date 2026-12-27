@@ -52,7 +52,12 @@
 static Frontend::WindowSystemType GetWindowSystemType();
 
 EmuThread::EmuThread(Core::System& system_, Frontend::GraphicsContext& core_context)
-    : system{system_}, core_context(core_context) {}
+    : system{system_}, core_context(core_context) {
+#ifdef __APPLE__
+    // Threads get only 512 KiB there, and recompiled code may use 384 KiB
+    setStackSize(8 * 1024 * 1024);
+#endif
+}
 
 EmuThread::~EmuThread() = default;
 

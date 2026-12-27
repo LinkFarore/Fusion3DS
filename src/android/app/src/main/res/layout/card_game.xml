@@ -57,7 +57,7 @@
                 android:textAlignment="viewStart"
                 android:singleLine="true"
                 android:marqueeRepeatLimit="marquee_forever"
-                android:ellipsize="none"
+                android:ellipsize="end"
                 android:requiresFadingEdge="horizontal"
                 tools:text="The Legend of Zelda\nOcarina of Time 3D" />
 
@@ -69,7 +69,7 @@
                 android:textAlignment="viewStart"
                 android:singleLine="true"
                 android:marqueeRepeatLimit="marquee_forever"
-                android:ellipsize="none"
+                android:ellipsize="end"
                 android:requiresFadingEdge="horizontal"
                 tools:text="Nintendo" />
 
@@ -81,7 +81,7 @@
                 android:textAlignment="viewStart"
                 android:singleLine="true"
                 android:marqueeRepeatLimit="marquee_forever"
-                android:ellipsize="none"
+                android:ellipsize="end"
                 android:requiresFadingEdge="horizontal"
                 tools:text="Region" />
 

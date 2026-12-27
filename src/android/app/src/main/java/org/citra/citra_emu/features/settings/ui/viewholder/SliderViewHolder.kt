@@ -49,7 +49,7 @@ class SliderViewHolder(val binding: ListItemSettingBinding, adapter: SettingsAda
 
     override fun onLongClick(clicked: View): Boolean {
         if (setting.isActive) {
-            return adapter.onLongClick(setting.setting!!, bindingAdapterPosition)
+            return setting.setting?.let { adapter.onLongClick(it, bindingAdapterPosition) } ?: false
         } else {
             adapter.onClickDisabledSetting(!setting.isEditable, setting.disabledMessage)
         }

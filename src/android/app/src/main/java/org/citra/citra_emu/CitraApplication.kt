@@ -10,12 +10,16 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.content.Context
 import android.os.Build
+import org.citra.citra_emu.fusion.CrashReport
+import org.citra.citra_emu.fusion.HomeSound
+import org.citra.citra_emu.fusion.Recompiler
 import org.citra.citra_emu.utils.DirectoryInitialization
 import org.citra.citra_emu.utils.DocumentsTree
 import org.citra.citra_emu.utils.GraphicsUtil
 import org.citra.citra_emu.utils.Log
 import org.citra.citra_emu.utils.MemoryUtil
 import org.citra.citra_emu.utils.PermissionsHandler
+import org.citra.citra_emu.utils.ThemeUtil
 
 class CitraApplication : Application() {
     private fun createNotificationChannel() {
@@ -44,18 +48,32 @@ class CitraApplication : Application() {
             ciaChannel.setSound(null, null)
             ciaChannel.vibrationPattern = null
             createNotificationChannel(ciaChannel)
+
+            // Fusion3DS: the recompiler's progress
+            val recompileChannel = NotificationChannel(
+                getString(R.string.recompile_channel_id),
+                getString(R.string.recompile_channel_name),
+                NotificationManager.IMPORTANCE_LOW
+            )
+            recompileChannel.description = getString(R.string.recompile_channel_description)
+            createNotificationChannel(recompileChannel)
         }
     }
 
     override fun onCreate() {
         super.onCreate()
         application = this
+        CrashReport.initialize(this)
         documentsTree = DocumentsTree()
         if (PermissionsHandler.hasWriteAccess(applicationContext)) {
             DirectoryInitialization.start()
         }
 
         NativeLibrary.logDeviceInfo()
+        // Fusion3DS: only after a call to NativeLibrary, which loads the native code
+        Recompiler.initialize(this)
+        HomeSound.initialize(this)
+        ThemeUtil.applyNightMode(this)
         logDeviceInfo()
         createNotificationChannel()
         NativeLibrary.playTimeManagerInit()

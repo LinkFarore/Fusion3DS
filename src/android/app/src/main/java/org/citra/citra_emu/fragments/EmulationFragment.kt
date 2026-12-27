@@ -275,26 +275,11 @@ class EmulationFragment :
             GameIconUtils.loadGameIcon(requireActivity(), game, iconView)
         }
 
+        binding.pausedSign.setOnClickListener { togglePause() }
         binding.inGameMenu.setNavigationItemSelectedListener {
             when (it.itemId) {
                 R.id.menu_emulation_pause -> {
-                    if (emulationState.isPaused) {
-                        emulationState.unpause()
-                        it.title = resources.getString(R.string.pause_emulation)
-                        it.icon = ResourcesCompat.getDrawable(
-                            resources,
-                            R.drawable.ic_pause,
-                            requireContext().theme
-                        )
-                    } else {
-                        emulationState.pause()
-                        it.title = resources.getString(R.string.resume_emulation)
-                        it.icon = ResourcesCompat.getDrawable(
-                            resources,
-                            R.drawable.ic_play,
-                            requireContext().theme
-                        )
-                    }
+                    togglePause()
                     true
                 }
 
@@ -515,6 +500,17 @@ class EmulationFragment :
         } else {
             emulationState.pause()
         }
+        showPaused()
+    }
+
+    /** Fusion3DS: the menu and a sign on the screen show whether the game is paused. */
+    private fun showPaused() {
+        val paused = emulationState.isPaused
+        binding.pausedSign.visibility = if (paused) View.VISIBLE else View.GONE
+        binding.inGameMenu.menu.findItem(R.id.menu_emulation_pause)?.let { menuItem ->
+            menuItem.setTitle(if (paused) R.string.resume_emulation else R.string.pause_emulation)
+            menuItem.setIcon(if (paused) R.drawable.ic_play else R.drawable.ic_pause)
+        }
     }
 
     override fun onResume() {
@@ -527,14 +523,7 @@ class EmulationFragment :
             val position = activeSettings.get(IntSetting.PERFORMANCE_OVERLAY_POSITION)
             updateStatsPosition(position)
 
-            binding.inGameMenu.menu.findItem(R.id.menu_emulation_pause)?.let { menuItem ->
-                menuItem.title = resources.getString(R.string.pause_emulation)
-                menuItem.icon = ResourcesCompat.getDrawable(
-                    resources,
-                    R.drawable.ic_pause,
-                    requireContext().theme
-                )
-            }
+            showPaused()
             return
         }
 
@@ -979,6 +968,9 @@ class EmulationFragment :
             ScreenLayout.CUSTOM_LAYOUT.int ->
                 R.id.menu_screen_layout_custom
 
+            ScreenLayout.OVERLAY.int ->
+                R.id.menu_screen_layout_overlay
+
             else -> R.id.menu_screen_layout_largescreen
         }
         popupMenu.menu.findItem(layoutOptionMenuItem).setChecked(true)
@@ -1002,6 +994,11 @@ class EmulationFragment :
 
                 R.id.menu_screen_layout_hybrid -> {
                     screenAdjustmentUtil.changeScreenOrientation(ScreenLayout.HYBRID_SCREEN.int)
+                    true
+                }
+
+                R.id.menu_screen_layout_overlay -> {
+                    screenAdjustmentUtil.changeScreenOrientation(ScreenLayout.OVERLAY.int)
                     true
                 }
 
@@ -1557,7 +1554,7 @@ class EmulationFragment :
 
                     if (activeSettings.get(BooleanSetting.PERF_OVERLAY_BACKGROUND)) {
                         binding.performanceOverlayShowText.setBackgroundResource(
-                            R.color.citra_transparent_black
+                            R.color.transparent_black
                         )
                     } else {
                         binding.performanceOverlayShowText.setBackgroundResource(0)

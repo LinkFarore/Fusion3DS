@@ -119,4 +119,12 @@ class GamesViewModel : ViewModel() {
             }
         }
     }
+
+    /** Fusion3DS: finds games that were added while another app was in front, without a sign. */
+    fun reloadGamesQuietly() {
+        if (isReloading.value) {
+            return
+        }
+        viewModelScope.launch(Dispatchers.IO) { setGames(GameHelper.getGames()) }
+    }
 }

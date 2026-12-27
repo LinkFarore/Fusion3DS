@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="splash">#F1F4F8</color>
+    <color name="error">#B3261E</color>
+    <color name="on_error">#FFFFFF</color>
+    <color name="error_container">#F9DEDC</color>
+    <color name="on_error_container">#410E0B</color>
+
+    <!-- Behind the game while a drawer or the software keyboard is open -->
+    <color name="transparent_black">#80000000</color>
+
+    <!-- The state of the system files -->
+    <color name="state_none">#1565C0</color>
+    <color name="state_part">#8A6400</color>
+    <color name="state_done">#2E7D32</color>
+</resources>

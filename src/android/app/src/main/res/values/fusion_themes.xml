@@ -1,0 +1,421 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Made by tools/launcher-art/android_themes.py -->
+<resources>
+
+    <style name="Theme.Fusion.Aero" parent="Theme.Fusion">
+        <item name="colorPrimary">#076ba6</item>
+        <item name="colorOnPrimary">#f4fcff</item>
+        <item name="colorPrimaryContainer">#bbdcee</item>
+        <item name="colorOnPrimaryContainer">#0b2f47</item>
+        <item name="colorSecondary">#076ba6</item>
+        <item name="colorOnSecondary">#f4fcff</item>
+        <item name="colorSecondaryContainer">#cee7f4</item>
+        <item name="colorOnSecondaryContainer">#0b2f47</item>
+        <item name="colorTertiary">#a66400</item>
+        <item name="colorOnTertiary">#f4fcff</item>
+        <item name="colorTertiaryContainer">#f6e6c7</item>
+        <item name="colorOnTertiaryContainer">#0b2f47</item>
+        <item name="android:colorBackground">#f4fcff</item>
+        <item name="colorOnBackground">#0b2f47</item>
+        <item name="colorSurface">#f4fcff</item>
+        <item name="colorOnSurface">#0b2f47</item>
+        <item name="colorSurfaceVariant">#dceff8</item>
+        <item name="colorOnSurfaceVariant">#3a6078</item>
+        <item name="colorOutline">#7a8e9b</item>
+        <item name="colorOnSurfaceInverse">#f4fcff</item>
+        <item name="colorSurfaceInverse">#0b2f47</item>
+        <item name="colorPrimaryInverse">#52a0cd</item>
+        <item name="android:windowLightStatusBar">true</item>
+    </style>
+
+    <style name="Theme.Fusion.Black" parent="Theme.Fusion">
+        <item name="colorPrimary">#5fa0cb</item>
+        <item name="colorOnPrimary">#22262d</item>
+        <item name="colorPrimaryContainer">#20394e</item>
+        <item name="colorOnPrimaryContainer">#eef2f7</item>
+        <item name="colorSecondary">#5fa0cb</item>
+        <item name="colorOnSecondary">#22262d</item>
+        <item name="colorSecondaryContainer">#213343</item>
+        <item name="colorOnSecondaryContainer">#eef2f7</item>
+        <item name="colorTertiary">#35c4ff</item>
+        <item name="colorOnTertiary">#22262d</item>
+        <item name="colorTertiaryContainer">#26495b</item>
+        <item name="colorOnTertiaryContainer">#eef2f7</item>
+        <item name="android:colorBackground">#22262d</item>
+        <item name="colorOnBackground">#eef2f7</item>
+        <item name="colorSurface">#22262d</item>
+        <item name="colorOnSurface">#eef2f7</item>
+        <item name="colorSurfaceVariant">#212e3b</item>
+        <item name="colorOnSurfaceVariant">#98a3b2</item>
+        <item name="colorOutline">#888c92</item>
+        <item name="colorOnSurfaceInverse">#22262d</item>
+        <item name="colorSurfaceInverse">#eef2f7</item>
+        <item name="colorPrimaryInverse">#1971ac</item>
+        <item name="android:windowLightStatusBar">false</item>
+    </style>
+
+    <style name="Theme.Fusion.Blue" parent="Theme.Fusion">
+        <item name="colorPrimary">#0e63ba</item>
+        <item name="colorOnPrimary">#eef7ff</item>
+        <item name="colorPrimaryContainer">#b8d5f1</item>
+        <item name="colorOnPrimaryContainer">#0e3566</item>
+        <item name="colorSecondary">#0e63ba</item>
+        <item name="colorOnSecondary">#eef7ff</item>
+        <item name="colorSecondaryContainer">#cae0f6</item>
+        <item name="colorOnSecondaryContainer">#0e3566</item>
+        <item name="colorTertiary">#8c620e</item>
+        <item name="colorOnTertiary">#eef7ff</item>
+        <item name="colorTertiaryContainer">#f2e8cc</item>
+        <item name="colorOnTertiaryContainer">#0e3566</item>
+        <item name="android:colorBackground">#eef7ff</item>
+        <item name="colorOnBackground">#0e3566</item>
+        <item name="colorSurface">#eef7ff</item>
+        <item name="colorOnSurface">#0e3566</item>
+        <item name="colorSurfaceVariant">#d8e9f9</item>
+        <item name="colorOnSurfaceVariant">#3f668f</item>
+        <item name="colorOutline">#788ea9</item>
+        <item name="colorOnSurfaceInverse">#eef7ff</item>
+        <item name="colorSurfaceInverse">#0e3566</item>
+        <item name="colorPrimaryInverse">#6fa4dc</item>
+        <item name="android:windowLightStatusBar">true</item>
+    </style>
+
+    <style name="Theme.Fusion.Cybercore" parent="Theme.Fusion">
+        <item name="colorPrimary">#3b88e6</item>
+        <item name="colorOnPrimary">#04123c</item>
+        <item name="colorPrimaryContainer">#052763</item>
+        <item name="colorOnPrimaryContainer">#e8faff</item>
+        <item name="colorSecondary">#3b88e6</item>
+        <item name="colorOnSecondary">#04123c</item>
+        <item name="colorSecondaryContainer">#052056</item>
+        <item name="colorOnSecondaryContainer">#e8faff</item>
+        <item name="colorTertiary">#b6ff2b</item>
+        <item name="colorOnTertiary">#04123c</item>
+        <item name="colorTertiaryContainer">#2b4638</item>
+        <item name="colorOnTertiaryContainer">#e8faff</item>
+        <item name="android:colorBackground">#04123c</item>
+        <item name="colorOnBackground">#e8faff</item>
+        <item name="colorSurface">#04123c</item>
+        <item name="colorOnSurface">#e8faff</item>
+        <item name="colorSurfaceVariant">#051b4c</item>
+        <item name="colorOnSurfaceVariant">#8ec8ec</item>
+        <item name="colorOutline">#76869e</item>
+        <item name="colorOnSurfaceInverse">#04123c</item>
+        <item name="colorSurfaceInverse">#e8faff</item>
+        <item name="colorPrimaryInverse">#0a6ae0</item>
+        <item name="android:windowLightStatusBar">false</item>
+    </style>
+
+    <style name="Theme.Fusion.Green" parent="Theme.Fusion">
+        <item name="colorPrimary">#197732</item>
+        <item name="colorOnPrimary">#f2fbee</item>
+        <item name="colorPrimaryContainer">#beddc2</item>
+        <item name="colorOnPrimaryContainer">#0d4626</item>
+        <item name="colorSecondary">#197732</item>
+        <item name="colorOnSecondary">#f2fbee</item>
+        <item name="colorSecondaryContainer">#cfe7d0</item>
+        <item name="colorOnSecondaryContainer">#0d4626</item>
+        <item name="colorTertiary">#a65d11</item>
+        <item name="colorOnTertiary">#f2fbee</item>
+        <item name="colorTertiaryContainer">#f5e3bf</item>
+        <item name="colorOnTertiaryContainer">#0d4626</item>
+        <item name="android:colorBackground">#f2fbee</item>
+        <item name="colorOnBackground">#0d4626</item>
+        <item name="colorSurface">#f2fbee</item>
+        <item name="colorOnSurface">#0d4626</item>
+        <item name="colorSurfaceVariant">#dceedc</item>
+        <item name="colorOnSurfaceVariant">#42704e</item>
+        <item name="colorOutline">#73907c</item>
+        <item name="colorOnSurfaceInverse">#f2fbee</item>
+        <item name="colorSurfaceInverse">#0d4626</item>
+        <item name="colorPrimaryInverse">#81b890</item>
+        <item name="android:windowLightStatusBar">true</item>
+    </style>
+
+    <style name="Theme.Fusion.Grey" parent="Theme.Fusion">
+        <item name="colorPrimary">#8f4a24</item>
+        <item name="colorOnPrimary">#f8f6f3</item>
+        <item name="colorPrimaryContainer">#dfcdc1</item>
+        <item name="colorOnPrimaryContainer">#38332f</item>
+        <item name="colorSecondary">#8f4a24</item>
+        <item name="colorOnSecondary">#f8f6f3</item>
+        <item name="colorSecondaryContainer">#e7dad2</item>
+        <item name="colorOnSecondaryContainer">#38332f</item>
+        <item name="colorTertiary">#b25524</item>
+        <item name="colorOnTertiary">#f8f6f3</item>
+        <item name="colorTertiaryContainer">#fadbc9</item>
+        <item name="colorOnTertiaryContainer">#38332f</item>
+        <item name="android:colorBackground">#f8f6f3</item>
+        <item name="colorOnBackground">#38332f</item>
+        <item name="colorSurface">#f8f6f3</item>
+        <item name="colorOnSurface">#38332f</item>
+        <item name="colorSurfaceVariant">#eee5de</item>
+        <item name="colorOnSurfaceVariant">#665e57</item>
+        <item name="colorOutline">#908d8a</item>
+        <item name="colorOnSurfaceInverse">#f8f6f3</item>
+        <item name="colorSurfaceInverse">#38332f</item>
+        <item name="colorPrimaryInverse">#c19b87</item>
+        <item name="android:windowLightStatusBar">true</item>
+    </style>
+
+    <style name="Theme.Fusion.Metalheart" parent="Theme.Fusion">
+        <item name="colorPrimary">#c7692d</item>
+        <item name="colorOnPrimary">#0b0f14</item>
+        <item name="colorPrimaryContainer">#361e11</item>
+        <item name="colorOnPrimaryContainer">#eef3f7</item>
+        <item name="colorSecondary">#c7692d</item>
+        <item name="colorOnSecondary">#0b0f14</item>
+        <item name="colorSecondaryContainer">#271912</item>
+        <item name="colorOnSecondaryContainer">#eef3f7</item>
+        <item name="colorTertiary">#ff8f2e</item>
+        <item name="colorOnTertiary">#0b0f14</item>
+        <item name="colorTertiaryContainer">#412b1a</item>
+        <item name="colorOnTertiaryContainer">#eef3f7</item>
+        <item name="android:colorBackground">#0b0f14</item>
+        <item name="colorOnBackground">#eef3f7</item>
+        <item name="colorSurface">#0b0f14</item>
+        <item name="colorOnSurface">#eef3f7</item>
+        <item name="colorSurfaceVariant">#1d1513</item>
+        <item name="colorOnSurfaceVariant">#a9b7c4</item>
+        <item name="colorOutline">#7c8186</item>
+        <item name="colorOnSurfaceInverse">#0b0f14</item>
+        <item name="colorSurfaceInverse">#eef3f7</item>
+        <item name="colorPrimaryInverse">#b44b08</item>
+        <item name="android:windowLightStatusBar">false</item>
+    </style>
+
+    <style name="Theme.Fusion.Orange" parent="Theme.Fusion">
+        <item name="colorPrimary">#af4200</item>
+        <item name="colorOnPrimary">#fff4e8</item>
+        <item name="colorPrimaryContainer">#eecab0</item>
+        <item name="colorOnPrimaryContainer">#6e2a00</item>
+        <item name="colorSecondary">#af4200</item>
+        <item name="colorOnSecondary">#fff4e8</item>
+        <item name="colorSecondaryContainer">#f4d8c3</item>
+        <item name="colorOnSecondaryContainer">#6e2a00</item>
+        <item name="colorTertiary">#007593</item>
+        <item name="colorOnTertiary">#fff4e8</item>
+        <item name="colorTertiaryContainer">#c7dedd</item>
+        <item name="colorOnTertiaryContainer">#6e2a00</item>
+        <item name="android:colorBackground">#fff4e8</item>
+        <item name="colorOnBackground">#6e2a00</item>
+        <item name="colorSurface">#fff4e8</item>
+        <item name="colorOnSurface">#6e2a00</item>
+        <item name="colorSurfaceVariant">#f8e2d1</item>
+        <item name="colorOnSurfaceVariant">#8f5227</item>
+        <item name="colorOutline">#a48168</item>
+        <item name="colorOnSurfaceInverse">#fff4e8</item>
+        <item name="colorSurfaceInverse">#6e2a00</item>
+        <item name="colorPrimaryInverse">#dca280</item>
+        <item name="android:windowLightStatusBar">true</item>
+    </style>
+
+    <style name="Theme.Fusion.Pink" parent="Theme.Fusion">
+        <item name="colorPrimary">#b6286a</item>
+        <item name="colorOnPrimary">#fff2f7</item>
+        <item name="colorPrimaryContainer">#f0c2d7</item>
+        <item name="colorOnPrimaryContainer">#6c1140</item>
+        <item name="colorSecondary">#b6286a</item>
+        <item name="colorOnSecondary">#fff2f7</item>
+        <item name="colorSecondaryContainer">#f5d2e1</item>
+        <item name="colorOnSecondaryContainer">#6c1140</item>
+        <item name="colorTertiary">#1672b3</item>
+        <item name="colorOnTertiary">#fff2f7</item>
+        <item name="colorTertiaryContainer">#cddcf2</item>
+        <item name="colorOnTertiaryContainer">#6c1140</item>
+        <item name="android:colorBackground">#fff2f7</item>
+        <item name="colorOnBackground">#6c1140</item>
+        <item name="colorSurface">#fff2f7</item>
+        <item name="colorOnSurface">#6c1140</item>
+        <item name="colorSurfaceVariant">#f9deea</item>
+        <item name="colorOnSurfaceVariant">#92506f</item>
+        <item name="colorOutline">#ad7c94</item>
+        <item name="colorOnSurfaceInverse">#fff2f7</item>
+        <item name="colorSurfaceInverse">#6c1140</item>
+        <item name="colorPrimaryInverse">#dc8ab0</item>
+        <item name="android:windowLightStatusBar">true</item>
+    </style>
+
+    <style name="Theme.Fusion.Red" parent="Theme.Fusion">
+        <item name="colorPrimary">#be1e2d</item>
+        <item name="colorOnPrimary">#fff1ee</item>
+        <item name="colorPrimaryContainer">#f2bfc0</item>
+        <item name="colorOnPrimaryContainer">#6d0d1c</item>
+        <item name="colorSecondary">#be1e2d</item>
+        <item name="colorOnSecondary">#fff1ee</item>
+        <item name="colorSecondaryContainer">#f6d0cf</item>
+        <item name="colorOnSecondaryContainer">#6d0d1c</item>
+        <item name="colorTertiary">#8c6b0e</item>
+        <item name="colorOnTertiary">#fff1ee</item>
+        <item name="colorTertiaryContainer">#ffe7bf</item>
+        <item name="colorOnTertiaryContainer">#6d0d1c</item>
+        <item name="android:colorBackground">#fff1ee</item>
+        <item name="colorOnBackground">#6d0d1c</item>
+        <item name="colorSurface">#fff1ee</item>
+        <item name="colorOnSurface">#6d0d1c</item>
+        <item name="colorSurfaceVariant">#fadcdb</item>
+        <item name="colorOnSurfaceVariant">#97434a</item>
+        <item name="colorOutline">#ad797e</item>
+        <item name="colorOnSurfaceInverse">#fff1ee</item>
+        <item name="colorSurfaceInverse">#6d0d1c</item>
+        <item name="colorPrimaryInverse">#e1848d</item>
+        <item name="android:windowLightStatusBar">true</item>
+    </style>
+
+    <style name="Theme.Fusion.Stone" parent="Theme.Fusion">
+        <item name="colorPrimary">#b98e49</item>
+        <item name="colorOnPrimary">#22282e</item>
+        <item name="colorPrimaryContainer">#413726</item>
+        <item name="colorOnPrimaryContainer">#f3f1ec</item>
+        <item name="colorSecondary">#b98e49</item>
+        <item name="colorOnSecondary">#22282e</item>
+        <item name="colorSecondaryContainer">#363229</item>
+        <item name="colorOnSecondaryContainer">#f3f1ec</item>
+        <item name="colorTertiary">#ffb52e</item>
+        <item name="colorOnTertiary">#22282e</item>
+        <item name="colorTertiaryContainer">#53472e</item>
+        <item name="colorOnTertiaryContainer">#f3f1ec</item>
+        <item name="android:colorBackground">#22282e</item>
+        <item name="colorOnBackground">#f3f1ec</item>
+        <item name="colorSurface">#22282e</item>
+        <item name="colorOnSurface">#f3f1ec</item>
+        <item name="colorSurfaceVariant">#2f2e2b</item>
+        <item name="colorOnSurfaceVariant">#b3bbc0</item>
+        <item name="colorOutline">#8a8c8d</item>
+        <item name="colorOnSurfaceInverse">#22282e</item>
+        <item name="colorSurfaceInverse">#f3f1ec</item>
+        <item name="colorPrimaryInverse">#925e0b</item>
+        <item name="android:windowLightStatusBar">false</item>
+    </style>
+
+    <style name="Theme.Fusion.Vaporwave" parent="Theme.Fusion">
+        <item name="colorPrimary">#b02a92</item>
+        <item name="colorOnPrimary">#fdeefa</item>
+        <item name="colorPrimaryContainer">#ebbfe1</item>
+        <item name="colorOnPrimaryContainer">#321552</item>
+        <item name="colorSecondary">#b02a92</item>
+        <item name="colorOnSecondary">#fdeefa</item>
+        <item name="colorSecondaryContainer">#f1cfe9</item>
+        <item name="colorOnSecondaryContainer">#321552</item>
+        <item name="colorTertiary">#0d747b</item>
+        <item name="colorOnTertiary">#fdeefa</item>
+        <item name="colorTertiaryContainer">#cbe8f4</item>
+        <item name="colorOnTertiaryContainer">#321552</item>
+        <item name="android:colorBackground">#fdeefa</item>
+        <item name="colorOnBackground">#321552</item>
+        <item name="colorSurface">#fdeefa</item>
+        <item name="colorOnSurface">#321552</item>
+        <item name="colorSurfaceVariant">#f5daf0</item>
+        <item name="colorOnSurfaceVariant">#6b3f8a</item>
+        <item name="colorOutline">#9882a6</item>
+        <item name="colorOnSurfaceInverse">#fdeefa</item>
+        <item name="colorSurfaceInverse">#321552</item>
+        <item name="colorPrimaryInverse">#c86ab3</item>
+        <item name="android:windowLightStatusBar">true</item>
+    </style>
+
+    <style name="Theme.Fusion.Violet" parent="Theme.Fusion">
+        <item name="colorPrimary">#6a3cc4</item>
+        <item name="colorOnPrimary">#f6f1ff</item>
+        <item name="colorPrimaryContainer">#d4c6f1</item>
+        <item name="colorOnPrimaryContainer">#36196e</item>
+        <item name="colorSecondary">#6a3cc4</item>
+        <item name="colorOnSecondary">#f6f1ff</item>
+        <item name="colorSecondaryContainer">#e0d4f6</item>
+        <item name="colorOnSecondaryContainer">#36196e</item>
+        <item name="colorTertiary">#0a786b</item>
+        <item name="colorOnTertiary">#f6f1ff</item>
+        <item name="colorTertiaryContainer">#c3e8ee</item>
+        <item name="colorOnTertiaryContainer">#36196e</item>
+        <item name="android:colorBackground">#f6f1ff</item>
+        <item name="colorOnBackground">#36196e</item>
+        <item name="colorSurface">#f6f1ff</item>
+        <item name="colorOnSurface">#36196e</item>
+        <item name="colorSurfaceVariant">#e8dff9</item>
+        <item name="colorOnSurfaceVariant">#6b5497</item>
+        <item name="colorOutline">#8e7ead</item>
+        <item name="colorOnSurfaceInverse">#f6f1ff</item>
+        <item name="colorSurfaceInverse">#36196e</item>
+        <item name="colorPrimaryInverse">#a68adc</item>
+        <item name="android:windowLightStatusBar">true</item>
+    </style>
+
+    <style name="Theme.Fusion.White" parent="Theme.Fusion">
+        <item name="colorPrimary">#057282</item>
+        <item name="colorOnPrimary">#ffffff</item>
+        <item name="colorPrimaryContainer">#c3e0e4</item>
+        <item name="colorOnPrimaryContainer">#2f424c</item>
+        <item name="colorSecondary">#057282</item>
+        <item name="colorOnSecondary">#ffffff</item>
+        <item name="colorSecondaryContainer">#d7ebed</item>
+        <item name="colorOnSecondaryContainer">#2f424c</item>
+        <item name="colorTertiary">#007d84</item>
+        <item name="colorOnTertiary">#ffffff</item>
+        <item name="colorTertiaryContainer">#c7eef0</item>
+        <item name="colorOnTertiaryContainer">#2f424c</item>
+        <item name="android:colorBackground">#ffffff</item>
+        <item name="colorOnBackground">#2f424c</item>
+        <item name="colorSurface">#ffffff</item>
+        <item name="colorOnSurface">#2f424c</item>
+        <item name="colorSurfaceVariant">#e6f2f4</item>
+        <item name="colorOnSurfaceVariant">#5a6f7a</item>
+        <item name="colorOutline">#889095</item>
+        <item name="colorOnSurfaceInverse">#ffffff</item>
+        <item name="colorSurfaceInverse">#2f424c</item>
+        <item name="colorPrimaryInverse">#76b9c2</item>
+        <item name="android:windowLightStatusBar">true</item>
+    </style>
+
+    <style name="Theme.Fusion.Wood" parent="Theme.Fusion">
+        <item name="colorPrimary">#8f4718</item>
+        <item name="colorOnPrimary">#f6e6cb</item>
+        <item name="colorPrimaryContainer">#e3c3a1</item>
+        <item name="colorOnPrimaryContainer">#33190b</item>
+        <item name="colorSecondary">#8f4718</item>
+        <item name="colorOnSecondary">#f6e6cb</item>
+        <item name="colorSecondaryContainer">#eacfaf</item>
+        <item name="colorOnSecondaryContainer">#33190b</item>
+        <item name="colorTertiary">#805b24</item>
+        <item name="colorOnTertiary">#f6e6cb</item>
+        <item name="colorTertiaryContainer">#f8dbae</item>
+        <item name="colorOnTertiaryContainer">#33190b</item>
+        <item name="android:colorBackground">#f6e6cb</item>
+        <item name="colorOnBackground">#33190b</item>
+        <item name="colorSurface">#f6e6cb</item>
+        <item name="colorOnSurface">#33190b</item>
+        <item name="colorSurfaceVariant">#eed7ba</item>
+        <item name="colorOnSurfaceVariant">#74492a</item>
+        <item name="colorOutline">#94806b</item>
+        <item name="colorOnSurfaceInverse">#f6e6cb</item>
+        <item name="colorSurfaceInverse">#33190b</item>
+        <item name="colorPrimaryInverse">#be7f55</item>
+        <item name="android:windowLightStatusBar">true</item>
+    </style>
+
+    <style name="Theme.Fusion.Yellow" parent="Theme.Fusion">
+        <item name="colorPrimary">#8f5a00</item>
+        <item name="colorOnPrimary">#fffbea</item>
+        <item name="colorPrimaryContainer">#e4d4b2</item>
+        <item name="colorOnPrimaryContainer">#5b3a00</item>
+        <item name="colorSecondary">#8f5a00</item>
+        <item name="colorOnSecondary">#fffbea</item>
+        <item name="colorSecondaryContainer">#ede1c5</item>
+        <item name="colorOnSecondaryContainer">#5b3a00</item>
+        <item name="colorTertiary">#d14027</item>
+        <item name="colorOnTertiary">#fffbea</item>
+        <item name="colorTertiaryContainer">#fad3c0</item>
+        <item name="colorOnTertiaryContainer">#5b3a00</item>
+        <item name="android:colorBackground">#fffbea</item>
+        <item name="colorOnBackground">#5b3a00</item>
+        <item name="colorSurface">#fffbea</item>
+        <item name="colorOnSurface">#5b3a00</item>
+        <item name="colorSurfaceVariant">#f4ebd3</item>
+        <item name="colorOnSurfaceVariant">#80622a</item>
+        <item name="colorOutline">#9c8b69</item>
+        <item name="colorOnSurfaceInverse">#fffbea</item>
+        <item name="colorSurfaceInverse">#5b3a00</item>
+        <item name="colorPrimaryInverse">#c7ac80</item>
+        <item name="android:windowLightStatusBar">true</item>
+    </style>
+
+</resources>

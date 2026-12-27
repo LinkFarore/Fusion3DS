@@ -91,7 +91,10 @@ object DirectoryInitialization {
         val dataPath = PermissionsHandler.citraDirectory
         if (dataPath.toString().isNotEmpty()) {
             userPath = dataPath.toString()
-            android.util.Log.d("[Azahar Frontend]", "[DirectoryInitialization] User Dir: $userPath")
+            android.util.Log.d(
+                "[Fusion3DS Frontend]",
+                "[DirectoryInitialization] User Dir: $userPath"
+            )
             return true
         }
         return false

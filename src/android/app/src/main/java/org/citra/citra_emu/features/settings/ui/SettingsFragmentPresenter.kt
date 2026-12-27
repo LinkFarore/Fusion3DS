@@ -49,7 +49,6 @@ import org.citra.citra_emu.utils.BuildUtil
 import org.citra.citra_emu.utils.GraphicsUtil
 import org.citra.citra_emu.utils.Log
 import org.citra.citra_emu.utils.SystemSaveGame
-import org.citra.citra_emu.utils.ThemeUtil
 
 class SettingsFragmentPresenter(
     private val fragmentView: SettingsFragmentView,
@@ -120,8 +119,6 @@ class SettingsFragmentPresenter(
             CitraSettings.SECTION_AUDIO -> addAudioSettings(sl)
 
             CitraSettings.SECTION_DEBUG -> addDebugSettings(sl)
-
-            CitraSettings.SECTION_THEME -> addThemeSettings(sl)
 
             CitraSettings.SECTION_CUSTOM_LANDSCAPE -> addCustomLandscapeSettings(sl)
 
@@ -472,7 +469,7 @@ class SettingsFragmentPresenter(
                     R.string.username,
                     0,
                     null,
-                    "AZAHAR",
+                    "FUSION",
                     10,
                     getValue = { SystemSaveGame.getUsername() },
                     setValue = { SystemSaveGame.setUsername(it) }
@@ -1027,6 +1024,76 @@ class SettingsFragmentPresenter(
                     " μs",
                     IntSetting.DELAY_RENDER_THREAD_US.key,
                     IntSetting.DELAY_RENDER_THREAD_US.defaultValue.toFloat()
+                )
+            )
+
+            add(HeaderSetting(R.string.fusion_effects))
+            add(
+                SwitchSetting(
+                    editingSettings,
+                    BooleanSetting.SMOOTH_MOTION,
+                    R.string.smooth_motion,
+                    R.string.smooth_motion_description,
+                    BooleanSetting.SMOOTH_MOTION.key,
+                    BooleanSetting.SMOOTH_MOTION.defaultValue
+                )
+            )
+            add(
+                SingleChoiceSetting(
+                    editingSettings,
+                    IntSetting.WIDESCREEN,
+                    R.string.widescreen,
+                    R.string.widescreen_description,
+                    R.array.widescreenNames,
+                    R.array.effectValues,
+                    IntSetting.WIDESCREEN.key,
+                    IntSetting.WIDESCREEN.defaultValue
+                )
+            )
+            add(
+                SingleChoiceSetting(
+                    editingSettings,
+                    IntSetting.AMBIENT_OCCLUSION,
+                    R.string.ambient_occlusion,
+                    R.string.ambient_occlusion_description,
+                    R.array.effectStrengthNames,
+                    R.array.effectValues,
+                    IntSetting.AMBIENT_OCCLUSION.key,
+                    IntSetting.AMBIENT_OCCLUSION.defaultValue
+                )
+            )
+            add(
+                SingleChoiceSetting(
+                    editingSettings,
+                    IntSetting.RIM_LIGHT,
+                    R.string.rim_light,
+                    R.string.rim_light_description,
+                    R.array.effectStrengthNames,
+                    R.array.effectValues,
+                    IntSetting.RIM_LIGHT.key,
+                    IntSetting.RIM_LIGHT.defaultValue
+                )
+            )
+            add(
+                SingleChoiceSetting(
+                    editingSettings,
+                    IntSetting.SUN_SHADOWS,
+                    R.string.sun_shadows,
+                    R.string.sun_shadows_description,
+                    R.array.effectStrengthNames,
+                    R.array.effectValues,
+                    IntSetting.SUN_SHADOWS.key,
+                    IntSetting.SUN_SHADOWS.defaultValue
+                )
+            )
+            add(
+                SwitchSetting(
+                    editingSettings,
+                    BooleanSetting.SMOOTH_MODELS,
+                    R.string.smooth_models,
+                    R.string.smooth_models_description,
+                    BooleanSetting.SMOOTH_MODELS.key,
+                    BooleanSetting.SMOOTH_MODELS.defaultValue
                 )
             )
 
@@ -2022,87 +2089,6 @@ class SettingsFragmentPresenter(
                     R.string.deterministic_async_operations_description,
                     BooleanSetting.DETERMINISTIC_ASYNC_OPERATIONS.key,
                     BooleanSetting.DETERMINISTIC_ASYNC_OPERATIONS.defaultValue
-                )
-            )
-        }
-    }
-
-    private fun addThemeSettings(sl: ArrayList<SettingsItem>) {
-        setSectionTitle(R.string.preferences_theme)
-        sl.apply {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                add(
-                    SwitchSetting(
-                        editingSettings,
-                        null,
-                        R.string.material_you,
-                        R.string.material_you_description,
-                        getValue = {
-                            preferences.getBoolean(CitraSettings.PREF_MATERIAL_YOU, false)
-                        },
-                        setValue = {
-                            preferences.edit()
-                                .putBoolean(CitraSettings.PREF_MATERIAL_YOU, it)
-                                .apply()
-                            settingsActivity.recreate()
-                        }
-                    )
-                )
-            }
-            add(
-                SingleChoiceSetting(
-                    editingSettings,
-                    null,
-                    R.string.static_theme_color,
-                    R.string.static_theme_color_description,
-                    R.array.staticThemeNames,
-                    R.array.staticThemeValues,
-                    getValue = {
-                        preferences.getInt(CitraSettings.PREF_STATIC_THEME_COLOR, 0)
-                    },
-                    setValue = {
-                        preferences.edit()
-                            .putInt(CitraSettings.PREF_STATIC_THEME_COLOR, it)
-                            .apply()
-                        settingsActivity.recreate()
-                    }
-                )
-            )
-            add(
-                SingleChoiceSetting(
-                    editingSettings,
-                    null,
-                    R.string.change_theme_mode,
-                    0,
-                    R.array.themeModeEntries,
-                    R.array.themeModeValues,
-                    getValue = {
-                        preferences.getInt(CitraSettings.PREF_THEME_MODE, -1)
-                    },
-                    setValue = {
-                        preferences.edit()
-                            .putInt(CitraSettings.PREF_THEME_MODE, it)
-                            .apply()
-                        ThemeUtil.setThemeMode(settingsActivity)
-                        settingsActivity.recreate()
-                    }
-                )
-            )
-            add(
-                SwitchSetting(
-                    editingSettings,
-                    null,
-                    R.string.use_black_backgrounds,
-                    R.string.use_black_backgrounds_description,
-                    getValue = {
-                        preferences.getBoolean(CitraSettings.PREF_BLACK_BACKGROUNDS, false)
-                    },
-                    setValue = {
-                        preferences.edit()
-                            .putBoolean(CitraSettings.PREF_BLACK_BACKGROUNDS, it)
-                            .apply()
-                        settingsActivity.recreate()
-                    }
                 )
             )
         }

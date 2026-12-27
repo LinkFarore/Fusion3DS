@@ -1,0 +1,64 @@
+name: Report a problem
+description: A game or Fusion3DS itself does something wrong, is slow or closes
+body:
+  - type: markdown
+    attributes:
+      value: >
+        Thank you for helping. Please report one problem at a time, and do not attach games, keys or
+        system files.
+  - type: dropdown
+    id: system
+    attributes:
+      label: System
+      options:
+        - Windows
+        - Linux
+        - Mac with an Apple chip
+        - Mac with an Intel processor
+        - Android
+    validations:
+      required: true
+  - type: input
+    id: device
+    attributes:
+      label: Device
+      description: The phone or tablet, or the processor and graphics card, with the version of the system
+      placeholder: Galaxy S21 Ultra, Android 14
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Fusion3DS version
+      placeholder: 0.1.0-beta3
+    validations:
+      required: true
+  - type: input
+    id: game
+    attributes:
+      label: Game and its region
+      placeholder: Mario Kart 7 (USA), or "none" if it is not about a game
+  - type: dropdown
+    id: recompiled
+    attributes:
+      label: Was the game recompiled?
+      options:
+        - "No"
+        - "Yes"
+        - I don't know
+        - It is not about a game
+  - type: textarea
+    id: problem
+    attributes:
+      label: What happens, and how can we see it too?
+      description: What you did, what happened, what you expected, and which settings you changed
+    validations:
+      required: true
+  - type: textarea
+    id: log
+    attributes:
+      label: Log and pictures
+      description: >
+        Drag the log into this field right after the problem, because each start replaces it.
+        On a computer it is under Help > Open Log Folder, on Android under Options > Share Log.
+        Reports are public and the log can hold folder names from your device, so look through it first.

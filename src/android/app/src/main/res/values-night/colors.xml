@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="splash">#14171C</color>
+    <color name="error">#F2B8B5</color>
+    <color name="on_error">#601410</color>
+    <color name="error_container">#8C1D18</color>
+    <color name="on_error_container">#F9DEDC</color>
+    <color name="state_none">#8AB8FF</color>
+    <color name="state_part">#E8C24A</color>
+    <color name="state_done">#81C995</color>
+</resources>

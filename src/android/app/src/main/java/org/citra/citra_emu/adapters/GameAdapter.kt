@@ -25,9 +25,11 @@ import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.result.ActivityResultLauncher
 import androidx.appcompat.app.AppCompatActivity
+import androidx.constraintlayout.widget.ConstraintLayout
 import androidx.core.content.edit
 import androidx.core.graphics.scale
 import androidx.core.net.toUri
+import androidx.core.view.updateLayoutParams
 import androidx.documentfile.provider.DocumentFile
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.lifecycleScope
@@ -51,11 +53,17 @@ import org.citra.citra_emu.NativeLibrary
 import org.citra.citra_emu.R
 import org.citra.citra_emu.adapters.GameAdapter.GameViewHolder
 import org.citra.citra_emu.databinding.CardGameBinding
+import org.citra.citra_emu.databinding.CardTileBinding
 import org.citra.citra_emu.databinding.DialogShortcutBinding
 import org.citra.citra_emu.features.cheats.ui.CheatsFragmentDirections
 import org.citra.citra_emu.features.settings.ui.SettingsActivity
 import org.citra.citra_emu.features.settings.utils.SettingsFile
 import org.citra.citra_emu.fragments.IndeterminateProgressDialogFragment
+import org.citra.citra_emu.fusion.GamePage
+import org.citra.citra_emu.fusion.HomeScreen
+import org.citra.citra_emu.fusion.HomeSound
+import org.citra.citra_emu.fusion.HomeTheme
+import org.citra.citra_emu.fusion.RecompileButton
 import org.citra.citra_emu.model.Game
 import org.citra.citra_emu.utils.BuildUtil
 import org.citra.citra_emu.utils.FileUtil
@@ -69,7 +77,8 @@ class GameAdapter(
     private val openImageLauncher: ActivityResultLauncher<String>?,
     private val onRequestCompressOrDecompress: (
         (inputPath: String, suggestedName: String, shouldCompress: Boolean) -> Unit
-    )? = null
+    )? = null,
+    private val tileTheme: HomeTheme? = null
 ) : ListAdapter<Game, GameViewHolder>(AsyncDifferConfig.Builder(DiffCallback()).build()),
     View.OnClickListener,
     View.OnLongClickListener {
@@ -90,13 +99,20 @@ class GameAdapter(
     }
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): GameViewHolder {
+        if (tileTheme != null) {
+            val tile = CardTileBinding.inflate(LayoutInflater.from(parent.context), parent, false)
+            tile.root.setOnClickListener { onLongClick(it) }
+            tile.root.setOnLongClickListener(this)
+            return TileViewHolder(tile, tileTheme)
+        }
+
         // Create a new view.
         val binding = CardGameBinding.inflate(LayoutInflater.from(parent.context), parent, false)
         binding.cardGame.setOnClickListener(this)
         binding.cardGame.setOnLongClickListener(this)
 
         // Use that view to create a ViewHolder.
-        return GameViewHolder(binding)
+        return CardViewHolder(binding)
     }
 
     override fun onBindViewHolder(holder: GameViewHolder, position: Int) {
@@ -188,16 +204,49 @@ class GameAdapter(
         }
     }
 
-    inner class GameViewHolder(val binding: CardGameBinding) :
-        RecyclerView.ViewHolder(binding.root) {
+    abstract inner class GameViewHolder(root: View) : RecyclerView.ViewHolder(root) {
         lateinit var game: Game
 
         init {
-            binding.cardGame.tag = this
+            root.tag = this
         }
 
-        fun bind(game: Game) {
+        open fun bind(game: Game) {
             this.game = game
+        }
+    }
+
+    /** Fusion3DS: a game on the home screen */
+    inner class TileViewHolder(private val binding: CardTileBinding, theme: HomeTheme) :
+        GameViewHolder(binding.root) {
+        init {
+            binding.tileFrame.setImageBitmap(theme.tile)
+            binding.tileIcon.updateLayoutParams<ConstraintLayout.LayoutParams> {
+                matchConstraintPercentWidth = theme.tileIcon
+            }
+            HomeScreen.dressText(binding.tileTitle)
+        }
+
+        override fun bind(game: Game) {
+            super.bind(game)
+            GameIconUtils.loadGameIcon(activity, game, binding.tileIcon)
+            binding.tileTitle.text = if (game.fileType == "unknown") {
+                activity.getString(R.string.invalid_rom)
+            } else {
+                game.title
+            }
+            binding.tileCartridge.visibility =
+                if (preferences.getString("insertedCartridge", "") == game.path) {
+                    View.VISIBLE
+                } else {
+                    View.GONE
+                }
+        }
+    }
+
+    inner class CardViewHolder(val binding: CardGameBinding) : GameViewHolder(binding.root) {
+        override fun bind(game: Game) {
+            super.bind(game)
 
             binding.imageGameScreen.scaleType = ImageView.ScaleType.CENTER_CROP
             GameIconUtils.loadGameIcon(activity, game, binding.imageGameScreen)
@@ -534,6 +583,9 @@ class GameAdapter(
         GameIconUtils.loadGameIcon(activity, game, bottomSheetView.findViewById(R.id.game_icon))
 
         bottomSheetView.findViewById<MaterialButton>(R.id.about_game_play).setOnClickListener {
+            preferences.edit { putLong(game.keyLastPlayedTime, System.currentTimeMillis()) }
+            HomeSound.play(HomeSound.Effect.LAUNCH)
+            bottomSheetDialog.dismiss()
             val action = HomeNavigationDirections.actionGlobalEmulationActivity(holder.game)
             view.findNavController().navigate(action)
         }
@@ -629,6 +681,14 @@ class GameAdapter(
 
             bottomSheetDialog.dismiss()
         }
+
+        RecompileButton.setUp(
+            activity,
+            bottomSheetDialog,
+            bottomSheetView.findViewById(R.id.recompile_button),
+            bottomSheetView.findViewById(R.id.about_game_recompiled),
+            game
+        )
 
         bottomSheetView.findViewById<MaterialButton>(R.id.cheats).setOnClickListener {
             val action = CheatsFragmentDirections.actionGlobalCheatsFragment(holder.game.titleId)
@@ -744,6 +804,8 @@ class GameAdapter(
 
             dialog.show()
         }
+
+        GamePage.dress(activity, bottomSheetDialog, bottomSheetView)
 
         val bottomSheetBehavior = bottomSheetDialog.getBehavior()
         bottomSheetBehavior.skipCollapsed = true

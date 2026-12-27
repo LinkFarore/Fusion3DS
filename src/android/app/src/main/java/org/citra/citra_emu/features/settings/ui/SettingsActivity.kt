@@ -7,6 +7,8 @@ package org.citra.citra_emu.features.settings.ui
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
+import android.os.SystemClock
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup.MarginLayoutParams
 import android.widget.Toast
@@ -37,6 +39,9 @@ class SettingsActivity :
     private lateinit var binding: ActivitySettingsBinding
     val settingsViewModel: SettingsViewModel by viewModels()
     private val presenter by lazy { SettingsActivityPresenter(this, settingsViewModel) }
+
+    private var pageOpened = SystemClock.uptimeMillis()
+    private var ignoreTouch = false
 
     // the activity will work with the fresh Settings() object created and stored in the viewmodel
     override val editingSettings: CitraSettings get() = settingsViewModel.editingSettings
@@ -100,6 +105,14 @@ class SettingsActivity :
         setInsets()
     }
 
+    /** Fusion3DS: the second tap of a double tap would change a setting of the page it opened. */
+    override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+        if (event.actionMasked == MotionEvent.ACTION_DOWN) {
+            ignoreTouch = event.eventTime - pageOpened < DOUBLE_TAP_MS
+        }
+        return ignoreTouch || super.dispatchTouchEvent(event)
+    }
+
     override fun onSupportNavigateUp(): Boolean {
         navigateBack()
         return true
@@ -156,6 +169,7 @@ class SettingsActivity :
 
         val transaction = supportFragmentManager.beginTransaction()
         if (addToStack) {
+            pageOpened = SystemClock.uptimeMillis()
             if (areSystemAnimationsEnabled()) {
                 transaction.setCustomAnimations(
                     R.anim.anim_settings_fragment_in,
@@ -225,7 +239,7 @@ class SettingsActivity :
 
             // Set default values for system config file
             SystemSaveGame.apply {
-                setUsername("AZAHAR")
+                setUsername("FUSION")
                 setBirthday(11, 7)
                 setSystemLanguage(1)
                 setSoundOutputMode(1)
@@ -281,6 +295,7 @@ class SettingsActivity :
         private const val ARG_GAME_ID = "game_id"
         private const val ARG_GAME_TITLE = "game_title"
         private const val FRAGMENT_TAG = "settings"
+        private const val DOUBLE_TAP_MS = 500L
 
         @JvmStatic
         fun launch(

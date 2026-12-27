@@ -1,4 +1,4 @@
-// Copyright 2014-2026 Citra Emulator Project / Azahar Emulator Project
+// Copyright 2014-2026 Citra Emulator Project / Fusion3DS Emulator Project
 // Licensed under GPLv3 or any later version
 // Refer to the LICENSE.txt file included.
 
@@ -13,6 +13,7 @@ namespace DefaultINI {
 // documenting (people can contribute documentation if they care), or some other explained reason
 constexpr std::array android_config_omitted_keys = {
     Settings::Keys::enable_gamemode,
+    Settings::Keys::hide_overlay, // Belongs to the overlay layout, which only the desktop has
     Settings::Keys::use_custom_storage,
     Settings::Keys::init_time_offset,
     Settings::Keys::physical_device,
@@ -261,6 +262,30 @@ static const char* android_config_default_file_content = (BOOST_HANA_STRING(R"(
 # 0 : Enable right eye rendering, 1: Disable right eye rendering
 )") DECLARE_KEY(disable_right_eye_render) BOOST_HANA_STRING(R"(
 
+# Fusion3DS: draws pictures between those of games that run at 30 or less
+# 0 (default): Off, 1: On
+)") DECLARE_KEY(smooth_motion) BOOST_HANA_STRING(R"(
+
+# Fusion3DS: rounds the outlines of models
+# 0 (default): Off, 1: On
+)") DECLARE_KEY(smooth_models) BOOST_HANA_STRING(R"(
+
+# Fusion3DS: makes the top screen wider
+# 0 (default): Off, 1: 16:9, 2: 21:9
+)") DECLARE_KEY(widescreen) BOOST_HANA_STRING(R"(
+
+# Fusion3DS: soft shade in corners
+# 0 (default): Off, 1: Normal, 2: Strong
+)") DECLARE_KEY(ambient_occlusion) BOOST_HANA_STRING(R"(
+
+# Fusion3DS: a bright edge around things in front of others
+# 0 (default): Off, 1: Normal, 2: Strong
+)") DECLARE_KEY(rim_light) BOOST_HANA_STRING(R"(
+
+# Fusion3DS: things throw shadows
+# 0 (default): Off, 1: Normal, 2: Strong
+)") DECLARE_KEY(sun_shadows) BOOST_HANA_STRING(R"(
+
 # Perform presentation on separate threads
 # Improves performance when using Vulkan in most applications.
 # Adds ~1 frame of input lag.
@@ -314,7 +339,7 @@ static const char* android_config_default_file_content = (BOOST_HANA_STRING(R"(
 # Whether or not the emulation speed should be displayed as a percentage in the performance overlay
 )") DECLARE_KEY(performance_overlay_show_speed) BOOST_HANA_STRING(R"(
 
-# Whether or not Azahar's RAM usage should be displayed in the performance overlay
+# Whether or not Fusion3DS's RAM usage should be displayed in the performance overlay
 )") DECLARE_KEY(performance_overlay_show_app_ram_usage) BOOST_HANA_STRING(R"(
 
 # Whether or not the amount of available RAM should be displayed in the performance overlay
@@ -407,7 +432,7 @@ static const char* android_config_default_file_content = (BOOST_HANA_STRING(R"(
 # 0 (default): Off, 1: On
 )") DECLARE_KEY(expand_to_cutout_area) BOOST_HANA_STRING(R"(
 
-# Allows Azahar to use externally connected displays
+# Allows Fusion3DS to use externally connected displays
 # 0: Off, 1: On (default)
 )") DECLARE_KEY(enable_secondary_display) BOOST_HANA_STRING(R"(
 
@@ -599,11 +624,11 @@ static const char* android_config_default_file_content = (BOOST_HANA_STRING(R"(
 # Examples: *:Debug Kernel.SVC:Trace Service.*:Critical
 )") DECLARE_KEY(log_filter) BOOST_HANA_STRING(R"(
 
-# Whether or not Azahar-related images should be hidden from the Android gallery
+# Whether or not Fusion3DS-related images should be hidden from the Android gallery
 # 0 (default): No, 1: Yes
 )") DECLARE_KEY(android_hide_images) BOOST_HANA_STRING(R"(
 
-# Whether or not an in-app notification should be displayed when an update is available for Azahar
+# Whether or not an in-app notification should be displayed when an update is available for Fusion3DS
 # 0: No, 1 (default): Yes
 )") DECLARE_KEY(check_for_update_on_start) BOOST_HANA_STRING(R"(
 
@@ -624,7 +649,7 @@ static const char* android_config_default_file_content = (BOOST_HANA_STRING(R"(
 )") DECLARE_KEY(pica_debugging) BOOST_HANA_STRING(R"(
 
 # Flush log output on every message
-# Immediately commits the debug log to file. Use this if Azahar crashes and the log output is being cut.
+# Immediately commits the debug log to file. Use this if Fusion3DS crashes and the log output is being cut.
 )") DECLARE_KEY(instant_debug_log) BOOST_HANA_STRING(R"(
 
 # Enable RPC server for scripting purposes. Allows accessing guest memory remotely.
