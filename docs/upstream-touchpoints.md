@@ -34,6 +34,7 @@ new Azahar release can be merged by going through this list.
 | `src/audio_core/cubeb_input.cpp` | Starts COM on the thread that opens the microphone | Bug: nintendogs + cats ended the program on Windows |
 | `src/citra_qt/{citra_qt,update_checker}.cpp`, `src/common/{settings,tar_file,file_derived}.cpp`, `src/audio_core/cubeb_sink.cpp`, `src/citra_room/citra_room.cpp` | Names and links are those of Fusion3DS. The update check asks its own repository, and takes a git tag as the version | A separate project |
 | `CMakeModules/GenerateBuildInfo.cmake` | `FUSION3DS_VERSION` sets the version | Releases are built before their tag is made |
+| `src/citra_qt/update_checker.cpp`, `src/web_service/web_backend.cpp`, `src/common/CMakeLists.txt` | Use the file from `src/common/system_certificates.h` | Bug: on openSUSE and other systems without `/etc/ssl/cert.pem` no certificate was trusted |
 | `dist/azahar.*`, `dist/apple/azahar.icns`, `dist/qt_themes/default/icons*/256x256/azahar.png` | Own icon under the old names | Fewer conflicts |
 | `src/input_common/main.cpp` | `GetSystemBatteryState` works before `Init` | `fusion_headless` does not call `Init` |
 | `CMakeLists.txt` | SSE4.2 flags for clang-cl. Does not install a commit hook | |

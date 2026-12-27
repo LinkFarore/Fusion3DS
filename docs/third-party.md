@@ -18,3 +18,12 @@ Not in this repository, but part of the Windows download:
 | mingw-w64 headers and libraries, from llvm-mingw | The same | The same | See the `COPYING` files in `x86_64-w64-mingw32/share/mingw32` there |
 | [Qt](https://www.qt.io) | `Qt6*.dll` and `plugins` | `6.10.3` | LGPLv3, see `misc/licenses/lgplv3.txt` |
 | Microsoft Visual C++ runtime | `msvcp140*.dll`, `vcruntime140*.dll` | Visual Studio 2022 | Microsoft's redistributable files |
+
+And of the Linux download:
+
+| Project | Where | Taken at | Licence |
+| --- | --- | --- | --- |
+| [LLVM](https://github.com/llvm/llvm-project): clang and lld, from [conda-forge](https://conda-forge.org) | `usr/bin/recompiler/compiler`, picked by `tools/packaging/pick-compiler-linux.sh` | `23` | Apache 2.0 with LLVM exceptions, see `licences` there |
+| Headers of the GNU C Library and Linux, from conda-forge | The same | C library `2.28` | LGPL 2.1 or later, and GPL 2 with the system call note, see `licences` there |
+| [Qt](https://www.qt.io), GCC's libraries and others, from conda-forge | `usr/lib` and `usr/plugins` | See `licences/libraries/origins.txt` there | Each has its own in `licences/libraries` |
+| [AppImage runtime](https://github.com/AppImage/type2-runtime) | The start of the file | `fedfad5` | MIT, see `misc/licenses/appimage-runtime.txt`; it holds libfuse (LGPL 2.1), squashfuse (BSD) and zstd (BSD) |

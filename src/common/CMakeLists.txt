@@ -85,6 +85,7 @@ add_library(citra_common STATIC EXCLUDE_FROM_ALL
     string_literal.h
     string_util.cpp
     string_util.h
+    system_certificates.h
     swap.h
     tar_file.cpp
     tar_file.h

@@ -2,6 +2,12 @@
 
 # Fusion3DS
 
+[![Latest release](https://img.shields.io/github/v/release/LinkFarore/Fusion3DS?label=release&color=ff4350&labelColor=2b3350)](https://github.com/LinkFarore/Fusion3DS/releases/latest)
+[![Downloads](https://img.shields.io/github/downloads/LinkFarore/Fusion3DS/total?label=downloads&color=2bbcf7&labelColor=2b3350)](https://github.com/LinkFarore/Fusion3DS/releases)
+[![Platform: Windows and Linux](https://img.shields.io/badge/platform-Windows%20%7C%20Linux-2bbcf7?labelColor=2b3350)](https://github.com/LinkFarore/Fusion3DS/releases/latest)
+[![License: GPLv3 or later](https://img.shields.io/badge/license-GPLv3%2B-2bbcf7?labelColor=2b3350)](LICENSE.txt)
+[![Website: fusion3ds.app](https://img.shields.io/badge/website-fusion3ds.app-2bbcf7?labelColor=2b3350)](https://fusion3ds.app/)
+
 Fusion3DS is a Nintendo 3DS emulator that recompiles games ahead of time. It turns the code of a game
 you dumped into a native library for your computer, runs that wherever it can, and leaves the rest to
 an interpreter. A game does not need a recompilation project of its own.
@@ -11,7 +17,7 @@ the console. It is a separate project: please do not report its problems to Azah
 
 Its website is [fusion3ds.app](https://fusion3ds.app/).
 
-**This is early development.** Test versions for Windows are on the
+**This is early development.** Test versions for Windows and Linux are on the
 [Releases](https://github.com/LinkFarore/Fusion3DS/releases) page. Expect problems, and keep copies of
 saves you care about.
 
@@ -96,6 +102,21 @@ writes down what it drew and how long it took.
 
 `tools/packaging/package-windows.py` makes the Windows download. Configure the build with
 `-DFUSION3DS_VERSION=<version> -DENABLE_QT_UPDATE_CHECKER=ON` first, and name the git tag the same.
+
+`tools/packaging/package-linux.py` makes the Linux download, an AppImage. So that it runs on older
+systems too, build it in a conda environment with the C library 2.28:
+
+```
+micromamba create -p env -c conda-forge clangxx_linux-64 lld sysroot_linux-64=2.28 cmake ninja \
+    pkg-config patchelf squashfs-tools qt6-main=6.10 qt6-multimedia qt6-wayland alsa-lib \
+    pulseaudio-client libudev dbus libxkbcommon wayland wayland-protocols libglvnd libgl-devel \
+    libegl-devel xorg-libx11 xorg-libxext xorg-libxcursor xorg-libxi xorg-libxrandr \
+    xorg-libxscrnsaver xorg-libxxf86vm
+```
+
+Use its compiler with `-fuse-ld=lld`, set `CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_LINKER` to it as well,
+and add `-DENABLE_LTO=OFF -DENABLE_FFMPEG=OFF` to the options above. `pick-compiler-linux.sh` in the
+same folder picks the C compiler that goes into the download.
 
 ## Licence
 

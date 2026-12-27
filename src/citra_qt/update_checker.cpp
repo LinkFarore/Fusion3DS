@@ -8,6 +8,7 @@
 #include <httplib.h>
 #include <json.hpp>
 #include "common/logging/log.h"
+#include "common/system_certificates.h"
 #include "update_checker.h"
 
 static std::optional<std::string> GetResponse(std::string url, std::string path) {
@@ -28,6 +29,9 @@ static std::optional<std::string> GetResponse(std::string url, std::string path)
         .path = path,
     };
 
+    if (const std::string certificates = Common::SystemCertificates(); !certificates.empty()) {
+        client->set_ca_cert_path(certificates);
+    }
     client->set_follow_location(true);
     const auto result = client->send(request);
     if (!result) {

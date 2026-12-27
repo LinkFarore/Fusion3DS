@@ -10,6 +10,7 @@
 #include <httplib.h>
 #include "common/common_types.h"
 #include "common/logging/log.h"
+#include "common/system_certificates.h"
 #include "common/web_util.h"
 #include "web_service/web_backend.h"
 
@@ -67,6 +68,10 @@ struct Client::Impl {
             cli->set_connection_timeout(TIMEOUT_SECONDS);
             cli->set_read_timeout(TIMEOUT_SECONDS);
             cli->set_write_timeout(TIMEOUT_SECONDS);
+            if (const std::string certificates = Common::SystemCertificates();
+                !certificates.empty()) {
+                cli->set_ca_cert_path(certificates);
+            }
         }
         if (!cli->is_valid()) {
             LOG_ERROR(WebService, "Invalid URL {}", host.host + path);

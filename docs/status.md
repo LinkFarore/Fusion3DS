@@ -228,6 +228,8 @@ Enhancements > **Ambient Occlusion** (Off, Normal, Strong; `src/fusion/gfx/occlu
   shade fades out where the depth is coarser still. Before, skies and seas got dots or dark bands
   (Majora's Mask 3D, Xenoblade Chronicles 3D). For the same reason the depth range is measured with a
   vertex that moves about as far as it is away.
+- OpenGL gives the shader a depth with one bit less than Vulkan does, so two values are twice as far
+  apart there. Before that was known, the sky of Majora's Mask 3D got lines on OpenGL only.
 - Known: the edges of a sky box that writes depth can get a line (the sky in the opening of Alpha
   Sapphire, and in Maple Treeway of Mario Kart 7). They look like the corners of a room, and distance
   does not tell them apart: in Mario Kart 7 a part of the landscape is farther away than the box.

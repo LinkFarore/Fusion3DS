@@ -2,6 +2,8 @@
 // Licensed under GPLv3 or any later version
 // Refer to the LICENSE.txt file included.
 
+#include <algorithm>
+#include <array>
 #include "common/scope_exit.h"
 #include "common/settings.h"
 #include "fusion/gfx/occlusion.h"
@@ -377,7 +379,12 @@ void BlitHelper::DrawOcclusion(Surface& color, Surface& depth, Common::Rectangle
     glProgramUniform4fv(occlusion_program.handle, 2, 1, view.depth.data());
     glProgramUniform4fv(occlusion_program.handle, 3, 1, view.lens.data());
     glProgramUniform4fv(occlusion_program.handle, 4, 1, view.fog.data());
-    glProgramUniform4fv(occlusion_program.handle, 5, 1, view.exact.data());
+    // OpenGL squeezes the depth into the upper half of 0 to 1 on its way to the shader, where
+    // numbers are 2^-24 apart. The shader stretches it again, so two values are at least 2^-23
+    // apart.
+    std::array<float, 4> exact = view.exact;
+    exact[0] = std::max(exact[0], 0x1p-23f);
+    glProgramUniform4fv(occlusion_program.handle, 5, 1, exact.data());
     SetParams(occlusion_program, depth.RealExtent(), rect);
     Draw(occlusion_program, color.Handle(), draw_fbo.handle, 0, rect);
 }
