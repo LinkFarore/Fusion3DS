@@ -241,6 +241,16 @@ has a table of cases.
   from a newer version stays.
 - On Android `NewsSeen` is beside `FirstApplicationLaunch`, which has the part of `setup_seen`.
 
+### Original and Enhanced
+
+`src/fusion/presets/presets.*` has two sets of picture settings for the computer. Nothing offers them yet.
+Original is what a new player has: 1x, and Smooth Motion, Smooth Models, Ambient Occlusion, Rim Light and
+Sun Shadows off. Enhanced turns the five on, the last three with Normal, and raises the resolution to what
+fits the screen: 2x at least and, by the kind of graphics card, 6x at most. It never lowers the resolution
+that is set, "Auto" stays, and hardware anti-aliasing goes off, because the light and shadow effects do not
+work with it. A game with settings of its own keeps them. The limits of the resolution are guesses. Only an
+RTX 4070 Ti was measured, at 3x and 4x.
+
 ## Pictures between the game's pictures
 
 `src/fusion/gfx/scene.*` records what the GPU is told to draw for each picture on the top screen. It

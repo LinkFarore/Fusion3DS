@@ -200,6 +200,8 @@ add_library(citra_qt STATIC EXCLUDE_FROM_ALL
     util/util.h
     ../fusion/news/news.cpp
     ../fusion/news/news.h
+    ../fusion/presets/presets.cpp
+    ../fusion/presets/presets.h
 )
 
 target_include_directories(citra_qt PUBLIC ${CMAKE_BINARY_DIR}/src)
