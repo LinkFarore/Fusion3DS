@@ -67,13 +67,20 @@ public:
         Watch();
     }
 
-    /// A new renderer asks the driver for its functions again.
+    /// A new renderer asks the driver for its functions again. The caches of the old one are gone,
+    /// and one of the new renderer may have the same name.
     void Watch() {
+        {
+            std::scoped_lock lock{mutex};
+            users.clear();
+            gone.clear();
+        }
         auto& functions = VULKAN_HPP_DEFAULT_DISPATCHER;
         create_pipelines = std::exchange(functions.vkCreateGraphicsPipelines, &OnCreatePipelines);
         create_shader = std::exchange(functions.vkCreateShaderModule, &OnCreateShader);
         create_cache = std::exchange(functions.vkCreatePipelineCache, &OnCreateCache);
         destroy_cache = std::exchange(functions.vkDestroyPipelineCache, &OnDestroyCache);
+        read_cache = std::exchange(functions.vkGetPipelineCacheData, &OnReadCache);
     }
 
     ~SlowDriver() {
@@ -82,22 +89,29 @@ public:
         functions.vkCreateShaderModule = create_shader;
         functions.vkCreatePipelineCache = create_cache;
         functions.vkDestroyPipelineCache = destroy_cache;
+        functions.vkGetPipelineCacheData = read_cache;
         driver = nullptr;
     }
 
     std::atomic<milliseconds> pipeline_time{};
     std::atomic<milliseconds> shader_time{};
+    std::atomic<milliseconds> cache_read_time{};
     std::atomic<u32> pipelines_made{};
     std::atomic<u32> pipelines_running{};
     std::atomic<u32> shaders_running{};
     /// How often one of the driver's caches was used that was gone, or went while it was used
     std::atomic<u32> faults{};
+    /// Called when it is asked whether it has a pipeline already, as for each one of a list
+    std::function<void()> on_question;
 
 private:
     static VKAPI_ATTR VkResult VKAPI_CALL OnCreatePipelines(
         VkDevice device, VkPipelineCache cache, u32 count, const VkGraphicsPipelineCreateInfo* info,
         const VkAllocationCallbacks* allocator, VkPipeline* pipelines) {
         if ((info->flags & VK_PIPELINE_CREATE_FAIL_ON_PIPELINE_COMPILE_REQUIRED_BIT) != 0) {
+            if (driver->on_question) {
+                driver->on_question();
+            }
             pipelines[0] = {};
             return VK_PIPELINE_COMPILE_REQUIRED;
         }
@@ -147,6 +161,17 @@ private:
         driver->destroy_cache(device, cache, allocator);
     }
 
+    static VKAPI_ATTR VkResult VKAPI_CALL OnReadCache(VkDevice device, VkPipelineCache cache,
+                                                      std::size_t* size, void* data) {
+        driver->Use(cache, 1);
+        std::this_thread::sleep_for(driver->cache_read_time.load());
+        if (!driver->Use(cache, -1)) {
+            *size = 0;
+            return VK_SUCCESS;
+        }
+        return driver->read_cache(device, cache, size, data);
+    }
+
     bool Use(VkPipelineCache cache, int more_users) {
         std::scoped_lock lock{mutex};
         if (gone.contains(cache)) {
@@ -163,6 +188,7 @@ private:
     PFN_vkCreateShaderModule create_shader{};
     PFN_vkCreatePipelineCache create_cache{};
     PFN_vkDestroyPipelineCache destroy_cache{};
+    PFN_vkGetPipelineCacheData read_cache{};
     std::mutex mutex;
     std::unordered_map<VkPipelineCache, int> users;
     std::unordered_set<VkPipelineCache> gone;
@@ -639,6 +665,62 @@ TEST_CASE("Pipelines: the driver's cache is replaced only when all of it is writ
     renderer.cache->TickFrame(0s);
     CHECK(Eventually(2s, [&] { return !std::filesystem::equivalent(file, old_file); }));
     CHECK_FALSE(std::filesystem::exists(unfinished));
+}
+
+TEST_CASE("Pipelines: a title changes while the driver's cache is written", "[.vulkan]") {
+    const Folder folder;
+    Renderer renderer;
+    renderer.Load(GAME);
+    CHECK(renderer.Use(0));
+    renderer.scheduler.WaitWorker();
+    renderer.driver.cache_read_time = 100ms;
+    for (const u64 title : {OTHER_GAME, GAME, APPLET}) {
+        renderer.cache->TickFrame(0s);
+        // The task reads the cache now, or is about to. The cache goes with its title.
+        renderer.cache->SwitchCache(title);
+        CHECK(renderer.driver.faults == 0);
+        CHECK(renderer.Use(static_cast<u32>(title >> 8 & 0xF)));
+        renderer.scheduler.WaitWorker();
+    }
+    std::this_thread::sleep_for(300ms);
+    CHECK(renderer.driver.faults == 0);
+    CHECK_FALSE(folder.HasFile(GAME, ".new"));
+}
+
+TEST_CASE("Pipelines: a game is stopped while its list is read", "[.vulkan]") {
+    const Folder folder;
+    Know(GAME, 40);
+    const auto list = folder.path / "vulkan/transferable" / fmt::format("{:016X}_pl.vkch", GAME);
+    const auto size = std::filesystem::file_size(list);
+
+    {
+        Renderer renderer;
+        renderer.driver.pipeline_time = 50ms;
+        std::atomic_bool stop{false};
+        u32 asked = 0;
+        // The first ones are built while the others are read.
+        renderer.driver.on_question = [&] {
+            std::this_thread::sleep_for(5ms);
+            stop = ++asked == 10;
+        };
+        LoadingScreen screen;
+        renderer.Load(GAME, screen.Callback(), stop);
+        CHECK(stop);
+        CHECK(renderer.driver.pipelines_running == 0);
+        const u32 made = renderer.driver.pipelines_made;
+        CHECK(made < 40);
+        CHECK_FALSE(folder.HasFile(GAME, ".flag"));
+        renderer.Close();
+        CHECK(renderer.driver.pipelines_made == made);
+        CHECK(renderer.driver.faults == 0);
+    }
+
+    // The list is still whole.
+    CHECK(std::filesystem::file_size(list) == size);
+    Renderer renderer;
+    LoadingScreen screen;
+    renderer.Load(GAME, screen.Callback());
+    CHECK(renderer.driver.pipelines_made == 40);
 }
 
 TEST_CASE("Pipelines: a list is damaged", "[.vulkan]") {
