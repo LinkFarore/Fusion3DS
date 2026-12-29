@@ -160,6 +160,11 @@ public:
     /// Fusion3DS: how long games waited for pipelines that were not ready. Less than the time above
     /// where they are made in the background.
     static std::atomic<u64> pipeline_wait_us;
+    static std::atomic<u32> pipeline_waits;
+    static void AddPipelineWait(std::chrono::steady_clock::duration time) {
+        pipeline_wait_us += std::chrono::duration_cast<std::chrono::microseconds>(time).count();
+        ++pipeline_waits;
+    }
     /// Fusion3DS: adds how long the graphics card took to draw the console's screens once for the
     /// window. Not all renderers can tell.
     static void AddPresentTime(u64 nanoseconds) {
@@ -182,6 +187,7 @@ private:
         u32 pipelines = 0;
         u64 pipeline_time_us = 0;
         u64 pipeline_wait_us = 0;
+        u32 pipeline_waits = 0;
     };
 
     /// Writes where the time went to the log every ten seconds, for faults that players report.

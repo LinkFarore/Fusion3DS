@@ -5,8 +5,11 @@
 #pragma once
 
 #include <bitset>
+#include <chrono>
+#include <mutex>
 #include <unordered_set>
 
+#include "common/build_queue.h"
 #include "video_core/rasterizer_interface.h"
 #include "video_core/renderer_vulkan/vk_graphics_pipeline.h"
 #include "video_core/renderer_vulkan/vk_resource_pool.h"
@@ -76,16 +79,24 @@ public:
         offsets[binding] = offset;
     }
 
-    /// Loads the driver pipeline cache and the disk shader cache
+    /// Loads the driver pipeline cache and the disk shader cache.
+    /// Fusion3DS: with a callback, it waits that long for the pipelines that the game is known to
+    /// need. The rest is built while the game runs.
     void LoadCache(const std::atomic_bool& stop_loading = std::atomic_bool{false},
-                   const VideoCore::DiskResourceLoadCallback& callback = {});
+                   const VideoCore::DiskResourceLoadCallback& callback = {},
+                   std::chrono::milliseconds most_time = VideoCore::MostTimeForKnownShaders);
 
     /// Switches the driver pipeline cache and the shader disk cache to the specified title
     void SwitchCache(u64 title_id, const std::atomic_bool& stop_loading = std::atomic_bool{false},
                      const VideoCore::DiskResourceLoadCallback& callback = {});
 
-    /// Returns true when the emulator crashed the last time it loaded the caches of the title
+    /// Returns true when the emulator crashed the last time it loaded the caches of the title, or
+    /// two times in a row while the driver built its pipelines
     bool LoadCacheCrashed(u64 title_id) const;
+
+    /// Fusion3DS: call it for each refresh of the screen. Writes the driver's cache to its file
+    /// from time to time, so that a crash does not lose what was built.
+    void TickFrame(std::chrono::seconds time_between_saves = std::chrono::minutes{5});
 
     /// Binds a pipeline using the provided information
     bool BindPipeline(PipelineInfo& info, bool wait_built = false);
@@ -136,6 +147,24 @@ private:
     /// Stores the generated pipeline cache
     void SaveDriverPipelineDiskCache();
 
+    /// Fusion3DS: writes a cache of the driver to a file. Also for the threads of pipeline_queue.
+    void WriteDriverCache(vk::PipelineCache cache, const std::string& path);
+
+    /// Returns the path of the file with the driver's cache for the current title
+    std::string GetDriverCachePath() const;
+
+    /// Fusion3DS: returns when nothing uses the lists and the driver's cache any longer, so that
+    /// others can take their place
+    void StopBuilds();
+
+    /// Fusion3DS: has all known pipelines of the current list built
+    void BuildKnownPipelines();
+
+    /// Fusion3DS: waits for the pipelines that BuildKnownPipelines had to queue
+    void WaitKnownPipelines(const std::atomic_bool& stop_loading,
+                            const VideoCore::DiskResourceLoadCallback& callback,
+                            std::chrono::milliseconds most_time);
+
     /// Loads the shader disk cache
     void LoadDiskCache(const std::atomic_bool& stop_loading = std::atomic_bool{false},
                        const VideoCore::DiskResourceLoadCallback& callback = {});
@@ -147,11 +176,12 @@ private:
     /// Marks the cache of the title as being loaded. Returns true when the flag was created.
     bool SetCacheLoadFlag(u64 title_id);
 
-    /// Clears the load flag of the title once the cached pipelines are built
-    void QueueClearCacheLoadFlag(u64 title_id);
-
     /// Returns the path of the file that marks the caches of the title as being loaded
     std::string GetLoadFlagPath(u64 title_id) const;
+
+    /// Fusion3DS: returns the path of the file that is there while the known pipelines are built.
+    /// It has one byte for each time in a row that the program ended meanwhile, and one for now.
+    std::string GetBuildFlagPath(u64 title_id) const;
 
     /// Builds the rasterizer pipeline layout
     void BuildLayout();
@@ -180,8 +210,11 @@ private:
     Pica::Shader::Profile profile{};
     vk::UniquePipelineCache driver_pipeline_cache;
     vk::UniquePipelineLayout pipeline_layout;
+    std::mutex driver_cache_file_mutex;
+    std::chrono::steady_clock::time_point last_driver_cache_save{};
+    u32 pipelines_at_last_save{};
     std::size_t num_worker_threads;
-    Common::ThreadWorker pipeline_workers;
+    Common::BuildQueue pipeline_queue;
     Common::ThreadWorker shader_workers;
     PipelineInfo current_info{};
     GraphicsPipeline* current_pipeline{};
@@ -199,6 +232,8 @@ private:
     std::shared_ptr<ShaderDiskCache> curr_disk_cache{};
 
     std::unordered_set<u64> load_flag_titles;
+    /// How many of the known pipelines the driver did not have at once
+    std::size_t known_pipelines_to_build{};
 };
 
 } // namespace Vulkan

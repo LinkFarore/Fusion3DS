@@ -841,6 +841,73 @@ game that causes this on every refresh of the screen is slow however fast the ca
   what plain copies give. They need a graphics card with Vulkan or lavapipe: `tests "[.vulkan]"`. Some also run
   with OpenGL: `tests "[.opengl]"`.
 
+## Known shaders with Vulkan
+
+Before the graphics card can draw something in a new way, its driver has to build a pipeline for it, and the game
+waits meanwhile. Which pipelines a game has used is kept in a list, and they are built when the game starts
+again. All of this is only for Vulkan, and always on.
+
+- **The loading screen waits for them,** for 10 seconds at most. "Loading Known Shaders 57 / 312" says how many
+  are there, on Android "Building Known Shaders". Before, the game began while they were still being built, and
+  stood still for each one that it needed. What is not ready in time is built during the game. A pipeline that
+  the driver still has in its own cache should take only a moment. That was not measured, because Mesa's software
+  Vulkan keeps none.
+- Stopping the game or closing the program ends this wait. Only the pipelines that have begun are finished first.
+  Another title in the same game, such as an applet, and a loaded state show no loading screen and do not wait.
+- **What the game needs now goes first.** Before, it waited for all that had been queued earlier. The thread
+  that needs a pipeline builds it itself if no other has begun with it, so nothing can wait for ever.
+- **Closing a game** and loading a state no longer wait until all known pipelines are built, only for the ones
+  that have begun.
+
+Measured with Mesa's software Vulkan on 4 threads, which gives two workers, with a driver that was made to take
+20 ms for each of 300 known pipelines. Middle of three runs:
+
+| | 0.2.0 | Now |
+| --- | --- | --- |
+| Loading screen | 9 ms | 3.5 s |
+| Longest wait for one of 40 that the game then needs | 1753 ms | 3 ms |
+| The same after a loaded state, without a loading screen | 1745 ms | 28 ms |
+| Until all known ones are built, while the game needs 40 of them | 4.8 s | 3.3 s |
+| Closing the game while they are built | 3.4 s | 13 ms |
+| Changing the title while they are built | 2 ms | 18 ms |
+| Longest wait for a new one with an empty list | 28 ms | 28 ms |
+
+A worker that is kept free for what is needed at once was tried as well. With two workers it made the loading
+screen take 7.2 s and gave nothing in return, so all of them build.
+
+- A pipeline that is needed for the first time ever still makes the game wait for the driver. Only the list
+  helps, so only from the second time on.
+- The first start of a game after an update of the driver is the longest one, because the driver builds all of its
+  pipelines again. After an update of Fusion3DS the shaders are translated again, as in 0.2.0. That comes before
+  the 10 seconds begin, and if they come out the same, the driver can still have the pipelines.
+- The driver's own cache is written every five minutes during a game if there is something new, and after a long
+  build at the start, not only when the game ends. The old file stays until the new one is complete.
+- The line about the speed in the log says how long drawing waited: "pipelines made in 420 ms, waited 35 ms for
+  2". What is built in the background counts only for the first number.
+- **Repaired:** a change of the title, as when a game opens an applet, could end the program, because the shaders
+  and pipelines of the old title were still being made while their list and the driver's cache were thrown
+  away. `tests "[.vulkan]"` changes titles with a slow driver. With 0.2.0 it crashes, and the address sanitizer
+  names both places.
+- **Repaired:** when a list is damaged in the middle, a new one takes its place. The pipelines from before the
+  damage that the game used that day were missing in it, so the next start did not know them.
+- Ending the program while known pipelines were built made the next start say "Shader Cache Crash" without
+  loading the game. That now takes two times in a row, so that a driver that crashes each time is still found.
+
+`src/tests/common/build_queue.cpp` tests the queue without graphics, `src/tests/fusion/pipeline_queue.cpp` the
+rest. Its last test runs the whole console: titles and renderers change while a slow driver builds, and each
+picture is the same as before.
+
+The desktop app was run with a small 3DS program of our own, whose 12 known pipelines took 400 ms each. The
+longest refresh of the first ten seconds went from 855 to 160 ms, about as long as any other there, because the
+processor draws. The loading screen took 2.6 s for it. Closing the window during the wait ended the app in 0.5 s,
+with 1.5 s for each pipeline. It was also killed twice in a row during the wait. The third start then showed
+the message, and "Continue" went on and built them all. In a trial that is not among the tests, states of the
+same program were loaded 48 times, one soon after the other, while a slow driver still built. The address
+sanitizer had nothing to report. Lists from 0.2.0 were read and used, and 0.2.0 could read them again afterwards.
+
+Not tried yet with a game, on a real graphics card or on a phone. The Android app compiles. How long the driver
+of a real card takes for a long list is not known.
+
 ## Looks of the screen
 
 A look changes how the finished picture is shown, not what the game draws: a pattern, colors, or both.

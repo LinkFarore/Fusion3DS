@@ -6,6 +6,7 @@
 
 #include <array>
 #include <atomic>
+#include <chrono>
 #include <functional>
 #include <optional>
 #include <span>
@@ -38,6 +39,11 @@ enum class LoadCallbackStage {
 };
 using DiskResourceLoadCallback =
     std::function<void(LoadCallbackStage, std::size_t, std::size_t, const std::string&)>;
+
+/// Fusion3DS: what is built, by its name in the callback, while the loading screen waits for the
+/// pipelines that the game is known to need, and how long it waits at most
+constexpr const char* KnownShaders = "Known Shaders";
+constexpr std::chrono::seconds MostTimeForKnownShaders{10};
 
 class RasterizerInterface {
 public:

@@ -139,6 +139,7 @@ RasterizerVulkan::~RasterizerVulkan() = default;
 
 void RasterizerVulkan::TickFrame() {
     scheduler.WaitWorker();
+    pipeline_cache.TickFrame();
     ++frame;
     if (res_cache.TickFrame()) {
         DropAllShadows();

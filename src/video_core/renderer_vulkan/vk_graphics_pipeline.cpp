@@ -75,37 +75,41 @@ Shader::~Shader() {
 }
 
 GraphicsPipeline::GraphicsPipeline(const Instance& instance_, RenderManager& renderpass_cache_,
-                                   const PipelineInfo& info_, vk::PipelineCache pipeline_cache_,
+                                   const PipelineInfo& info_,
+                                   const vk::UniquePipelineCache& pipeline_cache_,
                                    vk::PipelineLayout layout_, std::array<Shader*, 3> stages_,
-                                   Common::ThreadWorker* worker_)
-    : instance{instance_}, renderpass_cache{renderpass_cache_}, worker{worker_},
+                                   Common::BuildQueue& queue_, const void* group_)
+    : BuildJob{group_}, instance{instance_}, renderpass_cache{renderpass_cache_}, queue{queue_},
       pipeline_layout{layout_}, pipeline_cache{pipeline_cache_}, info{info_}, stages{stages_} {}
 
 GraphicsPipeline::~GraphicsPipeline() = default;
 
-bool GraphicsPipeline::TryBuild(bool wait_built) {
-    // The pipeline is currently being compiled. We can either wait for it
-    // or skip the draw.
-    if (is_pending) {
-        return wait_built;
+bool GraphicsPipeline::TryBuild(Common::BuildPriority priority) {
+    const bool wait_built = priority == Common::BuildPriority::Now;
+    if (IsIdle()) {
+        // If the shaders haven't been compiled yet, we cannot proceed.
+        const bool shaders_pending = std::any_of(stages.begin(), stages.end(), [](Shader* shader) {
+            return shader && !shader->IsDone();
+        });
+        if (!wait_built && shaders_pending) {
+            return false;
+        }
+
+        // Ask the driver if it can give us the pipeline quickly.
+        if (!shaders_pending && instance.IsPipelineCreationCacheControlSupported() && Build(true)) {
+            MarkDone();
+            return true;
+        }
     }
 
-    // If the shaders haven't been compiled yet, we cannot proceed.
-    const bool shaders_pending = std::any_of(
-        stages.begin(), stages.end(), [](Shader* shader) { return shader && !shader->IsDone(); });
-    if (!wait_built && shaders_pending) {
-        return false;
-    }
-
-    // Ask the driver if it can give us the pipeline quickly.
-    if (!shaders_pending && instance.IsPipelineCreationCacheControlSupported() && Build(true)) {
-        return true;
-    }
-
-    // Fallback to (a)synchronous compilation
-    worker->QueueWork([this] { Build(); });
-    is_pending = true;
+    // Fallback to (a)synchronous compilation. If it is in the queue already, it can move forward.
+    // We can either wait for it or skip the draw.
+    queue.Queue(*this, priority);
     return wait_built;
+}
+
+void GraphicsPipeline::Run() {
+    Build(false);
 }
 
 bool GraphicsPipeline::Build(bool fail_on_compile_required) {
@@ -308,7 +312,7 @@ bool GraphicsPipeline::Build(bool fail_on_compile_required) {
     }
 
     const auto start = std::chrono::steady_clock::now();
-    auto result = instance.GetDevice().createGraphicsPipelineUnique(pipeline_cache, pipeline_info);
+    auto result = instance.GetDevice().createGraphicsPipelineUnique(*pipeline_cache, pipeline_info);
     if (result.result == vk::Result::eSuccess) {
         Core::PerfStats::pipelines_made++;
         Core::PerfStats::pipeline_time_us +=
@@ -322,7 +326,6 @@ bool GraphicsPipeline::Build(bool fail_on_compile_required) {
         UNREACHABLE_MSG("Graphics pipeline creation failed!");
     }
 
-    MarkDone();
     return true;
 }
 

@@ -4,6 +4,9 @@
 
 #include <boost/container/static_vector.hpp>
 
+#if defined(ANDROID) && !defined(HAVE_LIBRETRO_VFS)
+#include "common/android_utils.h"
+#endif
 #include "common/common_paths.h"
 #include "common/file_util.h"
 #include "common/logging/log.h"
@@ -12,6 +15,7 @@
 #include "common/settings.h"
 #include "core/core.h"
 #include "core/loader/loader.h"
+#include "core/perf_stats.h"
 #include "video_core/pica/shader_setup.h"
 #include "video_core/renderer_vulkan/pica_to_vk.h"
 #include "video_core/renderer_vulkan/vk_descriptor_update_queue.h"
@@ -87,7 +91,7 @@ PipelineCache::PipelineCache(const Instance& instance_, Scheduler& scheduler_,
     : instance{instance_}, scheduler{scheduler_}, renderpass_cache{renderpass_cache_},
       update_queue{update_queue_},
       num_worker_threads{std::max(std::thread::hardware_concurrency(), 2U) / 2},
-      pipeline_workers{num_worker_threads, "Pipeline workers"},
+      pipeline_queue{num_worker_threads, "Pipeline workers"},
       shader_workers{num_worker_threads, "Shader workers"},
       descriptor_heaps{
           DescriptorHeap{instance, scheduler.GetMasterSemaphore(), BUFFER_BINDINGS, 32},
@@ -147,19 +151,97 @@ void PipelineCache::BuildLayout() {
 }
 
 PipelineCache::~PipelineCache() {
-    pipeline_workers.WaitForRequests();
+    // Fusion3DS: the renderer has finished everything that was recorded, so nothing waits for the
+    // pipelines that are canceled. The shaders go on, because their jobs write the lists.
+    pipeline_queue.CancelAll();
+    pipeline_queue.WaitTasks();
     shader_workers.WaitForRequests();
     SaveDriverPipelineDiskCache();
 }
 
 void PipelineCache::LoadCache(const std::atomic_bool& stop_loading,
-                              const VideoCore::DiskResourceLoadCallback& callback) {
+                              const VideoCore::DiskResourceLoadCallback& callback,
+                              std::chrono::milliseconds most_time) {
+    StopBuilds();
     const bool flag_set = SetCacheLoadFlag(GetProgramID());
     LoadDriverPipelineDiskCache(stop_loading, callback);
     LoadDiskCache(stop_loading, callback);
+    BuildKnownPipelines();
+    // Fusion3DS: not only after they are built. Whoever ends the program while it waits for them
+    // would be told of a crash at the next start, and the game would not begin.
     if (flag_set) {
-        QueueClearCacheLoadFlag(GetProgramID());
+        FileUtil::Delete(GetLoadFlagPath(GetProgramID()));
     }
+    if (callback) {
+        WaitKnownPipelines(stop_loading, callback, most_time);
+    }
+}
+
+void PipelineCache::StopBuilds() {
+    if (!curr_disk_cache) {
+        return;
+    }
+    // This has to be first. What was recorded can wait for a pipeline that is still in the queue,
+    // and the graphics card can draw with one that goes together with its list.
+    scheduler.Finish();
+    current_pipeline = nullptr;
+    pipeline_queue.CancelAll();
+    // Tasks read the driver's cache.
+    pipeline_queue.WaitTasks();
+    // The job of a shader writes to its list, also after the shader is done.
+    shader_workers.WaitForRequests();
+}
+
+void PipelineCache::BuildKnownPipelines() {
+    last_driver_cache_save = std::chrono::steady_clock::now();
+    pipelines_at_last_save = Core::PerfStats::pipelines_made;
+    known_pipelines_to_build = curr_disk_cache->QueueKnownPipelines();
+    if (!Settings::values.use_disk_shader_cache) {
+        return;
+    }
+    const std::string flag_path = GetBuildFlagPath(GetProgramID());
+    if (known_pipelines_to_build == 0) {
+        FileUtil::Delete(flag_path);
+        return;
+    }
+    {
+        constexpr u8 Now = 1;
+        FileUtil::IOFile file{flag_path, "ab"};
+        file.WriteObject(Now);
+    }
+    pipeline_queue.WhenGroupEnds(
+        curr_disk_cache.get(),
+        [this, flag_path, cache = *driver_pipeline_cache, path = GetDriverCachePath(),
+         time_before = Core::PerfStats::pipeline_time_us.load()](bool are_done) {
+            FileUtil::Delete(flag_path);
+            // When the driver took long, as after an update of it, the next start should not take
+            // as long again, no matter how the program ends.
+            constexpr u64 LongTime = 1'000'000;
+            if (cache && are_done && Core::PerfStats::pipeline_time_us - time_before > LongTime) {
+                WriteDriverCache(cache, path);
+            }
+        });
+}
+
+void PipelineCache::WaitKnownPipelines(const std::atomic_bool& stop_loading,
+                                       const VideoCore::DiskResourceLoadCallback& callback,
+                                       std::chrono::milliseconds most_time) {
+    if (known_pipelines_to_build == 0) {
+        return;
+    }
+    const auto start = std::chrono::steady_clock::now();
+    std::size_t ready = 0;
+    pipeline_queue.WaitGroup(curr_disk_cache.get(), start + most_time, stop_loading,
+                             [&](std::size_t left) {
+                                 ready = known_pipelines_to_build - left;
+                                 callback(VideoCore::LoadCallbackStage::Build, ready,
+                                          known_pipelines_to_build, VideoCore::KnownShaders);
+                             });
+    LOG_INFO(Render_Vulkan, "{} of {} known pipelines were ready at the start, after {} ms", ready,
+             known_pipelines_to_build,
+             std::chrono::duration_cast<std::chrono::milliseconds>(
+                 std::chrono::steady_clock::now() - start)
+                 .count());
 }
 
 void PipelineCache::SwitchCache(u64 title_id, const std::atomic_bool& stop_loading,
@@ -184,6 +266,7 @@ void PipelineCache::SwitchCache(u64 title_id, const std::atomic_bool& stop_loadi
 
     LOG_INFO(Render_Vulkan, "Switching pipeline cache to title_id={:016X}", title_id);
 
+    StopBuilds();
     const bool flag_set = SetCacheLoadFlag(title_id);
 
     // Save current driver cache, if one was loaded, update program ID and load the new driver cache
@@ -195,14 +278,22 @@ void PipelineCache::SwitchCache(u64 title_id, const std::atomic_bool& stop_loadi
 
     // Switch the disk shader cache after driver cache is switched
     SwitchDiskCache(title_id, stop_loading, callback);
+    BuildKnownPipelines();
     if (flag_set) {
-        QueueClearCacheLoadFlag(title_id);
+        FileUtil::Delete(GetLoadFlagPath(title_id));
     }
 }
 
 bool PipelineCache::LoadCacheCrashed(u64 title_id) const {
-    return Settings::values.use_disk_shader_cache && !load_flag_titles.contains(title_id) &&
-           FileUtil::Exists(GetLoadFlagPath(title_id));
+    if (!Settings::values.use_disk_shader_cache || load_flag_titles.contains(title_id)) {
+        return false;
+    }
+    // Fusion3DS: a player may end the program while the known pipelines are built. It is a crash
+    // of the driver only if that happens twice in a row.
+    constexpr u64 MostTimes = 1;
+    const std::string build_flag = GetBuildFlagPath(title_id);
+    return FileUtil::Exists(GetLoadFlagPath(title_id)) ||
+           (FileUtil::Exists(build_flag) && FileUtil::GetSize(build_flag) > MostTimes);
 }
 
 bool PipelineCache::SetCacheLoadFlag(u64 title_id) {
@@ -219,15 +310,19 @@ bool PipelineCache::SetCacheLoadFlag(u64 title_id) {
     return true;
 }
 
-void PipelineCache::QueueClearCacheLoadFlag(u64 title_id) {
-    pipeline_workers.QueueWork([path = GetLoadFlagPath(title_id), disk_cache = curr_disk_cache] {
-        disk_cache->WaitLoadCachedPipelines();
-        FileUtil::Delete(path);
-    });
-}
-
 std::string PipelineCache::GetLoadFlagPath(u64 title_id) const {
     return fmt::format("{}{:016X}-loading.flag", GetPipelineCacheDir(), title_id);
+}
+
+std::string PipelineCache::GetBuildFlagPath(u64 title_id) const {
+    return fmt::format("{}{:016X}-building.flag", GetPipelineCacheDir(), title_id);
+}
+
+std::string PipelineCache::GetDriverCachePath() const {
+    // Include both device info and program id in cache path to handle both GPU changes and
+    // different games
+    return fmt::format("{}{:016X}-{:X}{:X}.bin", GetPipelineCacheDir(), GetProgramID(),
+                       instance.GetVendorID(), instance.GetDeviceID());
 }
 
 void PipelineCache::LoadDriverPipelineDiskCache(
@@ -268,12 +363,10 @@ void PipelineCache::LoadDriverPipelineDiskCache(
     }
 
     // Try to load existing pipeline cache for this game/device combination
-    const auto cache_dir = GetPipelineCacheDir();
-    const u32 vendor_id = instance.GetVendorID();
-    const u32 device_id = instance.GetDeviceID();
     const u64 program_id = GetProgramID();
-    const auto cache_file_path =
-        fmt::format("{}{:016X}-{:X}{:X}.bin", cache_dir, program_id, vendor_id, device_id);
+    const auto cache_file_path = GetDriverCachePath();
+    // Fusion3DS: the program ended while it wrote this one.
+    FileUtil::Delete(cache_file_path + ".new");
 
     std::vector<u8> cache_data;
     FileUtil::IOFile cache_file{cache_file_path, "rb"};
@@ -315,27 +408,65 @@ void PipelineCache::SaveDriverPipelineDiskCache() {
         return;
     }
 
-    const auto cache_dir = GetPipelineCacheDir();
-    const u32 vendor_id = instance.GetVendorID();
-    const u32 device_id = instance.GetDeviceID();
-    const u64 program_id = GetProgramID();
-    // Include both device info and program id in cache path to handle both GPU changes and
-    // different games
-    const auto cache_file_path =
-        fmt::format("{}{:016X}-{:X}{:X}.bin", cache_dir, program_id, vendor_id, device_id);
+    WriteDriverCache(*driver_pipeline_cache, GetDriverCachePath());
+}
 
-    FileUtil::IOFile cache_file{cache_file_path, "wb"};
+void PipelineCache::WriteDriverCache(vk::PipelineCache cache, const std::string& path) {
+    std::scoped_lock lock{driver_cache_file_mutex};
+    std::vector<u8> cache_data;
+    try {
+        cache_data = instance.GetDevice().getPipelineCacheData(cache);
+    } catch (const vk::SystemError& err) {
+        LOG_ERROR(Render_Vulkan, "Failed to read the pipeline cache: {}", err.what());
+        return;
+    }
+    if (cache_data.empty()) {
+        return;
+    }
+
+    // The old file stays until all of the new one is written. This does not wait until the drive
+    // has it (fsync), unlike save states and play times do. It is written during the game and at
+    // each change of the title, and if the power fails, the driver only has to build again.
+#if defined(ANDROID) && !defined(HAVE_LIBRETRO_VFS)
+    const bool replace = AndroidUtils::CanUseRawFS();
+#else
+    constexpr bool replace = true;
+#endif
+    const auto written_path = replace ? path + ".new" : path;
+    FileUtil::IOFile cache_file{written_path, "wb"};
     if (!cache_file.IsOpen()) {
         LOG_ERROR(Render_Vulkan, "Unable to open pipeline cache for writing");
         return;
     }
-
-    const vk::Device device = instance.GetDevice();
-    const auto cache_data = device.getPipelineCacheData(*driver_pipeline_cache);
-    if (cache_file.WriteBytes(cache_data.data(), cache_data.size()) != cache_data.size()) {
+    bool written =
+        cache_file.WriteBytes(cache_data.data(), cache_data.size()) == cache_data.size() &&
+        cache_file.Flush();
+    written = cache_file.Close() && written;
+    if (!written) {
         LOG_ERROR(Render_Vulkan, "Error during pipeline cache write");
+    }
+    if (replace && (!written || !FileUtil::Rename(written_path, path))) {
+        FileUtil::Delete(written_path);
+    }
+}
+
+void PipelineCache::TickFrame(std::chrono::seconds time_between_saves) {
+    const auto now = std::chrono::steady_clock::now();
+    if (now - last_driver_cache_save < time_between_saves) {
         return;
     }
+    const u32 pipelines = Core::PerfStats::pipelines_made;
+    if (pipelines == pipelines_at_last_save || !Settings::values.use_disk_shader_cache ||
+        !driver_pipeline_cache) {
+        return;
+    }
+    last_driver_cache_save = now;
+    pipelines_at_last_save = pipelines;
+    // The handle and the title are those of now. SwitchCache waits for the task before it replaces
+    // them. The driver may build others while it is read.
+    pipeline_queue.QueueTask([this, cache = *driver_pipeline_cache, path = GetDriverCachePath()] {
+        WriteDriverCache(cache, path);
+    });
 }
 
 void PipelineCache::LoadDiskCache(const std::atomic_bool& stop_loading,
@@ -414,7 +545,8 @@ bool PipelineCache::BindPipeline(PipelineInfo& info, bool wait_built) {
     }
 
     GraphicsPipeline* const pipeline = curr_disk_cache->GetPipeline(info);
-    if (!pipeline->IsDone() && !pipeline->TryBuild(wait_built)) {
+    if (!pipeline->IsDone() && !pipeline->TryBuild(wait_built ? Common::BuildPriority::Now
+                                                              : Common::BuildPriority::Soon)) {
         return false;
     }
 
@@ -523,7 +655,9 @@ bool PipelineCache::BindPipeline(PipelineInfo& info, bool wait_built) {
 
         if (pipeline_dirty) {
             if (!pipeline->IsDone()) {
+                const auto start = std::chrono::steady_clock::now();
                 pipeline->WaitDone();
+                Core::PerfStats::AddPipelineWait(std::chrono::steady_clock::now() - start);
             }
             cmdbuf.bindPipeline(vk::PipelineBindPoint::eGraphics, pipeline->Handle());
         }

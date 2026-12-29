@@ -94,6 +94,8 @@ public:
     /// Lets the renderer notice settings that changed, like the program does after its window
     /// for the settings closed.
     void ApplySettings();
+    /// Has the console make its renderer anew. The window stays.
+    void RecreateRenderer();
     /// Gives all settings about the layout, the colors, the look and the effects their defaults.
     void ResetSettings();
 

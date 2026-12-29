@@ -1,5 +1,6 @@
 add_executable(tests
     common/bit_field.cpp
+    common/build_queue.cpp
     common/file_util.cpp
     common/param_package.cpp
     common/play_time_manager.cpp
@@ -28,6 +29,7 @@ add_executable(tests
     fusion/picture_bench_vk.cpp
     fusion/picture_bench_window.h
     fusion/presets.cpp
+    fusion/pipeline_queue.cpp
     fusion/screen_look.cpp
     fusion/screen_look_drawing.cpp
     fusion/slow_game.cpp
