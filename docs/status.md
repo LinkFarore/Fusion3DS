@@ -701,6 +701,63 @@ game that causes this on every refresh of the screen is slow however fast the ca
   what plain copies give. They need a graphics card with Vulkan or lavapipe: `tests "[.vulkan]"`. Some also run
   with OpenGL: `tests "[.opengl]"`.
 
+## Known shaders with Vulkan
+
+Before the graphics card can draw something in a new way, its driver has to build a pipeline for it, and the game
+waits meanwhile. Which pipelines a game has used is kept in a list, and they are built when the game starts
+again. All of this is only for Vulkan, and always on.
+
+- **The loading screen waits for them,** for 10 seconds at most. "Loading Known Shaders 57 / 312" says how many
+  are there, on Android "Building Known Shaders". Before, the game began while they were still being built, and
+  stood still for each one that it needed. What is not ready in time is built during the game. If the driver
+  still has all of them, there is next to nothing to wait for.
+- Stopping the game or closing the program ends this wait at once. Another title in the same game, such as an
+  applet, and a loaded state show no loading screen and do not wait.
+- **What the game needs now goes first.** Before, it waited for all that had been queued earlier. The thread
+  that needs a pipeline builds it itself if no other has begun with it, so nothing can wait for ever.
+- **Closing a game** and loading a state no longer wait until all known pipelines are built, only for the ones
+  that have begun.
+
+Measured with Mesa's software Vulkan on 4 threads, which gives two workers, with a driver that was made to take
+20 ms for each of 300 known pipelines. Middle of three runs:
+
+| | 0.2.0 | Now |
+| --- | --- | --- |
+| Loading screen | 9 ms | 3.5 s |
+| Longest wait for one of 40 that the game then needs | 1753 ms | 3 ms |
+| The same after a loaded state, without a loading screen | 1745 ms | 28 ms |
+| Until all known ones are built, while the game needs 40 of them | 4.8 s | 3.3 s |
+| Closing the game while they are built | 3.4 s | 13 ms |
+| Changing the title while they are built | 2 ms | 18 ms |
+| Longest wait for a new one with an empty list | 28 ms | 28 ms |
+
+A worker that is kept free for what is needed at once was tried as well. With two workers it made the loading
+screen take 7.2 s and gave nothing in return, so all of them build.
+
+- A pipeline that is needed for the first time ever still makes the game wait for the driver. Only the list
+  helps, so only from the second time on.
+- The first start of each game after an update of Fusion3DS or of the driver is the longest one, because all is
+  built again.
+- The driver's own cache is written every five minutes during a game if there is something new, and after a long
+  build at the start, not only when the game ends. The old file stays until the new one is complete.
+- The line about the speed in the log says how long drawing waited: "pipelines made in 420 ms, waited 35 ms for
+  2". What is built in the background counts only for the first number.
+- **Repaired:** a change of the title, as when a game opens an applet, could end the program, because the shaders
+  and pipelines of the old title were still being made while their list and the driver's cache were thrown
+  away. `tests "[.vulkan]"` changes titles with a slow driver. With 0.2.0 it crashes, and the address sanitizer
+  names both places.
+- **Repaired:** when a list is damaged in the middle, a new one takes its place. The pipelines from before the
+  damage that the game used that day were missing in it, so the next start did not know them.
+- Ending the program while known pipelines were built made the next start say "Shader Cache Crash" without
+  loading the game. That now takes two times in a row, so that a driver that crashes each time is still found.
+
+`src/tests/common/build_queue.cpp` tests the queue without graphics, `src/tests/fusion/pipeline_queue.cpp` the
+rest. Its last test runs the whole console: titles and renderers change while a slow driver builds, and each
+picture is the same as before.
+
+Not tried yet with a game, on a real graphics card or on a phone. How long the driver of a real card takes for a
+long list is not known.
+
 ## Looks of the screen
 
 A look changes how the finished picture is shown, not what the game draws: a pattern, colors, or both.
