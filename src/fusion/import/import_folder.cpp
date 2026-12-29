@@ -11,6 +11,7 @@
 #include "common/file_util.h"
 #include "fusion/import/import_files.h"
 #include "fusion/import/import_folder.h"
+#include "fusion/mii/mii_file.h"
 
 namespace fs = std::filesystem;
 
@@ -22,6 +23,10 @@ namespace {
 constexpr std::string_view ZeroId = "00000000000000000000000000000000";
 /// The save of the console with its settings. The emulator makes one as soon as it needs a name.
 constexpr std::string_view ConsoleSettingsId = "00010017";
+
+/// Extra data of the console with its Miis and Play Coins. A console makes both when it starts.
+constexpr std::string_view MiiFolderId = "f000000b";
+constexpr std::string_view MiiFileName = "CFL_DB.dat";
 
 /// Larger saves are not compared, and count as different. Most are smaller than 1 MB.
 constexpr u64 MostToCompare = 64 << 20;
@@ -332,6 +337,54 @@ private:
                 [](const std::string& name) { return name == "nintendo 3ds"; });
     }
 
+    /// We nearly always have files there, but often no Miis. So each file is looked at by itself.
+    void MiiFolder(const fs::path& from, const fs::path& to, const std::string& name) {
+        const fs::path miis = FromText("user") / FromText(MiiFileName);
+        const auto read = [](const fs::path& path) {
+            const std::string text = ReadText(path).value_or(std::string{});
+            return std::vector<u8>(text.begin(), text.end());
+        };
+        const auto theirs_read = read(from / miis);
+        const bool has_miis = MiiFile::IsWhole(theirs_read) && MiiFile::HasMiis(theirs_read);
+        if (IsThere(from / miis) && !MiiFile::IsWhole(theirs_read)) {
+            Tell(from / miis, Reason::CannotRead, 0);
+        }
+        if (!HasFiles(to)) {
+            plan.brings_miis = has_miis; // With the whole folder
+            return;
+        }
+        const fs::path our_user = OurPath(to, "user");
+        for (const fs::path& file : Names(from / "user")) {
+            if (file != miis.filename() && !IsAside(file) && !IsThere(OurPath(our_user, file))) {
+                Add(Kind::SystemSave, 0, from / "user" / file, our_user,
+                    name + "/user/" + ToText(file), true);
+            }
+        }
+        if (!has_miis || !Goes()) {
+            return;
+        }
+        Item item{.kind = Kind::Miis};
+        item.name = name + "/user/" + std::string{MiiFileName};
+        item.from = from / miis;
+        item.to = OurPath(our_user, miis.filename());
+        item.whole = true;
+        item.bytes = theirs_read.size();
+        item.files = 1;
+        std::error_code error;
+        item.time = fs::last_write_time(item.from, error);
+        if (IsShared(item.to)) {
+            item.state = State::Shared;
+        } else if (const auto ours_read = read(item.to); MiiFile::IsWhole(ours_read)) {
+            const auto merged = MiiFile::Merge(ours_read, theirs_read);
+            plan.miis_without_room = merged.left_out;
+            item.state = merged.added != 0      ? State::New
+                         : merged.left_out != 0 ? State::Kept
+                                                : State::Same;
+        }
+        plan.brings_miis = item.state == State::New;
+        plan.items.push_back(std::move(item));
+    }
+
     void Nand() {
         const fs::path id = FromText(ZeroId);
         const fs::path data = FromText("data");
@@ -344,6 +397,11 @@ private:
         // Of the console as well, but by two numbers
         for (const fs::path& first : Names(from / "extdata")) {
             for (const fs::path& second : Names(from / "extdata" / first)) {
+                if (Lower(ToText(second)) == MiiFolderId) {
+                    MiiFolder(from / "extdata" / first / second,
+                              OurPath(OurPath(to / "extdata", first), second),
+                              "nand/extdata/" + ToText(first) + '/' + ToText(second));
+                }
                 Add(Kind::SystemSave, 0, from / "extdata" / first / second,
                     OurPath(to / "extdata", first),
                     "nand/extdata/" + ToText(first) + '/' + ToText(second), true);
@@ -624,6 +682,7 @@ Section SectionOf(Kind kind) {
     case Kind::ExtraData:
     case Kind::ConsoleSettings:
     case Kind::SystemSave:
+    case Kind::Miis:
     case Kind::PlayTime:
         return Section::Saves;
     case Kind::Cheats:

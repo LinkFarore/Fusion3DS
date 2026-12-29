@@ -154,6 +154,12 @@ time, also for the folder of a portable copy. `src/fusion/import` does the work,
 - Somebody new gets all settings of Azahar. For somebody who has changed a setting in Fusion3DS or has
   favorites, the boxes for controls and graphics are there, but not ticked. Folders with games are
   added to ours.
+- Miis come over one by one if there are some here. Theirs go to free places, ours stay where they are, and a
+  Mii that is in both does not come twice. A console has room for 100, so if some have to stay behind, the end
+  says how many. The file from before is kept beside the new one, as `CFL_DB.dat.before-` and the date. Until
+  0.2.0 no Mii came over, except into an empty folder, because each console has a file for them from its first
+  start on. If the name and settings of the console here are kept, the Miis count as made on another console,
+  and games such as Tomodachi Life can refuse those that may not be copied. The window says so.
 - *Later*, Cancel or closing the window let the question come again at the next start, and so does a
   missing drive with saves. *No, Thanks* does not.
 
@@ -168,7 +174,8 @@ same tests pass in Wine, with paths longer than 260 letters. Wine cannot make li
 not tried there.
 
 Known limits: a save of the console that both have, such as its list of friends, stays ours without
-a question. Saves larger than 64 MB are not compared, so they are offered also if they are the same.
+a question. Play Coins stay ours, too. If there are Miis on both sides, the player's own Mii from there is
+an ordinary one here. Saves larger than 64 MB are not compared, so they are offered also if they are the same.
 Our extra data stays beside the save from Azahar if Azahar has none for that game. Whether Azahar is
 running is known only on this computer and by the name of its program. Azahar's Flatpak is found
 only if Fusion3DS may read `~/.var/app`. An encrypted game stays encrypted. Not tested on a Mac yet.

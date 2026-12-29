@@ -67,7 +67,8 @@ enum class Kind {
     Save,            ///< Of a game
     ExtraData,       ///< What a game keeps beside its save
     ConsoleSettings, ///< The name, birthday and language of the console
-    SystemSave,      ///< Other saves of the console, with Miis and friends
+    SystemSave,      ///< Other saves of the console, such as the list of friends
+    Miis,            ///< Come over one by one if we have some ourselves
     PlayTime,        ///<
     Cheats,          ///<
     GameSettings,    ///<
@@ -144,6 +145,8 @@ struct Plan {
     SettingsContents settings;
     std::size_t states = 0;      ///< Save states, which stay behind
     bool ours_has_saves = false; ///< Somebody has played here, whether the same games or others
+    bool brings_miis = false;    ///< In whatever item
+    std::size_t miis_without_room = 0; ///< A console has 100 at most
     std::vector<Problem> problems;
 
     /// How many of a kind there are in a state

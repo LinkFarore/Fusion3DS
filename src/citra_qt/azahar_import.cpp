@@ -74,6 +74,7 @@ QStringList Names(const Numbers& numbers, bool brief) {
         add(Kind::ConsoleSettings, AzaharImportDialog::tr("name and settings of the console"), {});
         add(Kind::SystemSave, AzaharImportDialog::tr("1 save of the console"),
             AzaharImportDialog::tr("%1 saves of the console"));
+        add(Kind::Miis, AzaharImportDialog::tr("Miis"), {});
         add(Kind::PlayTime, AzaharImportDialog::tr("play times"), {});
     }
     add(Kind::Title, AzaharImportDialog::tr("1 installed game, update or DLC"),
@@ -595,9 +596,16 @@ void AzaharImportDialog::ShowChoices() {
             }
             ticked = ticked || (item.kind == Kind::Save && item.state == State::New);
         }
-        Row row = AddRow(
-            name, tr("%1: %2\nYours: %3").arg(SourceName(), TimeText(time), TimeText(our_time)), {},
-            true, ticked);
+        QString detail =
+            tr("%1: %2\nYours: %3").arg(SourceName(), TimeText(time), TimeText(our_time));
+        if (title_id == console && plan.brings_miis) {
+            detail +=
+                QLatin1Char('\n') +
+                tr("With yours, the Miis from %1 count as made on another console. Some games, "
+                   "such as Tomodachi Life, can then refuse them.")
+                    .arg(SourceName());
+        }
+        Row row = AddRow(name, detail, {}, true, ticked);
         row.items = std::move(items);
         both.push_back(std::move(row));
     }
@@ -809,8 +817,16 @@ void AzaharImportDialog::ShowResult(const Outcome& outcome,
     problems.insert(problems.end(), settings_problems.begin(), settings_problems.end());
     // What could not be looked into has not been tried
     problems.insert(problems.end(), plan.problems.begin(), plan.problems.end());
-    if (!problems.empty()) {
+    const bool some_miis_left =
+        plan.miis_without_room != 0 && std::ranges::any_of(plan.items, [](const Item& item) {
+            return item.kind == Kind::Miis &&
+                   (item.state == State::Done || item.state == State::Kept);
+        });
+    if (!problems.empty() || some_miis_left) {
         QStringList lines;
+        if (some_miis_left) {
+            lines += tr("%1 Miis, because a console has room for 100").arg(plan.miis_without_room);
+        }
         for (const Problem& problem : problems) {
             if (static_cast<std::size_t>(lines.size()) == MostProblems) {
                 lines += tr("%1 more, which are in the log").arg(problems.size() - MostProblems);
