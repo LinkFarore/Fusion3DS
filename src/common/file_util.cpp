@@ -6,11 +6,15 @@
 // Licensed under GPLv2 or any later version
 // Refer to the misc/licenses/gplv2.txt file included.
 
+#include <algorithm>
 #include <array>
+#include <chrono>
+#include <cstring>
 #include <fstream>
 #include <limits>
 #include <memory>
 #include <sstream>
+#include <thread>
 #include <unordered_map>
 #include <boost/iostreams/device/file_descriptor.hpp>
 #include <boost/iostreams/stream.hpp>
@@ -438,6 +442,82 @@ bool Rename(const std::string& srcFullPath, const std::string& destFullPath) {
     LOG_ERROR(Common_Filesystem, "failed {} --> {}: {}", srcFullPath, destFullPath,
               GetLastErrorMsg());
     return false;
+}
+
+static bool WriteParts(IOFile& file, std::initializer_list<std::span<const u8>> parts) {
+    return std::ranges::all_of(parts, [&file](std::span<const u8> part) {
+        return file.WriteBytes(part.data(), part.size()) == part.size();
+    });
+}
+
+/// Whether the file holds exactly these bytes
+static bool HoldsParts(const std::string& path, std::initializer_list<std::span<const u8>> parts) {
+    IOFile file(path, "rb");
+    u64 size = 0;
+    for (const auto part : parts) {
+        size += part.size();
+    }
+    if (!file.IsOpen() || file.GetSize() != size) {
+        return false;
+    }
+    std::vector<u8> block(1024 * 1024);
+    for (auto part : parts) {
+        while (!part.empty()) {
+            const std::size_t length = std::min(block.size(), part.size());
+            if (file.ReadBytes(block.data(), length) != length ||
+                std::memcmp(block.data(), part.data(), length) != 0) {
+                return false;
+            }
+            part = part.subspan(length);
+        }
+    }
+    return true;
+}
+
+bool ReplaceFile(const std::string& path, std::initializer_list<std::span<const u8>> parts) {
+#if defined(ANDROID) && !defined(HAVE_LIBRETRO_VFS)
+    if (!AndroidUtils::CanUseRawFS()) {
+        // It is not known what such a folder does when a file is renamed to one that is there.
+        IOFile file(path, "wb");
+        const bool written = file.IsOpen() && WriteParts(file, parts) && file.Flush();
+        return file.Close() && written;
+    }
+#endif
+    const std::string beside = path + ".new";
+    IOFile file(beside, "wb");
+    if (!file.IsOpen()) {
+        LOG_ERROR(Common_Filesystem, "Could not open {}: {}", beside, GetLastErrorMsg());
+        return false;
+    }
+    const auto fail = [&beside](const char* step) {
+        LOG_ERROR(Common_Filesystem, "Could not {} {}: {}", step, beside, GetLastErrorMsg());
+        Delete(beside);
+        return false;
+    };
+
+    bool written = WriteParts(file, parts) && file.Flush();
+#ifdef _WIN32
+    written = written && _commit(file.GetFd()) == 0;
+#else
+    written = written && fsync(file.GetFd()) == 0;
+#endif
+    written = file.Close() && written;
+    if (!written) {
+        return fail("write");
+    }
+    if (!HoldsParts(beside, parts)) {
+        return fail("read back");
+    }
+#ifdef _WIN32
+    // A virus scanner, or the window that reads the slots, can hold the file for a moment.
+    for (int i = 1; i < 20; ++i) {
+        if (Rename(beside, path)) {
+            return true;
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(50));
+    }
+#endif
+    return Rename(beside, path) || fail("rename");
 }
 
 bool Copy(const std::string& srcFilename, const std::string& destFilename) {

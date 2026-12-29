@@ -8,6 +8,7 @@
 #include <fmt/ranges.h>
 #include "common/archives.h"
 #include "common/file_util.h"
+#include "common/literals.h"
 #include "common/logging/log.h"
 #include "common/scm_rev.h"
 #include "common/swap.h"
@@ -37,6 +38,33 @@ static_assert(sizeof(CSTHeader) == 256, "CSTHeader should be 256 bytes");
 #pragma pack(pop)
 
 constexpr std::array<u8, 4> header_magic_bytes{{'C', 'S', 'T', 0x1B}};
+
+constexpr const char* DAMAGED_STATE_ERROR =
+    "This save state is damaged, or it was not saved completely.";
+
+/// Fusion3DS: unpacks a state, or returns nothing if it is damaged. A state holds at most 256 MiB
+/// of main memory, 6 MiB of video memory and little else. A damaged file can claim any size, and
+/// that much would be reserved before the first byte is read.
+static std::vector<u8> UnpackState(std::span<const u8> packed) {
+    using namespace Common::Literals;
+    // Both error values of this function are far above the limit as well.
+    if (Common::Compression::GetDecompressedSize(packed) > 1_GiB) {
+        LOG_ERROR(Core, "The size in the save state cannot be right");
+        return {};
+    }
+    return Common::Compression::DecompressDataZSTD(packed);
+}
+
+/// Fusion3DS: what the player reads when a state could not be written
+static std::string WriteError([[maybe_unused]] bool slot_had_one) {
+    const std::string error = "The save state could not be written. The drive may be full.";
+#if defined(ANDROID) && !defined(HAVE_LIBRETRO_VFS)
+    if (!AndroidUtils::CanUseRawFS()) {
+        return error; // It is written over the old one there, see ReplaceFile
+    }
+#endif
+    return slot_had_one ? error + " The older one in this slot is still there." : error;
+}
 
 static std::string GetSaveStatePath(u64 program_id, u64 movie_id, u32 slot) {
     if (movie_id) {
@@ -153,6 +181,7 @@ void System::SaveState(u32 slot) const {
         }
     }
 
+    const auto start = std::chrono::steady_clock::now();
     std::ostringstream sstream{std::ios_base::binary};
     // Serialize
     oarchive oa{sstream};
@@ -160,17 +189,10 @@ void System::SaveState(u32 slot) const {
 
     const std::string& str{sstream.str()};
     const auto data = std::span<const u8>{reinterpret_cast<const u8*>(str.data()), str.size()};
-    auto buffer = Common::Compression::CompressDataZSTDDefault(data);
-
-    const u64 movie_id = movie.GetCurrentMovieID();
-    const auto path = GetSaveStatePath(title_id, movie_id, slot);
-    if (!FileUtil::CreateFullPath(path)) {
-        throw std::runtime_error("Could not create path " + path);
-    }
-
-    FileUtil::IOFile file(path, "wb");
-    if (!file) {
-        throw std::runtime_error("Could not open file " + path);
+    // Fusion3DS: with a checksum, so that a file that has changed is refused
+    const auto buffer = Common::Compression::CompressDataZSTDDefault(data, true);
+    if (buffer.empty()) {
+        throw std::runtime_error("The save state could not be made. Please try again.");
     }
 
     CSTHeader header{};
@@ -188,10 +210,21 @@ void System::SaveState(u32 slot) const {
     std::memcpy(header.build_name.data(), build_fullname.c_str(),
                 std::min(build_fullname.length(), sizeof(header.build_name) - 1));
 
-    if (file.WriteBytes(&header, sizeof(header)) != sizeof(header) ||
-        file.WriteBytes(buffer.data(), buffer.size()) != buffer.size()) {
-        throw std::runtime_error("Could not write to file " + path);
+    // Fusion3DS: the old state in this slot goes only when the new one is completely there.
+    const u64 movie_id = movie.GetCurrentMovieID();
+    const auto path = GetSaveStatePath(title_id, movie_id, slot);
+    const bool slot_had_one = FileUtil::Exists(path);
+    const auto made = std::chrono::steady_clock::now();
+    const std::span header_bytes{reinterpret_cast<const u8*>(&header), sizeof(header)};
+    if (!FileUtil::CreateFullPath(path) || !FileUtil::ReplaceFile(path, {header_bytes, buffer})) {
+        LOG_ERROR(Core, "Could not write the save state {}", path);
+        throw std::runtime_error(WriteError(slot_had_one));
     }
+    using std::chrono::duration_cast, std::chrono::milliseconds;
+    LOG_INFO(Core, "State of {} KiB made in {} ms, written in {} ms",
+             (sizeof(header) + buffer.size()) / 1024,
+             duration_cast<milliseconds>(made - start).count(),
+             duration_cast<milliseconds>(std::chrono::steady_clock::now() - made).count());
 }
 
 void System::LoadState(u32 slot) {
@@ -211,9 +244,12 @@ void System::LoadState(u32 slot) {
 
     std::vector<u8> decompressed;
     {
-        std::vector<u8> buffer(FileUtil::GetSize(path) - sizeof(CSTHeader));
-
         FileUtil::IOFile file(path, "rb");
+        const u64 size = file.GetSize();
+        if (size < sizeof(CSTHeader)) { // RunLoop has asked before, but the file may have changed
+            throw std::runtime_error(DAMAGED_STATE_ERROR);
+        }
+        std::vector<u8> buffer(size - sizeof(CSTHeader));
 
         // load header
         CSTHeader header;
@@ -232,7 +268,7 @@ void System::LoadState(u32 slot) {
         if (file.ReadBytes(buffer.data(), buffer.size()) != buffer.size()) {
             throw std::runtime_error("Could not read from file at " + path);
         }
-        decompressed = Common::Compression::DecompressDataZSTD(buffer);
+        decompressed = UnpackState(buffer);
     }
     RestoreState(std::move(decompressed));
 }
@@ -243,7 +279,7 @@ void System::RestoreState(std::vector<u8> data) {
         throw std::runtime_error(LLE_AUDIO_ERROR);
     }
     if (data.empty()) {
-        throw std::runtime_error("This save state is damaged, or it was not saved completely.");
+        throw std::runtime_error(DAMAGED_STATE_ERROR);
     }
 
     std::istringstream sstream{std::string{reinterpret_cast<char*>(data.data()), data.size()},
@@ -336,8 +372,7 @@ bool System::LoadStateBuffer(std::vector<u8> buffer) {
         return false;
     }
 
-    std::vector<u8> state(buffer.begin() + sizeof(CSTHeader), buffer.end());
-    RestoreState(Common::Compression::DecompressDataZSTD(state));
+    RestoreState(UnpackState(std::span{buffer}.subspan(sizeof(CSTHeader))));
 
     return true;
 }

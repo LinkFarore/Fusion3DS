@@ -14,6 +14,7 @@ add_executable(tests
     core/memory/memory.cpp
     core/memory/vm_manager.cpp
     core/savestate.cpp
+    core/test_console.h
     fusion/import_folder.cpp
     fusion/launcher_arrangement.cpp
     fusion/launcher_files.cpp

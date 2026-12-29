@@ -504,9 +504,15 @@ did the same in the desktop app with Vulkan, OpenGL and the Software renderer, a
   Software renderer a message says that there are no screenshots.
 - An applet that opens in a game for the New 3DS, such as the real keyboard, no longer leaves the game with the
   applet's CPU speed.
-- Known limit: the file of a state has no checksum. If single bytes in it changed and it still unpacks, the
-  state may load and the game may then crash. The format stays as it is, so that older states of the same build
-  still load.
+- A state is written beside the old one, sent to the drive, read back and compared, and only then takes its
+  place. If the program or the PC dies on the way, or the drive is full, the older state in the slot is still
+  there. The message about a state that could not be saved says so. Before, the old state was cut to nothing
+  first. The game stands still for about as long as the drive needs for that. The log has the times.
+  `src/tests/common/file_util.cpp` kills a program 30 times while it writes, and gives it a full drive.
+- A new state has a checksum. If any bit of its data changed, it is refused and the game goes on. States of the
+  same build without one load as before. A file that says it needs more than 1 GB unpacked is refused, too.
+- Known limit: on Android, if the app may use its folder only through the system's file picker, a state is still
+  written in place of the old one.
 - Known limit: homebrew without a title ID, such as most `.3dsx` files, can save states on the desktop, but the
   menu does not offer them for loading.
 - Not tried on a phone: the Android app has the same guard around the picture during a load. It compiles.

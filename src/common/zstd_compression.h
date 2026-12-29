@@ -24,20 +24,24 @@ namespace Common::Compression {
  *
  * @param source the uncompressed source memory region.
  * @param compression_level the used compression level. Should be between 1 and 22.
+ * @param checksum Fusion3DS: whether to add a checksum. Unpacking then fails if a byte has changed.
  *
  * @return the compressed data.
  */
-[[nodiscard]] std::vector<u8> CompressDataZSTD(std::span<const u8> source, s32 compression_level);
+[[nodiscard]] std::vector<u8> CompressDataZSTD(std::span<const u8> source, s32 compression_level,
+                                               bool checksum = false);
 
 /**
  * Compresses a source memory region with Zstandard with the default compression level and returns
  * the compressed data in a vector.
  *
  * @param source the uncompressed source memory region.
+ * @param checksum Fusion3DS: whether to add a checksum. Unpacking then fails if a byte has changed.
  *
  * @return the compressed data.
  */
-[[nodiscard]] std::vector<u8> CompressDataZSTDDefault(std::span<const u8> source);
+[[nodiscard]] std::vector<u8> CompressDataZSTDDefault(std::span<const u8> source,
+                                                      bool checksum = false);
 
 /**
  * Gets the decompressed size of the specified Zstandard compressed memory region.
