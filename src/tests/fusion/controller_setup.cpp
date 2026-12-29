@@ -7,6 +7,7 @@
 #include <thread>
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>
+#include <fmt/format.h>
 #include "core/frontend/input.h"
 #include "fusion/launcher/controller_setup.h"
 #include "input_common/main.h"
@@ -45,7 +46,7 @@ private:
 };
 
 bool Until(const auto& is_so) {
-    for (int i = 0; i < 600; ++i) {
+    for (int i = 0; i < 2000; ++i) {
         if (is_so()) {
             return true;
         }
@@ -66,8 +67,10 @@ std::unique_ptr<Input::ButtonDevice> ButtonOf(int id) {
 
 Common::ParamPackage PressOnce(ButtonWait& wait, VirtualController& controller,
                                SDL_GameControllerButton button) {
+    const auto bound = Input::CreateDevice<Input::ButtonDevice>(
+        fmt::format("engine:sdl,api:controller,maptype:all,button:{}", static_cast<int>(button)));
     controller.Hold(button, true);
-    Rest();
+    Until([&] { return bound->GetStatus(); }); // A busy computer may take longer than a rest
     controller.Hold(button, false);
     std::optional<Common::ParamPackage> pressed;
     Until([&] { return (pressed = wait.Next()).has_value(); });
