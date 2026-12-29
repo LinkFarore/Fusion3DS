@@ -72,6 +72,10 @@ public:
     // if second == true then it is the second screen
     virtual void NotifySurfaceChanged(bool second) {}
 
+    /// Fusion3DS: on Android a window can lose its surface, and the game waits soon after until the
+    /// next one comes. With false its pictures are left out meanwhile, and the game goes on.
+    virtual void WaitForSurface(bool wait) {}
+
     /// Returns the resolution scale factor relative to the native 3DS screen resolution
     u32 GetResolutionScaleFactor();
 

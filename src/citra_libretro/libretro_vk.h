@@ -120,7 +120,7 @@ public:
 
     // Fusion3DS: for Android's surfaces, which the libretro frontend looks after itself.
     void TakeNewSurface() {}
-    void StopWaitingForSurface() {}
+    void WaitForSurface(bool) {}
 
     [[nodiscard]] vk::RenderPass Renderpass() const noexcept {
         return present_renderpass;

@@ -377,9 +377,9 @@ void PresentWindow::TakeNewSurface() {
 #endif
 }
 
-void PresentWindow::StopWaitingForSurface() {
+void PresentWindow::WaitForSurface(bool wait) {
     std::scoped_lock lock{recreate_surface_mutex};
-    is_last_surface = true;
+    waits_for_surface = wait;
     recreate_surface_cv.notify_all();
 }
 
@@ -390,7 +390,7 @@ void PresentWindow::CopyToSwapchain(Frame* frame) {
         {
             std::unique_lock lock{recreate_surface_mutex};
             recreate_surface_cv.wait(
-                lock, [this]() { return surface != next_surface || is_last_surface; });
+                lock, [this]() { return surface != next_surface || !waits_for_surface; });
             if (surface == next_surface) {
                 return false;
             }

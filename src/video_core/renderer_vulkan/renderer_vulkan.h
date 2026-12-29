@@ -81,6 +81,7 @@ public:
     }
 
     void NotifySurfaceChanged(bool second) override;
+    void WaitForSurface(bool wait) override;
 
     void SwapBuffers() override;
     bool Redraw() override;

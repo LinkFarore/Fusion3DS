@@ -4,27 +4,34 @@
 
 #include <array>
 #include <atomic>
+#include <chrono>
 #include <filesystem>
 #include <memory>
+#include <mutex>
 #include <random>
 #include <string>
 #include <system_error>
 #include <thread>
 #include <vector>
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
 #include <fmt/format.h>
 #include "common/file_util.h"
 #include "common/settings.h"
 #include "common/zstd_compression.h"
 #include "core/core.h"
+#include "core/core_timing.h"
 #include "core/dumping/backend.h"
 #include "core/frontend/applets/default_applets.h"
 #include "core/frontend/emu_window.h"
 #include "core/frontend/image_interface.h"
+#include "core/hle/kernel/kernel.h"
 #include "core/hle/service/service.h"
 #include "core/memory.h"
 #include "core/movie.h"
 #include "core/savestate.h"
+#include "jni/game_loop.h"
+#include "jni/game_runs.h"
 #include "video_core/gpu.h"
 #include "video_core/renderer_software/renderer_software.h"
 
@@ -163,6 +170,93 @@ public:
     System& system = System::GetInstance();
     NoWindow window;
 };
+
+/// The console on a thread of its own, as in the Android app. This thread is that of the app.
+class AndroidGame {
+public:
+    explicit AndroidGame(Console& console) : system{console.system} {
+        REQUIRE(runs.Begin(run));
+    }
+    ~AndroidGame() {
+        End();
+    }
+
+    void Start() {
+        thread = std::jthread{[this] {
+            const GameLoop::Page page{
+                .show_error =
+                    [this](Status error) {
+                        std::scoped_lock lock{mutex};
+                        errors.push_back(error);
+                        return true;
+                    },
+                .redraw = [this] { ++redraws; },
+                .after_pause = [] {},
+                .wait_for_window = [this](bool wait) { waits_for_window = wait; },
+            };
+            result = loop.Run(system, page);
+        }};
+    }
+
+    void Pause() {
+        runs.SetPaused(run, true);
+        // It ends the slice that it is in just now.
+        u64 before{};
+        do {
+            before = Ticks();
+            std::this_thread::sleep_for(std::chrono::milliseconds{20});
+        } while (Ticks() != before);
+    }
+
+    void AskForSave() {
+        REQUIRE(system.SendSignal(System::Signal::Save, 1));
+        loop.Wake();
+    }
+
+    /// Returns once its thread is through.
+    void End() {
+        runs.Stop(run);
+        loop.Wake();
+        if (thread.joinable()) {
+            thread.join();
+        }
+    }
+
+    u64 Ticks() const {
+        return system.CoreTiming().GetGlobalTicks();
+    }
+
+    std::vector<Status> Errors() {
+        std::scoped_lock lock{mutex};
+        return errors;
+    }
+
+    System& system;
+    GameRuns runs;
+    GameLoop loop{runs};
+    const int run = runs.Prepare();
+    std::atomic<Status> result{Status::ErrorUnknown};
+    std::atomic_int redraws{};
+    std::atomic_bool waits_for_window{true};
+
+private:
+    std::mutex mutex;
+    std::vector<Status> errors;
+    std::jthread thread;
+};
+
+/// Waits until it is so, for ten seconds at the most.
+template <typename Condition>
+bool ComesTrue(Condition&& condition) {
+    const auto until = std::chrono::steady_clock::now() + std::chrono::seconds{10};
+    while (!condition()) {
+        if (std::chrono::steady_clock::now() > until) {
+            return false;
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds{1});
+    }
+    return true;
+}
 
 } // Anonymous namespace
 
@@ -351,4 +445,123 @@ TEST_CASE("A save state can be loaded while a video is recorded", "[core]") {
     CHECK_FALSE(video->IsDumping());
     CHECK(console.Run() == Status::Success);
     console.system.RegisterVideoDumper(nullptr);
+}
+
+TEST_CASE("The console knows whether a save state still waits to be written", "[core]") {
+    Console console;
+    auto& system = console.system;
+    REQUIRE(console.Run() == Status::Success);
+    CHECK_FALSE(system.IsSaveWaiting());
+
+    // The game is reading a file, so it waits.
+    system.Kernel().ReportAsyncState(true);
+    REQUIRE(system.SendSignal(System::Signal::Save, 1));
+    CHECK(system.IsSaveWaiting());
+    REQUIRE(console.Run() == Status::Success);
+    CHECK(system.IsSaveWaiting());
+    CHECK(console.StatePath().empty());
+
+    system.Kernel().ReportAsyncState(false);
+    REQUIRE(system.RunLoop() == Status::Success);
+    CHECK_FALSE(system.IsSaveWaiting());
+    CHECK(console.ReadState().size() > HeaderSize);
+
+    // One that is to be loaded is something else.
+    REQUIRE(system.SendSignal(System::Signal::Load, 1));
+    CHECK_FALSE(system.IsSaveWaiting());
+    CHECK(system.RunLoop() == Status::Success);
+}
+
+TEST_CASE("Android writes a save state while the game is paused", "[core]") {
+    Console console;
+    AndroidGame game{console};
+    game.Start();
+    REQUIRE(ComesTrue([&] { return game.Ticks() != 0; }));
+    game.Pause();
+
+    const u64 ticks = game.Ticks();
+    game.AskForSave();
+    REQUIRE(ComesTrue([&] { return !console.StatePath().empty(); }));
+    game.loop.WakeForLook();
+    CHECK(ComesTrue([&] { return game.redraws == 1; }));
+    // The game did not go on for that. By now the file is whole.
+    CHECK(game.Ticks() == ticks);
+    const auto state = console.ReadState();
+    CHECK(state.size() > HeaderSize);
+
+    game.End();
+    CHECK(game.result == Status::Success);
+    CHECK(game.Errors().empty());
+    CHECK(console.ReadState() == state);
+    CHECK(console.Do(System::Signal::Load) == Status::Success);
+}
+
+TEST_CASE("Android writes a save state although the game is closed at once", "[core]") {
+    const bool is_paused = GENERATE(false, true);
+    const bool reads_files = GENERATE(false, true);
+    CAPTURE(is_paused, reads_files);
+    const float volume = Settings::values.volume.GetValue();
+
+    Console console;
+    AndroidGame game{console};
+    game.Start();
+    REQUIRE(ComesTrue([&] { return game.Ticks() != 0; }));
+    if (is_paused) {
+        game.Pause();
+    }
+    if (reads_files) {
+        console.system.Kernel().ReportAsyncState(true);
+    }
+    game.AskForSave();
+    if (reads_files) {
+        std::jthread file{[&console] {
+            std::this_thread::sleep_for(std::chrono::milliseconds{300});
+            console.system.Kernel().ReportAsyncState(false);
+        }};
+        game.End();
+    } else {
+        game.End();
+    }
+    CHECK(game.result == Status::Success);
+    CHECK(game.Errors().empty());
+    CHECK_FALSE(console.system.IsSaveWaiting());
+    CHECK(Settings::values.volume.GetValue() == volume);
+    CHECK(console.ReadState().size() > HeaderSize);
+    CHECK(console.Do(System::Signal::Load) == Status::Success);
+}
+
+TEST_CASE("Android does not wait forever for a save state", "[core]") {
+    Console console;
+    AndroidGame game{console};
+    game.Start();
+    REQUIRE(ComesTrue([&] { return game.Ticks() != 0; }));
+    game.Pause();
+
+    // Something that never ends. The pictures must not wait for a window meanwhile.
+    console.system.Kernel().ReportAsyncState(true);
+    game.AskForSave();
+    CHECK(ComesTrue([&] { return !game.waits_for_window; }));
+    const auto start = std::chrono::steady_clock::now();
+    game.End();
+    CHECK(std::chrono::steady_clock::now() - start < std::chrono::seconds{8});
+    console.system.Kernel().ReportAsyncState(false);
+
+    CHECK(game.result == Status::Success);
+    CHECK(game.Errors() == std::vector{Status::ErrorSavestate});
+    CHECK(console.StatePath().empty());
+    CHECK(console.Run() == Status::Success);
+}
+
+TEST_CASE("On Android a game that is paused while it loads does not run", "[core]") {
+    Console console;
+    AndroidGame game{console};
+    const u64 ticks = game.Ticks();
+    game.runs.SetPaused(game.run, true);
+    game.Start();
+    std::this_thread::sleep_for(std::chrono::milliseconds{100});
+    CHECK(game.Ticks() == ticks);
+
+    game.runs.SetPaused(game.run, false);
+    game.loop.Wake();
+    CHECK(ComesTrue([&] { return game.Ticks() != ticks; }));
 }
