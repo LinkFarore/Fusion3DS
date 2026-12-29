@@ -1172,7 +1172,10 @@
     <string name="game_page_back">Back</string>
     <string name="game_page_open">Open Folder</string>
     <string name="game_page_uninstall">Uninstall</string>
-    <string name="game_page_recompiled">Runs as recompiled code</string>
+    <string name="runs_recompiled">Runs as recompiled code</string>
+    <string name="runs_emulated">Runs without recompiled code</string>
+    <string name="recompiled_before">Runs as recompiled code. Recompile it again for the newest repairs.</string>
+    <string name="recompiled_refused">The recompiled code does not fit any more, so the game runs without it. Recompile it again.</string>
     <string name="game_page_emulated">Not recompiled yet</string>
     <string name="home_theme_white">White</string>
     <string name="home_theme_grey">Grey</string>

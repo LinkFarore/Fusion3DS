@@ -52,7 +52,7 @@
         "text": "Recompiled games now calculate and keep time more exactly, like a 3DS does. A game that you already recompiled goes on working, and gets this once you recompile it again from its page."
       },
       "android": {
-        "text": "Recompiled games now calculate and keep time more exactly, like a 3DS does. A game that you already recompiled goes on working, and gets this once you recompile it again."
+        "text": "Recompiled games now calculate and keep time more exactly, like a 3DS does. A game that you already recompiled goes on working, and gets this once you recompile it again. When a game starts, it now says whether it runs as recompiled code."
       }
     },
     {

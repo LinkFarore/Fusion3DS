@@ -96,6 +96,34 @@ std::string MadePath(u64 title_id) {
     return LibraryDirectory() + fmt::format("{:016X}.made", title_id);
 }
 
+/// Where the last start of a title notes that it could not use the library.
+std::string RefusedPath(u64 title_id) {
+    return LibraryDirectory() + fmt::format("{:016X}.refused", title_id);
+}
+
+/// Notes for the page of the game whether a start could use the library that the title has.
+void NoteStart(u64 title_id, bool used) {
+    {
+        std::scoped_lock lock{store_mutex};
+        if (!override_path.empty()) {
+            return;
+        }
+    }
+    const std::string path = RefusedPath(title_id);
+    DeleteUnused(path);
+    if (!used) {
+        FileUtil::WriteStringToFile(true, Direct(path), "1\n");
+    }
+}
+
+/// 0.2.0 made every file in the folder read-only on Android, not only the libraries.
+void AllowWriting(const std::string& path) {
+    std::error_code error;
+    std::filesystem::permissions(reinterpret_cast<const char8_t*>(path.c_str()),
+                                 std::filesystem::perms::owner_write,
+                                 std::filesystem::perm_options::add, error);
+}
+
 } // namespace
 
 std::string LibraryDirectory() {
@@ -137,6 +165,24 @@ bool IsLibraryOld(u64 title_id) {
     return std::strtoul(text.c_str(), nullptr, 10) < Generation;
 }
 
+bool IsLibraryRefused(u64 title_id) {
+    if (!HasLibrary(title_id)) {
+        return false;
+    }
+    const auto written = [](const std::string& path, std::error_code& error) {
+        return std::filesystem::last_write_time(reinterpret_cast<const char8_t*>(path.c_str()),
+                                                error);
+    };
+    std::error_code error;
+    const auto refused = written(RefusedPath(title_id), error);
+    if (error) {
+        return false;
+    }
+    // A library that was made since then has not been tried yet
+    const auto made = written(LibraryPath(title_id), error);
+    return !error && made <= refused;
+}
+
 std::string LibraryPath(u64 title_id) {
     std::scoped_lock lock{store_mutex};
     return PathFor(title_id);
@@ -150,6 +196,7 @@ bool DeleteLibrary(u64 title_id) {
         return false;
     }
     DeleteUnused(MadePath(title_id));
+    DeleteUnused(RefusedPath(title_id));
     return true;
 }
 
@@ -159,11 +206,13 @@ bool ShouldRun(u64 title_id, Loader::AppLoader& loader) {
     }
     const auto library = OpenForTitle(title_id);
     if (!library) {
+        NoteStart(title_id, false);
         return false;
     }
     std::vector<u8> code = ReadUpdateCode(title_id);
     if (code.empty() && loader.ReadCode(code) != Loader::ResultStatus::Success) {
         // The check while the game runs still finds what does not match.
+        NoteStart(title_id, true);
         return true;
     }
     const u32 stale = library->CountStale(code);
@@ -173,8 +222,10 @@ bool ShouldRun(u64 title_id, Loader::AppLoader& loader) {
             "{} of {} recompiled functions of {:016X} do not match the game's code. It runs "
             "without them until it is recompiled",
             stale, library->FunctionCount(), title_id);
+        NoteStart(title_id, false);
         return false;
     }
+    NoteStart(title_id, true);
     return true;
 }
 
@@ -204,6 +255,7 @@ void SaveHints(u64 title_id, const std::unordered_map<u32, u64>& missed) {
     for (const u32 address : addresses) {
         text += fmt::format("{:08X}\n", address);
     }
+    AllowWriting(path);
     FileUtil::WriteStringToFile(true, Direct(path), text);
 }
 

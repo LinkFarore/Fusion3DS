@@ -1,0 +1,46 @@
+// Copyright 2026 Fusion3DS Project
+// Licensed under GPLv3 or any later version
+// Refer to the LICENSE.txt file included.
+
+package org.citra.citra_emu.fusion
+
+import android.view.View
+import android.widget.TextView
+import android.widget.Toast
+import org.citra.citra_emu.R
+import org.citra.citra_emu.model.Game
+
+/** Says in a game whether it runs as recompiled code. Otherwise the player can only guess. */
+object RecompiledSign {
+    /** The start that the player was told about. The page can be made anew while its game goes on. */
+    private var toldRun = 0
+
+    /** For a game that has begun. `line` is in the menu beside it, and `run` numbers the start. */
+    fun show(line: TextView, game: Game, run: Int) {
+        val context = line.context
+        val isRecompiled = Recompiler.isUsed()
+        val canBe = Recompiler.canRecompile(context, game) || Recompiler.hasLibrary(game.titleId)
+        if (isRecompiled == null || !canBe || run == 0) {
+            line.visibility = View.GONE
+            return
+        }
+        val isRefused = !isRecompiled && Recompiler.isLibraryRefused(game.titleId)
+        line.visibility = View.VISIBLE
+        line.setText(
+            when {
+                isRecompiled -> R.string.runs_recompiled
+                isRefused -> R.string.recompiled_refused
+                else -> R.string.runs_emulated
+            }
+        )
+        if (toldRun == run) {
+            return
+        }
+        toldRun = run
+        if (isRecompiled) {
+            Toast.makeText(context, R.string.runs_recompiled, Toast.LENGTH_SHORT).show()
+        } else if (isRefused) {
+            Toast.makeText(context, R.string.recompiled_refused, Toast.LENGTH_LONG).show()
+        }
+    }
+}

@@ -5,6 +5,7 @@
 package org.citra.citra_emu.fusion
 
 import android.app.Dialog
+import android.content.Context
 import android.view.View
 import android.widget.TextView
 import android.widget.Toast
@@ -36,11 +37,30 @@ object RecompileButton {
             .getWorkInfosByTagLiveData(Recompiler.tag(game.titleId))
         val observer = Observer<List<WorkInfo>> { infos ->
             show(activity, button, state, game, infos)
-            val done = Recompiler.hasLibrary(game.titleId)
-            state.setText(if (done) R.string.game_page_recompiled else R.string.game_page_emulated)
+            state.text = describe(activity, game, infos)
         }
         works.observe(activity, observer)
         sheet.setOnDismissListener { works.removeObserver(observer) }
+    }
+
+    private fun describe(context: Context, game: Game, infos: List<WorkInfo>): String {
+        if (!Recompiler.hasLibrary(game.titleId)) {
+            // The notification may be turned off, and then nothing else tells why there is no code
+            val error = infos.filter { it.state == WorkInfo.State.FAILED }
+                .firstNotNullOfOrNull { it.outputData.getString(Recompiler.KEY_ERROR) }
+            return if (error.isNullOrEmpty() || infos.any { !it.state.isFinished }) {
+                context.getString(R.string.game_page_emulated)
+            } else {
+                context.getString(R.string.recompile_failed, game.title, error)
+            }
+        }
+        return context.getString(
+            when {
+                Recompiler.isLibraryRefused(game.titleId) -> R.string.recompiled_refused
+                Recompiler.isLibraryOld(game.titleId) -> R.string.recompiled_before
+                else -> R.string.runs_recompiled
+            }
+        )
     }
 
     private fun show(

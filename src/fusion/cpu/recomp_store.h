@@ -38,6 +38,11 @@ bool HasLibrary(u64 title_id);
 /// brings what was improved since.
 bool IsLibraryOld(u64 title_id);
 
+/// Whether the last start of a title had to go without the library that it has. That is from
+/// another version of the game or of Fusion3DS, or cannot be loaded, and making it again brings it
+/// back.
+bool IsLibraryRefused(u64 title_id);
+
 /// Where a title's library is, whether there is one or not.
 std::string LibraryPath(u64 title_id);
 
@@ -46,6 +51,7 @@ bool DeleteLibrary(u64 title_id);
 
 /// Whether to run a title on its library: it is there, and it was made from the code that is about
 /// to run. A game that got an update since would mostly be interpreted, and the JIT is faster.
+/// Notes the answer for IsLibraryRefused.
 bool ShouldRun(u64 title_id, Loader::AppLoader& loader);
 
 /// Remembers addresses that had no recompiled code, next to the library. The next time the game is

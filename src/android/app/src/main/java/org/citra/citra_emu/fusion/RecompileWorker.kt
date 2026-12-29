@@ -121,8 +121,10 @@ class RecompileWorker(private val context: Context, params: WorkerParameters) :
         }
         val code = running.waitFor()
         report.appendText("${Date()}: ended with code $code, stopped $isStopped\n")
-        // Newer versions of Android load only code that nobody can change.
-        Recompiler.libraryFolder(context).listFiles()?.forEach { it.setReadOnly() }
+        // Newer versions of Android load only code that nobody can change. The game and the next
+        // recompile still write to the other files there.
+        Recompiler.libraryFolder(context).listFiles { file -> file.extension == "so" }
+            ?.forEach { it.setReadOnly() }
         return when {
             code == 0 -> ""
 

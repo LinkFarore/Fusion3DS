@@ -89,7 +89,10 @@ Spirit Camera needs its paper book in front of the camera to go on after the tut
 - A game is recompiled from its page or its menu in the application list, with its installed update
   if it has one. The status bar tells what runs the game.
 - When the recompiled code does not match, because an update was installed since, the game runs on
-  the JIT until it is recompiled.
+  the JIT until it is recompiled. The start notes that in `recompiled/TITLE_ID.refused`, and the page
+  of the game says so until a start can use the code again.
+- On Android a game tells at its start and in its menu whether it runs as recompiled code. Its page also
+  tells why the last recompile failed, as the notification with that may be turned off.
 - Code that had to be interpreted is written down next to the library, and gets recompiled the next
   time.
 - A Link Between Worlds ran at full speed to its title screen with OpenGL and Vulkan on an NVIDIA

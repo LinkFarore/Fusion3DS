@@ -222,6 +222,8 @@ new Azahar release can be merged by going through this list.
 | `src/android/app/src/main`: `GamesFragment.kt`, `HomeSettingsFragment.kt`, `home_navigation.xml`, `res/values/strings.xml`; `fragments/WhatsNewFragment.kt`, `{fragment,item,header,footer}_whats_new.xml`, `ic_whats_new.xml` (all new), `fusion/News.kt` | The page "What's New" opens once after an update, before the search for a new version, and from the options | |
 | `src/android/app/src/main`: `EmulationFragment.kt`, `fusion/RecompileWorker.kt`, `jni/CMakeLists.txt`; `fusion/SlowGameWatch.kt`, `jni/fusion_slow_game.cpp` (new) | Asks once a second whether the game stays slow, and offers to turn the effects off for it | |
 | `src/android/app/src/main`: `res/values*/strings.xml`, `SystemFilesFragment.kt` | `setup_system_files_preamble` says that the setup from a console does not work here. Its 13 translations are gone. The button looks at the keys before it looks at all system titles | They promised what cannot work, and the answer took minutes |
+| `src/android/app/src/main`: `EmulationFragment.kt`, `header_in_game.xml`, `res/values/strings.xml`; `fusion/RecompiledSign.kt` (new) | A game tells at its start and in the head of its menu whether it runs as recompiled code | The first report on GitHub: nobody could see it on Android |
+| `src/android/app/src/main`: `SettingsFragmentPresenter.kt` | 3D that is turned on starts with half of the depth, as in `configure_enhancements.cpp` | Without depth, both eyes see the same flat picture |
 
 Nothing from here is to be submitted to Azahar. Its policy does not accept larger contributions
 written with AI, and parts of Fusion3DS are.

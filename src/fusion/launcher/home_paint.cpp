@@ -1273,9 +1273,10 @@ void HomeScreen::PaintDetails(QPainter& painter, double shown_part) {
                    QRectF(words.left(), words.top(), words.width(), row.height() * 0.55),
                    Draw::Font(17 * unit, Draw::Weight::Bold), theme->card_text);
         Draw::Text(painter,
-                   !details.recompiled         ? tr("Optional: the game also runs without it")
-                   : details.recompiled_before ? tr("Recompile again for the newest repairs")
-                                               : tr("Runs as native code"),
+                   !details.recompiled          ? tr("Optional: the game also runs without it")
+                   : details.recompiled_refused ? tr("Does not fit any more, recompile again")
+                   : details.recompiled_before  ? tr("Recompile again for the newest repairs")
+                                                : tr("Runs as native code"),
                    QRectF(words.left(), words.top() + row.height() * 0.5, words.width(),
                           row.height() * 0.5),
                    Draw::Font(14 * unit), theme->card_muted);

@@ -1158,7 +1158,8 @@ class SettingsFragmentPresenter(
                     R.array.render3dWhichDisplay,
                     R.array.render3dDisplayValues,
                     IntSetting.RENDER_3D_WHICH_DISPLAY.key,
-                    IntSetting.RENDER_3D_WHICH_DISPLAY.defaultValue
+                    IntSetting.RENDER_3D_WHICH_DISPLAY.defaultValue,
+                    setValue = { set3dDisplay(it) }
                 )
             )
             add(
@@ -1905,6 +1906,21 @@ class SettingsFragmentPresenter(
         }
     }
 
+    /**
+     * Fusion3DS: without depth, both eyes see the same flat picture. So 3D that the player turns on
+     * starts with half of the depth.
+     */
+    private fun set3dDisplay(display: Int) {
+        val display3d = IntSetting.RENDER_3D_WHICH_DISPLAY
+        val depth = IntSetting.STEREOSCOPIC_3D_DEPTH
+        val isTurnedOn = editingSettings.get(display3d) == StereoWhichDisplay.NONE.int &&
+            display != StereoWhichDisplay.NONE.int
+        editingSettings.setBySettingsContext(display3d, display)
+        if (isTurnedOn && editingSettings.get(depth) == 0) {
+            editingSettings.setBySettingsContext(depth, HALF_DEPTH)
+        }
+    }
+
     private fun addScreenLook(sl: ArrayList<SettingsItem>) {
         val getLook = {
             ScreenLooks.clean(editingSettings.get(StringSetting.SCREEN_LOOK)).ifEmpty { "off" }
@@ -2205,5 +2221,10 @@ class SettingsFragmentPresenter(
                 )
             )
         }
+    }
+
+    private companion object {
+        /** Percent of the 3DS slider */
+        const val HALF_DEPTH = 50
     }
 }

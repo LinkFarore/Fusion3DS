@@ -9,7 +9,7 @@
     <string name="news_0_3_freezes_title">Fewer freezes with Vulkan</string>
     <string name="news_0_3_freezes_text">With Vulkan, the loading screen waits up to 10 seconds for the shaders that a game used the last time. Before, the game could stop for a moment for each of them. When something appears for the first time ever, it can still stop.</string>
     <string name="news_0_3_recompile_again_title">Recompile your games again</string>
-    <string name="news_0_3_recompile_again_text">Recompiled games now calculate and keep time more exactly, like a 3DS does. A game that you already recompiled goes on working, and gets this once you recompile it again.</string>
+    <string name="news_0_3_recompile_again_text">Recompiled games now calculate and keep time more exactly, like a 3DS does. A game that you already recompiled goes on working, and gets this once you recompile it again. When a game starts, it now says whether it runs as recompiled code.</string>
     <string name="news_0_3_news_title">This page</string>
     <string name="news_0_3_news_text">It opens once after a big update and shows what was added or moved. Later you find it under Options > What\'s New.</string>
     <string name="news_0_2_looks_title">Screen looks</string>

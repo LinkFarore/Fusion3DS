@@ -57,6 +57,8 @@ struct GameDetails {
     bool recompiled = false;
     /// An older recompiler made its code, so recompiling again brings something.
     bool recompiled_before = false;
+    /// The last start could not use its code, so the game runs without it.
+    bool recompiled_refused = false;
     bool has_update = false;
     bool has_dlc = false;
     bool has_save_data = false;

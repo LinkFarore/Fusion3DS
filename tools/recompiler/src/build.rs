@@ -278,7 +278,12 @@ pub fn install(library: &Path, program_id: u64) -> Result<PathBuf, String> {
         .and_then(|()| std::fs::rename(&partial, &target))
         .map_err(|error| format!("could not install {}, {error}", target.display()))?;
     // hosts read it to suggest a rebuild w/o loading the lib, no reason to fail when it can't be written
-    let _ = std::fs::write(dir.join(format!("{program_id:016X}.made")), format!("{}\n", abi::GENERATION));
+    // gone first, android makes files in here read-only
+    let made = dir.join(format!("{program_id:016X}.made"));
+    let _ = std::fs::remove_file(&made);
+    let _ = std::fs::write(made, format!("{}\n", abi::GENERATION));
+    // the host's note that it couldn't use the lib before this one
+    let _ = std::fs::remove_file(dir.join(format!("{program_id:016X}.refused")));
     Ok(target)
 }
 

@@ -74,6 +74,7 @@ import org.citra.citra_emu.features.settings.model.IntSetting
 import org.citra.citra_emu.features.settings.ui.SettingsActivity
 import org.citra.citra_emu.features.settings.utils.SettingsFile
 import org.citra.citra_emu.fusion.Question
+import org.citra.citra_emu.fusion.RecompiledSign
 import org.citra.citra_emu.fusion.SlowGameWatch
 import org.citra.citra_emu.model.Game
 import org.citra.citra_emu.utils.DirectoryInitialization
@@ -270,6 +271,7 @@ class EmulationFragment :
                 binding.surfaceInputOverlay.isClickable = false
                 binding.surfaceInputOverlay.isFocusable = false
                 binding.surfaceInputOverlay.isFocusableInTouchMode = false
+                showRecompiledSign()
             }
 
             override fun onDrawerClosed(drawerView: View) {
@@ -537,6 +539,7 @@ class EmulationFragment :
                                 R.id.menu_application_settings
                             ).isVisible =
                                 NativeLibrary.getRunningTitleId() != 0L
+                            showRecompiledSign()
                             binding.drawerLayout.setDrawerLockMode(
                                 EmulationMenuSettings.drawerLockMode
                             )
@@ -547,6 +550,12 @@ class EmulationFragment :
         }
 
         setInsets()
+    }
+
+    /** Fusion3DS: whether the game runs as recompiled code */
+    private fun showRecompiledSign() {
+        val line: TextView = binding.inGameMenu.getHeaderView(0).findViewById(R.id.text_game_runs)
+        RecompiledSign.show(line, game, run)
     }
 
     fun isDrawerOpen(): Boolean = binding.drawerLayout.isOpen

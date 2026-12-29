@@ -38,6 +38,21 @@ object Recompiler {
 
     private external fun setLibraryFolder(path: String)
     external fun hasLibrary(titleId: Long): Boolean
+
+    /** Whether the last start had to go without the library, which has to be made again then. */
+    external fun isLibraryRefused(titleId: Long): Boolean
+
+    /** Whether an older version made the library. The game runs, without the newest repairs. */
+    external fun isLibraryOld(titleId: Long): Boolean
+
+    /** Whether the open game runs as recompiled code, or null while it is being loaded. */
+    fun isUsed(): Boolean? = when (use()) {
+        0 -> false
+        1 -> true
+        else -> null
+    }
+
+    private external fun use(): Int
     external fun deleteLibrary(titleId: Long): Boolean
     external fun updatePath(titleId: Long): String
 
