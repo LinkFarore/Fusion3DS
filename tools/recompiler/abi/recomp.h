@@ -4,9 +4,6 @@
 #define RECOMP_H
 
 #include <math.h>
-#if defined(__x86_64__)
-#include <emmintrin.h>
-#endif
 #include <stdint.h>
 #include <string.h>
 
@@ -568,7 +565,10 @@ static ALWAYS_INLINE double vfp_rounded(double value) {
 #if defined(__x86_64__)
     /* rint would be a call where the cpu may lack SSE4.1. past 2^52 there's no fraction left, and NaN stays what it is */
     if (!(fabs(value) < 4503599627370496.0)) return value;
-    return (double)_mm_cvtsd_si64(_mm_set_sd(value));
+    /* in asm bc the small compilers that come w/ Fusion3DS have no emmintrin.h */
+    int64_t whole;
+    __asm__("cvtsd2siq %1, %0" : "=r"(whole) : "x"(value));
+    return (double)whole;
 #else
     return rint(value);
 #endif

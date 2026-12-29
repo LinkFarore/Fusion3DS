@@ -49,6 +49,7 @@ float sqrtf(float);
 double sqrt(double);
 float fabsf(float);
 double fabs(double);
+double rint(double);
 HEADER
 cat > "$to/include/string.h" <<'HEADER'
 #pragma once
