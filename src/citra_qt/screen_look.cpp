@@ -8,15 +8,10 @@
 #include <QClipboard>
 #include <QComboBox>
 #include <QCoreApplication>
-#include <QEvent>
 #include <QGridLayout>
 #include <QGuiApplication>
 #include <QHBoxLayout>
-#include <QKeyEvent>
-#include <QLabel>
 #include <QPushButton>
-#include <QResizeEvent>
-#include <QScreen>
 #include <QSignalBlocker>
 #include <QSlider>
 #include <QTimer>
@@ -128,35 +123,6 @@ QString DriverProblem() {
                       "starts again. Another graphics API in the settings may help.");
 }
 
-/// A text of a few lines. A layout with an ordinary one gives all of it the height that it wants,
-/// and in a small window the buttons would be out of sight instead of some sliders.
-class Text final : public QLabel {
-public:
-    explicit Text(QWidget* parent) : QLabel(parent) {
-        setWordWrap(true);
-        setTextFormat(Qt::PlainText);
-        setAlignment(Qt::AlignLeft | Qt::AlignTop);
-    }
-
-    bool hasHeightForWidth() const override {
-        return false;
-    }
-    QSize sizeHint() const override {
-        return {0, heightForWidth(width())};
-    }
-    QSize minimumSizeHint() const override {
-        return sizeHint();
-    }
-
-protected:
-    void resizeEvent(QResizeEvent* event) override {
-        QLabel::resizeEvent(event);
-        if (event->size().width() != event->oldSize().width()) {
-            updateGeometry();
-        }
-    }
-};
-
 } // Anonymous namespace
 
 QString Translated(const char* text) {
@@ -236,7 +202,7 @@ Window::Window(const ScreenLook& look_, Game game_, QWidget* parent)
     : Window(look_, std::optional{std::move(game_)}, parent) {}
 
 Window::Window(const ScreenLook& look_, std::optional<Game> game_, QWidget* parent)
-    : QDialog(parent), game{std::move(game_)}, look{look_} {
+    : BesideWindow(parent), game{std::move(game_)}, look{look_} {
     const ReadyLook* const ready = FindReady(look);
     chosen = ready ? ready->look : ReadyFor(look);
 
@@ -245,8 +211,8 @@ Window::Window(const ScreenLook& look_, std::optional<Game> game_, QWidget* pare
     list = new QComboBox(this);
     Fill(*list);
     list->setAccessibleName(windowTitle());
-    description = new Text(this);
-    warning = new Text(this);
+    description = new WrappedText(this);
+    warning = new WrappedText(this);
     warning->hide();
 
     auto* const page = new QWidget;
@@ -324,7 +290,7 @@ Window::Window(const ScreenLook& look_, std::optional<Game> game_, QWidget* pare
     connect(copy, &QPushButton::clicked, this, &Window::CopyText);
     connect(paste, &QPushButton::clicked, this, &Window::PasteText);
     connect(reset, &QPushButton::clicked, this, &Window::ResetSliders);
-    note = new Text(this);
+    note = new WrappedText(this);
 
     auto* const tools = new QHBoxLayout;
     tools->addWidget(copy, 1);
@@ -476,20 +442,6 @@ void Window::UpdateRoom() {
     }
 }
 
-void Window::FitHeight() {
-    if (!isWindow() || !isVisible() || size_by_player) {
-        return;
-    }
-    layout()->activate();
-    const QRect room = screen()->availableGeometry();
-    const int frame = frameGeometry().height() - height();
-    resize(width(), std::min(layout()->totalSizeHint().height(), room.height() - frame));
-    is_fitted = true;
-    if (const int below = frameGeometry().bottom() - room.bottom(); below > 0) {
-        move(x(), y() - below);
-    }
-}
-
 void Window::ResetSliders() {
     const ScreenLook& start = chosen.pattern == look.pattern ? chosen : ReadyFor(look);
     look.values = start.values;
@@ -513,29 +465,6 @@ void Window::PasteText() {
     Update();
 }
 
-void Window::PlaceBeside(const QWidget& other) {
-    adjustSize();
-    const QScreen* const on = other.screen();
-    if (!on) {
-        return;
-    }
-    const QRect room = on->availableGeometry();
-    const QRect there = other.frameGeometry();
-    constexpr int GAP = 8;
-    // Not known before it has been shown
-    const QSize size = this->size() + (other.frameSize() - other.size());
-    int x = there.right() + GAP;
-    if (x + size.width() > room.right()) {
-        x = there.left() - GAP - size.width();
-        if (x < room.left()) {
-            x = room.right() - size.width() - GAP; // Over the right edge of the picture
-        }
-    }
-    const int y = std::clamp(there.top() + (there.height() - size.height()) / 2, room.top(),
-                             std::max(room.top(), room.bottom() - size.height()));
-    move(x, y);
-}
-
 void Window::done(int result) {
     room_timer->stop();
     if (is_trying) {
@@ -547,26 +476,6 @@ void Window::done(int result) {
         }
     }
     QDialog::done(result);
-}
-
-bool Window::event(QEvent* event) {
-    if (event->type() == QEvent::ShortcutOverride) {
-        // Escape, the digits and so on are for this window. The other keys (F9 ...) and those with
-        // Ctrl still do what they do in the game, to try a look with another layout.
-        auto* const key = static_cast<QKeyEvent*>(event);
-        const bool is_function_key = key->key() >= Qt::Key_F1 && key->key() <= Qt::Key_F35;
-        if (!is_function_key &&
-            !(key->modifiers() & (Qt::ControlModifier | Qt::AltModifier | Qt::MetaModifier))) {
-            event->accept();
-            return true;
-        }
-    }
-    if (event->type() == QEvent::LayoutRequest || event->type() == QEvent::Show) {
-        QTimer::singleShot(0, this, &Window::FitHeight);
-    } else if (event->type() == QEvent::Resize && event->spontaneous() && is_fitted) {
-        size_by_player = true; // The ones from here are not spontaneous
-    }
-    return QDialog::event(event);
 }
 
 } // namespace ScreenLooks

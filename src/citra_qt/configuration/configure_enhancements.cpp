@@ -250,6 +250,12 @@ void ConfigureEnhancements::ApplyConfiguration() {
     ConfigurationShared::ApplyPerGameSetting(&Settings::values.rim_light, ui->rim_light_combobox);
     ConfigurationShared::ApplyPerGameSetting(&Settings::values.sun_shadows,
                                              ui->sun_shadows_combobox);
+    if (!Settings::IsConfiguringGlobal() && Settings::values.sun_shadows.UsingGlobal()) {
+        // The rest of the sun belongs to it. See View > Sun shadows...
+        Settings::values.sun_direction.SetGlobal(true);
+        Settings::values.sun_height.SetGlobal(true);
+        Settings::values.sun_darkness.SetGlobal(true);
+    }
     ConfigurationShared::ApplyPerGameSetting(
         &Settings::values.screen_look, ui->screen_look_combobox,
         [this](int) { return Fusion::Look::ToText(ChosenScreenLook()); });

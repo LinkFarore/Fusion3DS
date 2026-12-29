@@ -377,7 +377,7 @@
          <item>
           <widget class="QComboBox" name="sun_shadows_combobox">
            <property name="toolTip">
-            <string>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Things throw shadows on the ground and on each other. The game does not tell where its sun is, so the shadows can fall another way than the light in its pictures. Has no effect together with hardware anti-aliasing. Needs hardware shaders, and works with OpenGL and Vulkan.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</string>
+            <string>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Things throw shadows on the ground and on each other. The game does not tell where its sun is, so the shadows can fall another way than the light in its pictures. Has no effect together with hardware anti-aliasing. Needs hardware shaders, and works with OpenGL and Vulkan. While a game runs, View &gt; Sun shadows... has sliders for where the sun stands and how dark the shadows are.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</string>
            </property>
            <item>
             <property name="text">

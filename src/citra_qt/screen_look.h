@@ -8,8 +8,8 @@
 #include <functional>
 #include <optional>
 #include <string>
-#include <QDialog>
 #include <QString>
+#include "citra_qt/beside_window.h"
 #include "fusion/gfx/screen_look.h"
 
 class QComboBox;
@@ -56,7 +56,7 @@ bool Keep(const ScreenLook& look, bool only_this_game, const std::string& game, 
 /// The small window with the looks, their sliders, and the text to copy. In the settings it only
 /// chooses. Beside a game it shows every change at once, and brings the old look back if it is
 /// closed without keeping the new one.
-class Window final : public QDialog {
+class Window final : public BesideWindow {
     Q_OBJECT
 
 public:
@@ -80,13 +80,7 @@ public:
     /// As if the player had chosen it.
     void SetLook(const ScreenLook& look);
 
-    /// Moves it to where it covers as little as possible of the window with the game.
-    void PlaceBeside(const QWidget& other);
-
     void done(int result) override;
-
-protected:
-    bool event(QEvent* event) override;
 
 private:
     struct Row {
@@ -100,7 +94,6 @@ private:
     void OnChanged(); ///< The player has changed something
     void Update();    ///< Shows the look in all controls
     void UpdateRoom();
-    void FitHeight(); ///< Of a window of its own, unless the player has changed its size
     void ResetSliders();
     void CopyText();
     void PasteText();
@@ -111,8 +104,6 @@ private:
     std::optional<ScreenLook> tried_before;
     bool is_trying = false;
     bool is_updating = false;
-    bool is_fitted = false;
-    bool size_by_player = false;
     QString hint; ///< What the note says while there is nothing else to say
 
     QComboBox* list;

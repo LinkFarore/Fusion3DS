@@ -17,6 +17,8 @@ add_library(citra_qt STATIC EXCLUDE_FROM_ALL
     applets/swkbd.h
     azahar_import.cpp
     azahar_import.h
+    beside_window.cpp
+    beside_window.h
     bootmanager.cpp
     bootmanager.h
     compatibility_list.cpp
@@ -184,6 +186,8 @@ add_library(citra_qt STATIC EXCLUDE_FROM_ALL
     recompile_dialog.h
     screen_look.cpp
     screen_look.h
+    sun_window.cpp
+    sun_window.h
     setting_qkeys.h
     uisettings.cpp
     uisettings.h

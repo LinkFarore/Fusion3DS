@@ -820,6 +820,9 @@ void QtConfig::ReadRendererValues() {
     ReadGlobalSetting(Settings::values.ambient_occlusion);
     ReadGlobalSetting(Settings::values.rim_light);
     ReadGlobalSetting(Settings::values.sun_shadows);
+    ReadGlobalSetting(Settings::values.sun_direction);
+    ReadGlobalSetting(Settings::values.sun_height);
+    ReadGlobalSetting(Settings::values.sun_darkness);
     ReadGlobalSetting(Settings::values.screen_look);
 
     ReadGlobalSetting(Settings::values.simulate_3ds_gpu_timings);
@@ -1433,7 +1436,7 @@ void QtConfig::SaveRendererValues() {
     WriteGlobalSetting(Settings::values.widescreen);
     WriteGlobalSetting(Settings::values.ambient_occlusion);
     WriteGlobalSetting(Settings::values.rim_light);
-    WriteGlobalSetting(Settings::values.sun_shadows);
+    WriteSun();
     WriteGlobalSetting(Settings::values.screen_look);
 
     WriteGlobalSetting(Settings::values.simulate_3ds_gpu_timings);
@@ -1674,6 +1677,27 @@ bool QtConfig::SaveScreenLookOfGame(const std::string& config_name) {
     QtConfig config{ConfigType::PerGameConfig};
     config.OpenFile(config_name);
     return config.SaveScreenLook();
+}
+
+void QtConfig::WriteSun() {
+    WriteGlobalSetting(Settings::values.sun_shadows);
+    WriteGlobalSetting(Settings::values.sun_direction);
+    WriteGlobalSetting(Settings::values.sun_height);
+    WriteGlobalSetting(Settings::values.sun_darkness);
+}
+
+bool QtConfig::SaveSun() {
+    qt_config->beginGroup(QStringLiteral("Renderer"));
+    WriteSun();
+    qt_config->endGroup();
+    qt_config->sync();
+    return qt_config->status() == QSettings::NoError;
+}
+
+bool QtConfig::SaveSunOfGame(const std::string& config_name) {
+    QtConfig config{ConfigType::PerGameConfig};
+    config.OpenFile(config_name);
+    return config.SaveSun();
 }
 
 void QtConfig::ChangeFile(const std::function<void()>& change) {

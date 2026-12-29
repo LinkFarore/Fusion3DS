@@ -48,12 +48,16 @@ public:
     /// the look for all games, it only notes that the game has none of its own.
     static bool SaveScreenLookOfGame(const std::string& config_name);
 
+    /// Fusion3DS: the same two for the sun and its shadows
+    bool SaveSun();
+    static bool SaveSunOfGame(const std::string& config_name);
+
     static const std::array<int, Settings::NativeButton::NumButtons> default_buttons;
     static const std::array<std::array<int, 5>, Settings::NativeAnalog::NumAnalogs> default_analogs;
     static const std::vector<UISettings::Shortcut> default_hotkeys;
 
 private:
-    /// For SaveScreenLookOfGame: neither reads nor writes any setting.
+    /// For SaveScreenLookOfGame and SaveSunOfGame: neither reads nor writes any setting.
     explicit QtConfig(ConfigType config_type);
 
     void OpenFile(const std::string& config_name);
@@ -93,6 +97,7 @@ private:
     void SaveMultiplayerValues();
     void SavePathValues();
     void SaveRendererValues();
+    void WriteSun(); ///< Within the group of the renderer
     void SaveShortcutValues();
     void SaveSystemValues();
     void SaveUIValues();

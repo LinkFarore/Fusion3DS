@@ -4,9 +4,10 @@
 
 // Starts Fusion3DS with a user folder of its own and goes through the pages with the look of the
 // screen by itself: saves pictures of them, and checks what is shown and written. Then it does the
-// same with the settings while a program ends or starts another one, and takes all settings back.
+// same with the window for the sun, and with the settings while a program ends or starts another
+// one, and takes all settings back.
 //   fusion_look_preview <new folder> [--themes id,id] [--size 1280x720] [--api 2]
-//                       [--programs one.cxi,two.cxi,none.3dsx]
+//                       [--programs one.cxi,two.cxi,none.3dsx] [--only sun]
 // With the theme "none", it is the program without the home screen.
 // The pages in the settings need no program, but the window beside a game does. make_programs.py
 // writes three that will do. The first two need an ID each, the third must have none.
@@ -37,11 +38,13 @@
 #include <QPushButton>
 #include <QScreen>
 #include <QScrollArea>
+#include <QSettings>
 #include <QSlider>
 #include <QTabWidget>
 #include <fmt/format.h>
 #include "citra_qt/loading_screen.h"
 #include "citra_qt/screen_look.h"
+#include "citra_qt/sun_window.h"
 #include "common/detached_tasks.h"
 #include "common/settings.h"
 #include "core/core.h"
@@ -64,6 +67,7 @@ struct Options {
     QStringList programs;
     QSize size{1280, 720};
     int api = 2;
+    bool only_sun = false;
 } options;
 
 QComboBox* PageList() {
@@ -113,14 +117,14 @@ QString FileOf(int program) {
     return ConfigFile(fmt::format("custom/{:016X}.ini", id).c_str());
 }
 
-/// The names of the settings that differ, without those about the look
-std::string OtherChanges(Lines before, Lines now) {
+/// The names of the settings that differ, without those that have this in their name
+std::string OtherChanges(Lines before, Lines now, std::string_view expected = "screen_look") {
     std::string names;
     before.merge(Lines(now)); // Adds what is new
     for (const auto& [name, value] : before) {
         const auto there = now.find(name);
         const bool same = there != now.end() && there->second == value;
-        if (!same && name.find("screen_look") == std::string::npos) {
+        if (!same && name.find(expected) == std::string::npos) {
             names += name + ' ';
         }
     }
@@ -569,6 +573,220 @@ void GoBesideGames() {
     }
 }
 
+SunWindow::Window* SunSliders() {
+    return Visible<SunWindow::Window>();
+}
+
+/// The sun in a file, such as "1 90 -20 130", or "for all games"
+std::string SunIn(const QString& path) {
+    // Some systems write such numbers in a way that only Qt can read.
+    const QSettings file(path, QSettings::IniFormat);
+    std::string text;
+    int global = 0;
+    for (const char* const name : {"sun_shadows", "sun_direction", "sun_height", "sun_darkness"}) {
+        const QString key = QStringLiteral("Renderer/") + QString::fromUtf8(name);
+        global += file.value(key + QStringLiteral("/use_global"), false).toBool() ? 1 : 0;
+        text += (text.empty() ? "" : " ") + file.value(key).toString().toStdString();
+    }
+    return global == 4 ? "for all games" : global == 0 ? text : "mixed";
+}
+
+/// Goes through the window with the sliders for the sun.
+void GoBesideTheSun() {
+    using Settings::SunShadows;
+    const QString all = ConfigFile("qt-config.ini");
+    const QString first = FileOf(0);
+    auto& values = Settings::values;
+    const auto open = [] {
+        Trigger("action_Sun_Shadows");
+        return Until([] { return SunSliders() != nullptr; }, "the window for the sun");
+    };
+    const auto closed = [] {
+        Until([] { return SunSliders() == nullptr; }, "the window for the sun to close");
+    };
+    const auto press = [](const char* text) {
+        Driver::Press([] { return SunSliders(); }, QString::fromUtf8(text));
+    };
+    const auto save = [](const QString& name) {
+        Rest();
+        Save(QStringLiteral("sun-") + name, [] { return SunSliders()->grab(); });
+        if (QGuiApplication::platformName() == QStringLiteral("xcb")) {
+            Save(QStringLiteral("sun-%1-screen").arg(name),
+                 [] { return Main()->screen()->grabWindow(0); });
+        }
+    };
+    const auto choose = [](const char* shadows, const std::array<int, 3>& numbers) {
+        Do([&] {
+            Choose(SunSliders()->findChild<QComboBox*>(), shadows);
+            const auto sliders = SunSliders()->findChildren<QSlider*>();
+            for (std::size_t i = 0; i < numbers.size(); ++i) {
+                sliders[static_cast<int>(i)]->setValue(numbers[i]);
+            }
+        });
+    };
+    const auto says = [](const char* words) {
+        return Until([words] { return Says(SunSliders(), words); }, words);
+    };
+    constexpr Settings::Sun Usual{};
+    constexpr Settings::Sun Moved{SunShadows::Strong, 120, -20, 130};
+
+    Do([] {
+        Check(!Main()->findChild<QAction*>(QStringLiteral("action_Sun_Shadows"))->isEnabled(),
+              "without a game there is no window for the sun");
+    });
+    if (!Run(0) || !open()) {
+        return;
+    }
+    Lines all_before = ReadFile(all);
+    Lines first_before = ReadFile(first);
+    Do([&] {
+        Check(!Settings::IsTryingSun() && Settings::GetSun() == Usual,
+              "opening the window changes nothing");
+        for (const QSlider* const slider : SunSliders()->findChildren<QSlider*>()) {
+            Check(!slider->isEnabled(), "without shadows the sliders are gray");
+        }
+    });
+    save(QStringLiteral("off"));
+    choose("Normal", {0, 0, 100});
+    save(QStringLiteral("normal"));
+    choose("Strong", {120, -20, 130});
+    save(QStringLiteral("moved"));
+    Do([&] {
+        Check(Settings::GetSun() == Moved, "the sun moves at once");
+        Check(values.sun_shadows.GetValue() == SunShadows::Off &&
+                  values.sun_direction.GetValue() == 0 && values.sun_height.GetValue() == 0 &&
+                  values.sun_darkness.GetValue() == 100,
+              "and no setting changes");
+    });
+    press("Reset");
+    Rest();
+    Do([&] {
+        Check(Settings::GetSun() == Settings::Sun{.shadows = SunShadows::Strong},
+              "Reset puts the sliders back and keeps the shadows");
+        QKeyEvent escape(QEvent::KeyPress, Qt::Key_Escape, Qt::NoModifier);
+        QCoreApplication::sendEvent(SunSliders(), &escape);
+    });
+    closed();
+    Do([&] {
+        Check(!Settings::IsTryingSun() && Settings::GetSun() == Usual, "Escape brings back Off");
+    });
+    Check(ReadFile(all) == all_before && ReadFile(first) == first_before, "nothing was written");
+
+    // What the note says
+    open();
+    choose("Normal", {0, 0, 100});
+    says("The game does not tell where its sun is");
+    Trigger("action_Pause");
+    says("The game is paused");
+    save(QStringLiteral("paused"));
+    Trigger("action_Pause");
+    says("The game does not tell where its sun is");
+    Do([&] { values.antialiasing = Settings::AntiAliasingMethod::MSAAx4; });
+    says("anti-aliasing has to be off");
+    save(QStringLiteral("anti-aliasing"));
+    Do([&] { values.antialiasing = values.antialiasing.GetDefault(); });
+
+    // For one game
+    choose("Strong", {120, -20, 130});
+    press("Only this game");
+    closed();
+    Do([&] {
+        Check(!Settings::IsTryingSun() && Settings::GetSun() == Moved &&
+                  !values.sun_direction.UsingGlobal(),
+              "\"Only this game\" keeps the sun");
+        Check(values.sun_shadows.GetValue(true) == SunShadows::Off &&
+                  values.sun_direction.GetValue(true) == 0,
+              "the sun for all games stays");
+    });
+    Check(SunIn(first) == "2 120 -20 130", "the file of the game has the sun: " + SunIn(first));
+    Check(OtherChanges(first_before, ReadFile(first), "sun_").empty(),
+          "and nothing else has changed in it");
+    Check(ReadFile(all) == all_before, "the file for all games is as before");
+
+    Run(1);
+    Do([&] {
+        Check(Settings::GetSun() == Usual && values.sun_direction.UsingGlobal(),
+              "the next game does not get the sun");
+    });
+    Run(0);
+    Do([&] { Check(Settings::GetSun() == Moved, "the game still has it when it starts again"); });
+
+    // A program without an ID, for all games
+    Run(2);
+    Do([&] {
+        Check(Settings::GetSun() == Usual && values.sun_direction.UsingGlobal(),
+              "a program without an ID does not get the sun");
+    });
+    open();
+    Do([] {
+        const auto* const button = Button(SunSliders(), QStringLiteral("Only this game"));
+        Check(button && !button->isEnabled(), "and cannot have a sun of its own");
+    });
+    choose("Normal", {300, 10, 80});
+    all_before = ReadFile(all);
+    press("All games");
+    closed();
+    Check(SunIn(all) == "1 300 10 80", "\"All games\" writes the sun: " + SunIn(all));
+    Check(OtherChanges(all_before, ReadFile(all), "sun_").empty(), "and nothing else");
+
+    // Settings that change meanwhile, and the end of the game
+    Run(0);
+    Do([&] { Check(Settings::GetSun() == Moved, "a game with a sun of its own keeps that"); });
+    open();
+    choose("Normal", {10, 0, 100});
+    OpenPage();
+    ClosePage(true);
+    Do([&] {
+        Check(SunSliders() && Settings::GetSun().direction == 10,
+              "the settings leave the sliders alone if the sun is as before");
+    });
+    OpenPage(options.programs[0]);
+    Do([] { Visible<QComboBox>(QStringLiteral("sun_shadows_combobox"))->setCurrentIndex(0); });
+    ClosePage(true);
+    closed();
+    Do([&] {
+        Check(Settings::GetSun() == Settings::Sun{SunShadows::Normal, 300, 10, 80},
+              "with \"Use global\" for the shadows, the whole sun is that for all "
+              "games");
+    });
+    Check(SunIn(first) == "for all games", "also in the file of the game");
+    open();
+    choose("Strong", {200, 0, 100});
+    Stop();
+    closed();
+    Do([&] {
+        Check(!Settings::IsTryingSun() && Settings::GetSun().direction == 300,
+              "the end of the game closes the window, and the sun is as before");
+    });
+
+    // The colors of other themes
+    for (const QString& theme : options.themes) {
+        Do([&] {
+            if (auto* const home = Visible<Fusion::Launcher::HomeScreen>()) {
+                home->SetTheme(theme);
+                home->Settle();
+            }
+        });
+        Run(1);
+        open();
+        save(QStringLiteral("theme-") + QString(theme).replace(QLatin1Char('/'), QLatin1Char('_')));
+        choose("Off", {0, 0, 100});
+        save(QStringLiteral("theme-off-") +
+             QString(theme).replace(QLatin1Char('/'), QLatin1Char('_')));
+        press("Cancel");
+        closed();
+        Stop();
+    }
+
+    // As before, for what comes after this
+    Do([&] {
+        values.sun_shadows = SunShadows::Off;
+        values.sun_direction = 0;
+        values.sun_height = 0;
+        values.sun_darkness = 100;
+    });
+}
+
 /// The settings while a game with settings of its own runs, ends or starts another one
 void GoThroughSettings() {
     using Settings::values;
@@ -728,10 +946,15 @@ void GoThroughAll() {
     Until([] { return Main() && Main()->isVisible(); }, "the main window");
     std::this_thread::sleep_for(1500ms);
     Do([] { Main()->resize(options.size); });
-    for (const QString& theme : options.themes) {
-        GoThroughPages(theme);
+    if (!options.only_sun) {
+        for (const QString& theme : options.themes) {
+            GoThroughPages(theme);
+        }
     }
     if (options.programs.size() == 3) {
+        GoBesideTheSun();
+    }
+    if (options.programs.size() == 3 && !options.only_sun) {
         StopAnyTime();
         GoBesideGames();
         GoThroughSettings();
@@ -758,6 +981,8 @@ int main(int argc, char** argv) {
             options.size = {parts.value(0).toInt(), parts.value(1).toInt()};
         } else if (text == QStringLiteral("--api")) {
             options.api = value.toInt();
+        } else if (text == QStringLiteral("--only")) {
+            options.only_sun = value == QStringLiteral("sun");
         } else {
             folder = QDir(text).absolutePath();
             continue;

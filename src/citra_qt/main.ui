@@ -179,6 +179,7 @@
     <addaction name="action_Single_Window_Mode"/>
     <addaction name="menu_Screen_Layout"/>
     <addaction name="action_Screen_Look"/>
+    <addaction name="action_Sun_Shadows"/>
     <addaction name="separator"/>
     <addaction name="action_Display_Dock_Widget_Headers"/>
     <addaction name="action_Home_Screen"/>
@@ -430,6 +431,14 @@
    </property>
    <property name="text">
     <string>Screen look...</string>
+   </property>
+  </action>
+  <action name="action_Sun_Shadows">
+   <property name="enabled">
+    <bool>false</bool>
+   </property>
+   <property name="text">
+    <string>Sun shadows...</string>
    </property>
   </action>
   <action name="action_Home_Screen">

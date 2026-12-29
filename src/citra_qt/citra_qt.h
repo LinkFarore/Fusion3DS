@@ -132,6 +132,9 @@ class RecompileDialog;
 namespace ScreenLooks {
 class Window;
 }
+namespace SunWindow {
+class Window;
+}
 
 class GMainWindow : public QMainWindow {
     Q_OBJECT
@@ -153,6 +156,7 @@ public:
     std::unique_ptr<PlayTime::PlayTimeManager> play_time_manager;
     RecompileDialog* recompile_dialog = nullptr;
     QPointer<ScreenLooks::Window> screen_look_window; ///< Only while a game runs
+    QPointer<SunWindow::Window> sun_window;           ///< The same
 #ifdef ENABLE_DISCORD_RPC
     std::unique_ptr<DiscordRPC::DiscordInterface> discord_rpc;
 #endif
@@ -309,6 +313,7 @@ private slots:
     void OnConfigurePerGame();
     void OnScreenLook();
     void OnNextScreenLook();
+    void OnSunShadows();
     void OnMenuLoadFile();
     void OnMenuSetUpSystemFiles();
     void OnMenuBringOver();
