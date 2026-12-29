@@ -171,6 +171,19 @@ public:
     NoWindow window;
 };
 
+/// Waits until it is so, for ten seconds at the most.
+template <typename Condition>
+bool ComesTrue(Condition&& condition) {
+    const auto until = std::chrono::steady_clock::now() + std::chrono::seconds{10};
+    while (!condition()) {
+        if (std::chrono::steady_clock::now() > until) {
+            return false;
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds{1});
+    }
+    return true;
+}
+
 /// The console on a thread of its own, as in the Android app. This thread is that of the app.
 class AndroidGame {
 public:
@@ -199,13 +212,11 @@ public:
     }
 
     void Pause() {
+        const int before = redraws;
         runs.SetPaused(run, true);
-        // It ends the slice that it is in just now.
-        u64 before{};
-        do {
-            before = Ticks();
-            std::this_thread::sleep_for(std::chrono::milliseconds{20});
-        } while (Ticks() != before);
+        // It ends the slice that it is in just now. Only a paused game shows its picture again.
+        loop.WakeForLook();
+        REQUIRE(ComesTrue([&] { return redraws == before + 1; }));
     }
 
     void AskForSave() {
@@ -244,19 +255,6 @@ private:
     std::vector<Status> errors;
     std::jthread thread;
 };
-
-/// Waits until it is so, for ten seconds at the most.
-template <typename Condition>
-bool ComesTrue(Condition&& condition) {
-    const auto until = std::chrono::steady_clock::now() + std::chrono::seconds{10};
-    while (!condition()) {
-        if (std::chrono::steady_clock::now() > until) {
-            return false;
-        }
-        std::this_thread::sleep_for(std::chrono::milliseconds{1});
-    }
-    return true;
-}
 
 } // Anonymous namespace
 
@@ -480,10 +478,11 @@ TEST_CASE("Android writes a save state while the game is paused", "[core]") {
     game.Pause();
 
     const u64 ticks = game.Ticks();
+    const int redraws = game.redraws;
     game.AskForSave();
     REQUIRE(ComesTrue([&] { return !console.StatePath().empty(); }));
     game.loop.WakeForLook();
-    CHECK(ComesTrue([&] { return game.redraws == 1; }));
+    CHECK(ComesTrue([&] { return game.redraws == redraws + 1; }));
     // The game did not go on for that. By now the file is whole.
     CHECK(game.Ticks() == ticks);
     const auto state = console.ReadState();
