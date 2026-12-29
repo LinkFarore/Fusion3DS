@@ -290,12 +290,12 @@ private:
         for (u32 bone = 0; bone < BoneCount; ++bone) {
             turned(Bones + bone * 3, Between(-0.3f, 0.3f), Between(-0.3f, 0.3f), 0.0f);
         }
-        const float far = Between(8, 20);
-        const float near = 0.5f;
+        const float farthest = Between(8, 20);
+        const float nearest = 0.5f;
         uniforms.f[Projection] = Vector(Between(1.5f, 2.5f), 0.0f, 0.01f, 0.0f);
         uniforms.f[Projection + 1] = Vector(0.0f, Between(0.9f, 1.5f), 0.02f, 0.0f);
-        uniforms.f[Projection + 2] =
-            Vector(0.0f, 0.0f, -far / (far - near), near * far / (far - near));
+        uniforms.f[Projection + 2] = Vector(0.0f, 0.0f, -farthest / (farthest - nearest),
+                                            nearest * farthest / (farthest - nearest));
         uniforms.f[Projection + 3] = Vector(0.0f, 0.0f, 1.0f, 0.0f);
         const float moved = Chance(3) ? 0.0f : 0.2f;
         uniforms.f[Constants] = Vector(scale, 1.0f, -moved, moved);

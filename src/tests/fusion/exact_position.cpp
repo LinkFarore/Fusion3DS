@@ -4,6 +4,8 @@
 
 // Which numbers of a vertex shader are the same on the graphics card and on the processor.
 
+#include <array>
+#include <bit>
 #include <functional>
 #include <memory>
 #include <random>
