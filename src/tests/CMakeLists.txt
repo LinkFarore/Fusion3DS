@@ -24,8 +24,10 @@ add_executable(tests
     fusion/picture_bench_gl.cpp
     fusion/picture_bench_vk.cpp
     fusion/picture_bench_window.h
+    fusion/presets.cpp
     fusion/screen_look.cpp
     fusion/screen_look_drawing.cpp
+    fusion/slow_game.cpp
     ../fusion/launcher/arrangement.cpp
     ../fusion/launcher/arrangement.h
     ../fusion/launcher/sound.h
@@ -33,8 +35,12 @@ add_executable(tests
     ../fusion/launcher/theme_file.h
     ../fusion/launcher/wave_file.cpp
     ../fusion/launcher/wave_file.h
+    ../fusion/news/entries.cpp
+    ../fusion/news/entries.h
     ../fusion/news/news.cpp
     ../fusion/news/news.h
+    ../fusion/presets/presets.cpp
+    ../fusion/presets/presets.h
     precompiled_headers.h
     audio_core/hle/hle.cpp
     audio_core/hle/source.cpp

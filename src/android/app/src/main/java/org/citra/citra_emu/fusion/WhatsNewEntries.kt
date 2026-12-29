@@ -1,0 +1,57 @@
+// Copyright 2026 Fusion3DS Project
+// Licensed under GPLv3 or any later version
+// Refer to the LICENSE.txt file included.
+
+// Made by tools/whats_new.py from dist/whats_new. Do not change it here.
+
+package org.citra.citra_emu.fusion
+
+import androidx.annotation.StringRes
+import org.citra.citra_emu.R
+
+/** What the button of an entry opens */
+enum class NewsTarget { GRAPHICS, GENERAL, ENHANCED }
+
+/** One thing on the page "What's New". A button without a text says "Show me". */
+class NewsEntry(
+    @StringRes val title: Int,
+    @StringRes val text: Int,
+    @StringRes val button: Int?,
+    val target: NewsTarget?
+)
+
+class NewsRelease(val number: String, val entries: List<NewsEntry>)
+
+object WhatsNewEntries {
+    /** The newest first */
+    val releases = listOf(
+        NewsRelease(
+            "0.3",
+            listOf(
+                NewsEntry(
+                    R.string.news_0_3_news_title,
+                    R.string.news_0_3_news_text,
+                    null,
+                    null
+                )
+            )
+        ),
+        NewsRelease(
+            "0.2",
+            listOf(
+                NewsEntry(
+                    R.string.news_0_2_looks_title,
+                    R.string.news_0_2_looks_text,
+                    null,
+                    NewsTarget.GRAPHICS
+                ),
+                NewsEntry(
+                    R.string.news_0_2_fast_forward_title,
+                    R.string.news_0_2_fast_forward_text,
+                    null,
+                    NewsTarget.GENERAL
+                )
+            )
+        )
+    )
+}

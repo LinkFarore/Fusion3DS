@@ -1,0 +1,63 @@
+{
+  "release": "0.3",
+  "entries": [
+    {
+      "id": "enhanced",
+      "title": "Original or Enhanced",
+      "needs": "Original and Enhanced",
+      "computer": {
+        "open": "enhanced",
+        "button": "Choose...",
+        "text": "Enhanced turns on a higher resolution, Smooth Motion, Smooth Models, Ambient Occlusion, Rim Light and Sun Shadows with one click. Original sets all of them back to normal. Nothing changes until you choose."
+      },
+      "android": {
+        "open": "enhanced",
+        "button": "Choose...",
+        "text": "Enhanced turns on a higher resolution, Smooth Motion, Smooth Models, Ambient Occlusion, Rim Light and Sun Shadows with one tap. Original sets all of them back to normal. Nothing changes until you choose."
+      }
+    },
+    {
+      "id": "first_steps",
+      "title": "First steps",
+      "needs": "first steps",
+      "computer": {
+        "open": "first_steps",
+        "button": "Open",
+        "text": "A short guide for the start: your folder with games, the picture and the controls. You find it at any time under Help > First steps..."
+      }
+    },
+    {
+      "id": "sun",
+      "title": "Sliders for the sun",
+      "needs": "sun sliders",
+      "computer": {
+        "text": "Sun Shadows now have sliders for where the sun stands and how dark the shadows are. While a game runs, they are under View > Sun shadows..."
+      },
+      "android": {
+        "open": "graphics",
+        "text": "Sun Shadows now have sliders for where the sun stands and how dark the shadows are. They are in the graphics settings, under Fusion3DS Effects."
+      }
+    },
+    {
+      "id": "freezes",
+      "title": "Fewer freezes with Vulkan",
+      "needs": "the loading screen that waits",
+      "computer": {
+        "text": "With Vulkan, the loading screen waits for the shaders that are known from the last time you played. Before, the game could stop for a moment for each of them."
+      },
+      "android": {
+        "text": "With Vulkan, the loading screen waits for the shaders that are known from the last time you played. Before, the game could stop for a moment for each of them."
+      }
+    },
+    {
+      "id": "news",
+      "title": "This page",
+      "computer": {
+        "text": "It opens once after a big update and shows what was added or moved. Later you find it under Help > What's new..."
+      },
+      "android": {
+        "text": "It opens once after a big update and shows what was added or moved. Later you find it under Options > What's New."
+      }
+    }
+  ]
+}

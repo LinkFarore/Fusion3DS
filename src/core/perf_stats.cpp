@@ -34,6 +34,7 @@ namespace Core {
 bool PerfStats::game_frames_updated = true;
 std::atomic<u32> PerfStats::pipelines_made = 0;
 std::atomic<u64> PerfStats::pipeline_time_us = 0;
+std::atomic<u64> PerfStats::pipeline_wait_us = 0;
 std::atomic<u64> PerfStats::present_time_ns = 0;
 std::atomic<u32> PerfStats::presents_timed = 0;
 
@@ -146,7 +147,8 @@ void PerfStats::LogSpeed(Clock::time_point now, Clock::duration frame_time) {
                 .present_time_ns = present_time_ns.load(),
                 .presents_timed = presents_timed.load(),
                 .pipelines = pipelines_made.load(),
-                .pipeline_time_us = pipeline_time_us.load()};
+                .pipeline_time_us = pipeline_time_us.load(),
+                .pipeline_wait_us = pipeline_wait_us.load()};
         static_cast<void>(Fusion::Readbacks::Take(0));
     };
     // The emulation was paused, or has just started.
@@ -163,6 +165,10 @@ void PerfStats::LogSpeed(Clock::time_point now, Clock::duration frame_time) {
     if (seconds < 10.0) {
         return;
     }
+    last_ten_seconds = {.start = sums.start,
+                        .end = now,
+                        .speed = sums.system_frames * FRAME_LENGTH / seconds,
+                        .waited = (pipeline_wait_us.load() - sums.pipeline_wait_us) / 1e6};
 
     // Goes on beside the rest, and not every renderer can tell it.
     const u32 presents = presents_timed.load() - sums.presents_timed;
@@ -290,6 +296,12 @@ PerfStats::Results PerfStats::GetLastStats() {
     std::scoped_lock lock{object_mutex};
 
     return last_stats;
+}
+
+PerfStats::TenSeconds PerfStats::GetLastTenSeconds() const {
+    std::scoped_lock lock{object_mutex};
+
+    return last_ten_seconds;
 }
 
 double PerfStats::GetLastFrameTimeScale() const {

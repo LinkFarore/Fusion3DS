@@ -250,6 +250,7 @@ if (ENABLE_QT)
         "setup_seen"
         "news_seen"
         "azahar_import_pending"
+        "watch_speed"
         "pauseWhenInBackground"
         "muteWhenInBackground"
         "hideInactiveMouse"

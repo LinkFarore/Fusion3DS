@@ -236,24 +236,53 @@ Not tested yet: a game controller (only a virtual one), a real encrypted theme (
 with a message that says so), a dump of the console's own theme data (`BodyCache.bin`), and themes
 with several background pictures from other sources than these 27.
 
-### What is remembered for later versions
+### What a player has been shown
 
-0.2.0 shows neither first steps nor news, but it writes down what a player has seen, because that cannot
-be found out later. `src/fusion/news` decides it while the settings are read, `src/tests/fusion/news.cpp`
-has a table of cases.
+0.2.0 showed neither first steps nor news, but it wrote down what a player had seen, because that cannot
+be found out later. From 0.3 on, `src/fusion/news` also decides what opens by itself when the program
+starts without a game (`AtStart`), and what is remembered once it was closed (`Shown`). Never both open.
+The pages themselves are not built yet, so for now nothing opens.
 
-| Player | `setup_seen` | `news_seen` | What 0.3.0 can show |
+| Player at the first start of 0.3.0 | `setup_seen`, `news_seen` | What opens | Afterwards |
 | --- | --- | --- | --- |
-| New with 0.2.0, also with settings from Azahar | false | 0.2 | The news of 0.3, with an offer of the first steps |
-| Began with a beta, with 0.2.0 in between or not | true | 0.1 | The news of 0.2 and 0.3 |
-| New with 0.3.0 | nothing stored | nothing stored | The first steps |
+| New, also with settings from Azahar | nothing stored | The first steps | true, 0.3 |
+| New with 0.2.0 | false, 0.2 | The news of 0.3, which offer the first steps | true, 0.3 |
+| Began with a beta, then 0.2.0 | true, 0.1 | The news of 0.3 and 0.2 | true, 0.3 |
+| Began with a beta, without 0.2.0 | nothing, but the setting of the home screen | The news of 0.3 and 0.2 | true, 0.3 |
+| Back from a later version | true, 0.4 | Nothing | true, 0.4 |
+| Damaged value | true, 0.x | The news of 0.3 and 0.2 | true, 0.3 |
+| 0.3.1 after 0.3.0 | true, 0.3 | Nothing | true, 0.3 |
 
 - Both are in the section `UI` of `qt-config.ini`. A player from a beta is known by the setting of the home
   screen, which every beta wrote and Azahar never does. Whoever brings settings over from Azahar must
   not add that key.
 - A value that is missing or damaged is decided anew, so nobody gets the first steps twice for it. A value
-  from a newer version stays.
+  from a newer version stays. `src/tests/fusion/news.cpp` has 16 cases with what opens for each.
 - On Android `NewsSeen` is beside `FirstApplicationLaunch`, which has the part of `setup_seen`.
+- The texts for the computer and for Android are in `dist/whats_new`, one file for each release.
+  `tools/whats_new.py` makes `src/fusion/news/entries.cpp`, `whats_new.xml` and `WhatsNewEntries.kt` from
+  them, which are in the repository, so no build needs Python for it. The texts are in English in every
+  language for now.
+- An entry with `needs` is about something that is not finished. It is left out, and
+  `tools/checks/whats_new.py --release` lets no download for computers be packed while there is one, or
+  while the release has no file of its own. Nothing asks for it when the Android app is built.
+
+### Original and Enhanced
+
+`src/fusion/presets/presets.*` has two sets of picture settings for the computer. Nothing offers them yet.
+Original is what a new player has: 1x, and Smooth Motion, Smooth Models, Ambient Occlusion, Rim Light and
+Sun Shadows off. Enhanced turns the five on, the last three with Normal, and raises the resolution to what
+fits the screen: 2x at least and, by the kind of graphics card, 6x at most. It never lowers the resolution
+that is set, "Auto" stays, and hardware anti-aliasing goes off, because the light and shadow effects do not
+work with it. A game with settings of its own keeps them. The limits of the resolution are guesses. Only an
+RTX 4070 Ti was measured, at 3x and 4x.
+
+`slow_game.*` beside it finds out that a game stays slow, for the computer and Android alike. It takes the
+sums of ten seconds that the log has as "Speed". Three in a row below 90 % of the speed limit are a slow
+game, after a first minute that does not count. The time that a game waits for graphics pipelines is taken
+off, but only Vulkan can tell it. With a limit above 100 %, a game that reaches 90 % of normal speed is not
+slow. It cannot tell whether the effects are to blame. Nothing asks it yet, and `watch_speed` in
+`qt-config.ini`, which decides whether to ask, stays false.
 
 ## Pictures between the game's pictures
 
@@ -792,7 +821,8 @@ A look changes how the finished picture is shown, not what the game draws: a pat
   the driver's own smoothing already differs by a step or two, and these magnify it. With looks off, the
   pictures in all 18 layouts and modes are the same as before, to the last bit.
 - `fusion_look_preview` (`-DENABLE_LAUNCHER_PREVIEW=ON`, source in `tools/look-preview`) starts the program
-  with an empty user folder and three tiny programs of its own. It goes through the pages and the window by
+  with an empty user folder and three tiny programs of its own. `driver.*` there has what other programs of
+  this kind need, too. It goes through the pages and the window by
   itself, saves pictures of them and checks what is shown, what each file has in it afterwards and that a
   controller gets to every slider and button. It also stops a game at many moments while it starts, lets games
   end while the settings are open, chooses one then, starts one from another, and resets all settings.

@@ -94,6 +94,10 @@ struct Values {
     Fusion::News::Seen seen;
     /// The player has not decided yet what to bring over from Azahar
     Settings::Setting<bool> azahar_import_pending{false, Settings::Keys::azahar_import_pending};
+    /// Whether to ask about the effects when a game stays slow, see fusion/presets/slow_game.h. The
+    /// choice of Enhanced turns it on. Original turns it off, and so does whoever keeps the effects
+    /// when asked. So nobody is asked who chose effects without Enhanced.
+    Settings::Setting<bool> watch_speed{false, Settings::Keys::watch_speed};
     Settings::Setting<bool> pause_when_in_background{false, Settings::Keys::pauseWhenInBackground};
     Settings::Setting<bool> mute_when_in_background{false, Settings::Keys::muteWhenInBackground};
     Settings::Setting<bool> hide_mouse{false, Settings::Keys::hideInactiveMouse};

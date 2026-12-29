@@ -10,13 +10,14 @@ import androidx.preference.PreferenceManager
 import org.citra.citra_emu.features.settings.model.CitraSettings
 
 /**
- * Which news about releases the player has been shown. Fusion3DS 0.2 shows none yet and only
- * remembers, so that 0.3 can tell who began with a beta and who with 0.2. Whether the setup was done
- * is in [CitraSettings.PREF_FIRST_APP_LAUNCH]. The desktop does the same in src/fusion/news.
+ * Which news about releases the player has been shown. Fusion3DS 0.2 showed none and only
+ * remembered, so that later versions can tell who began with a beta and who with 0.2. Whether the
+ * setup was done is in [CitraSettings.PREF_FIRST_APP_LAUNCH]. The desktop does the same in
+ * src/fusion/news.
  */
 object News {
-    /** The newest release there is something to tell about. Goes up with each of them. */
-    private const val NEWEST = "0.2"
+    /** The newest release there is something to tell about */
+    private val NEWEST = WhatsNewEntries.releases.first().number
 
     /** For those who began with a beta */
     private const val BETA = "0.1"

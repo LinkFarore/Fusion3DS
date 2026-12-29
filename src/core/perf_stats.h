@@ -76,6 +76,17 @@ public:
         PerfArticEvents artic_events{};
     };
 
+    /// Fusion3DS: what a line about the speed in the log was made of
+    struct TenSeconds {
+        /// The next ones begin where these end, unless there was a pause. Both are 0 if there are
+        /// none yet.
+        Clock::time_point start{}, end{};
+        /// 1.0 is the console's own speed
+        double speed = 0.0;
+        /// Seconds of them in which the game waited for graphics pipelines
+        double waited = 0.0;
+    };
+
     void BeginSVCProcessing();
     void EndSVCProcessing();
     void BeginIPCProcessing();
@@ -96,6 +107,10 @@ public:
     Results GetAndResetStats(std::chrono::microseconds current_system_time_us);
 
     Results GetLastStats();
+
+    /// Fusion3DS: the last whole ten seconds of this game. Resets nothing, so it can be asked at
+    /// any time beside GetAndResetStats.
+    TenSeconds GetLastTenSeconds() const;
 
     /**
      * Returns the arithmetic mean of all frametime values stored in the performance history.
@@ -138,6 +153,9 @@ public:
     /// first time something is on screen often waits for them.
     static std::atomic<u32> pipelines_made;
     static std::atomic<u64> pipeline_time_us;
+    /// Fusion3DS: how long games waited for pipelines that were not ready. Less than the time above
+    /// where they are made in the background.
+    static std::atomic<u64> pipeline_wait_us;
     /// Fusion3DS: adds how long the graphics card took to draw the console's screens once for the
     /// window. Not all renderers can tell.
     static void AddPresentTime(u64 nanoseconds) {
@@ -159,12 +177,14 @@ private:
         u32 presents_timed = 0;
         u32 pipelines = 0;
         u64 pipeline_time_us = 0;
+        u64 pipeline_wait_us = 0;
     };
 
     /// Writes where the time went to the log every ten seconds, for faults that players report.
     void LogSpeed(Clock::time_point now, Clock::duration frame_time);
 
     SpeedSums sums;
+    TenSeconds last_ten_seconds;
 
     mutable std::mutex object_mutex;
 
