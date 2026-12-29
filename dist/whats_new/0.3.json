@@ -29,7 +29,6 @@
     {
       "id": "sun",
       "title": "Sliders for the sun",
-      "needs": "sun sliders",
       "computer": {
         "text": "Sun Shadows now have sliders for where the sun stands and how dark the shadows are. While a game runs, they are under View > Sun shadows..."
       },

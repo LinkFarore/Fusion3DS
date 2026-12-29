@@ -18,6 +18,9 @@ namespace Fusion::News {
 namespace {
 
 constexpr Entry Entries_0_3[]{
+    {QT_TRANSLATE_NOOP("WhatsNew", "Sliders for the sun"),
+     QT_TRANSLATE_NOOP("WhatsNew", "Sun Shadows now have sliders for where the sun stands and how dark the shadows are. While a game runs, they are under View > Sun shadows..."),
+     nullptr, Target::None},
     {QT_TRANSLATE_NOOP("WhatsNew", "This page"),
      QT_TRANSLATE_NOOP("WhatsNew", "It opens once after a big update and shows what was added or moved. Later you find it under Help > What's new..."),
      nullptr, Target::None},
