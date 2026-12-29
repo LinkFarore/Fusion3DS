@@ -6,6 +6,7 @@
 
 #include <array>
 #include <bit>
+#include <cstdlib>
 #include <functional>
 #include <memory>
 #include <random>
@@ -29,10 +30,11 @@ using Op = PicaProgram::Op;
 using CompareOp = nihstro::Instruction::Common::CompareOpType::Op;
 
 /// Writes the parts of the first output register that are the same, or "?" when nothing is known.
-std::string Exact(const std::function<void(PicaProgram&)>& write) {
+/// `switches` are the bools of the game.
+std::string Exact(const std::function<void(PicaProgram&)>& write, u16 switches = 0) {
     PicaProgram program;
     write(program);
-    const auto exact = Fusion::ExactOutputs(program.Code(), program.Swizzles(), 0);
+    const auto exact = Fusion::ExactOutputs(program.Code(), program.Swizzles(), 0, switches);
     if (!exact) {
         return "?";
     }
@@ -116,7 +118,7 @@ TEST_CASE("A position is known to be the same on the card and the processor",
         const auto branch = [](bool first, bool second) {
             return Exact([=](PicaProgram& p) {
                 p.Add(Op::RCP, ToTemp(0), In(0));
-                p.Flow(Op::IFU, 3, 1);
+                p.Flow(Op::IFC, 3, 1);
                 p.Add(first ? Op::RCP : Op::MOV, ToTemp(0), In(1));
                 p.Add(second ? Op::RCP : Op::MOV, ToTemp(0), In(2));
                 p.Add(Op::MOV, Out(0), Temp(0));
@@ -144,11 +146,68 @@ TEST_CASE("A position is known to be the same on the card and the processor",
         // A jump leaves out what makes it the same again
         CHECK(Exact([](PicaProgram& p) {
                   p.Add(Op::RCP, Out(0, "x"), In(0));
-                  p.Flow(Op::JMPU, 3);
+                  p.Flow(Op::JMPC, 3);
                   p.Add(Op::MOV, Out(0), In(1));
                   p.Add(Op::MOV, Out(1), In(1));
                   p.Flow(Op::END);
               }) == "yzw");
+    }
+    SECTION("The bools of the game say which way it is") {
+        const auto branch = [](Op first, Op second, u16 switches) {
+            return Exact(
+                [=](PicaProgram& p) {
+                    p.Flow(Op::IFU, 2, 1, 5);
+                    p.Add(first, Out(0), In(1));
+                    p.Add(second, Out(0), In(2));
+                    p.Flow(Op::END);
+                },
+                switches);
+        };
+        CHECK(branch(Op::RCP, Op::MOV, 0) == "xyzw");
+        CHECK(branch(Op::RCP, Op::MOV, 1 << 5) == "");
+        CHECK(branch(Op::MOV, Op::RCP, 0) == "");
+        CHECK(branch(Op::MOV, Op::RCP, 1 << 5) == "xyzw");
+        CHECK(branch(Op::RCP, Op::MOV, 0xFFFF & ~(1 << 5)) == "xyzw");
+        // There may be nothing in the second one.
+        const auto one = [](u16 switches) {
+            return Exact(
+                [](PicaProgram& p) {
+                    p.Add(Op::MOV, Out(0), In(1));
+                    p.Flow(Op::IFU, 3, 0, 15);
+                    p.Add(Op::RCP, Out(0, "x"), In(2));
+                    p.Flow(Op::END);
+                },
+                switches);
+        };
+        CHECK(one(0x7FFF) == "xyzw");
+        CHECK(one(0x8000) == "yzw");
+        const auto call = [](u16 switches) {
+            return Exact(
+                [](PicaProgram& p) {
+                    p.Add(Op::RCP, Out(0), In(0));
+                    p.Flow(Op::CALLU, 3, 1, 2);
+                    p.Flow(Op::END);
+                    p.Add(Op::MOV, Out(0), In(0));
+                },
+                switches);
+        };
+        CHECK(call(0) == "");
+        CHECK(call(1 << 2) == "xyzw");
+        const auto jump = [](u32 is_inverted, u16 switches) {
+            return Exact(
+                [=](PicaProgram& p) {
+                    p.Add(Op::MOV, Out(0), In(0));
+                    p.Flow(Op::JMPU, 3, is_inverted, 3);
+                    p.Add(Op::RCP, Out(0, "z"), In(1));
+                    p.Add(Op::MOV, Out(0, "w"), In(1));
+                    p.Flow(Op::END);
+                },
+                switches);
+        };
+        CHECK(jump(0, 0) == "xyw");
+        CHECK(jump(0, 1 << 3) == "xyzw");
+        CHECK(jump(1, 0) == "xyzw");
+        CHECK(jump(1, 1 << 3) == "xyw");
     }
     SECTION("A loop carries it around") {
         CHECK(Exact([](PicaProgram& p) {
@@ -170,8 +229,109 @@ TEST_CASE("A position is known to be the same on the card and the processor",
         };
         CHECK(call(Op::CALL, Op::MOV) == "xyzw");
         CHECK(call(Op::CALL, Op::RCP) == "");
-        CHECK(call(Op::CALLU, Op::MOV) == "");
         CHECK(call(Op::CALLC, Op::MOV) == "");
+    }
+    SECTION("What is written on one of two ways may differ") {
+        // The parts of the first two output registers after a comparison with a reciprocal in x, or
+        // in y, and what follows
+        const auto after = [](std::string_view swizzle,
+                              const std::function<void(PicaProgram&)>& write) {
+            PicaProgram program;
+            program.Add(Op::MOV, Out(0), In(0));
+            program.Add(Op::MOV, Out(1), In(0));
+            program.Add(Op::RCP, ToTemp(0, "x"), In(0));
+            program.Compare(CompareOp::LessThan, CompareOp::LessThan, Temp(0, swizzle), In(0));
+            write(program);
+            const auto exact = Fusion::ExactOutputs(program.Code(), program.Swizzles(), 0, 0);
+            return exact ? static_cast<int>(*exact & 0xFF) : -1;
+        };
+        using Way = nihstro::Instruction::FlowControlType::Op;
+        // The program begins at 4. Both ways of an IF write the same.
+        const auto branch = [&](std::string_view swizzle, u32 way) {
+            return after(swizzle, [=](PicaProgram& p) {
+                p.Flow(Op::IFC, 6, 1, way);
+                p.Add(Op::MOV, Out(0, "x"), In(1));
+                p.Add(Op::MOV, Out(0, "y"), In(1));
+                p.Add(Op::MOV, Out(1, "z"), In(1));
+                p.Flow(Op::END);
+            });
+        };
+        CHECK(branch("xyyy", Way::JustX) == 0xFC);
+        CHECK(branch("xyyy", Way::JustY) == 0xFF);
+        CHECK(branch("yxyy", Way::JustX) == 0xFF);
+        CHECK(branch("yxyy", Way::JustY) == 0xFC);
+        CHECK(branch("yxyy", Way::Or) == 0xFC);
+        CHECK(branch("xyyy", Way::And) == 0xFC);
+        CHECK(branch("yyyy", Way::Or) == 0xFF);
+        // What is written afterwards is the same again, unless it comes from there.
+        CHECK(after("xyyy", [](PicaProgram& p) {
+                  p.Flow(Op::IFC, 6, 0, Way::JustX);
+                  p.Add(Op::MOV, Out(0), In(1));
+                  p.Add(Op::MOV, Out(0, "xyz"), In(2));
+                  p.Flow(Op::END);
+              }) == 0xF7);
+        CHECK(after("xyyy", [](PicaProgram& p) {
+                  p.Flow(Op::IFC, 6, 0, Way::JustX);
+                  p.Add(Op::MOV, ToTemp(1, "x"), In(1));
+                  p.Add(Op::MOV, Out(0), Temp(1));
+                  p.Flow(Op::END);
+              }) == 0xFE);
+        // A comparison in there parts them again later on.
+        CHECK(after("xyyy", [](PicaProgram& p) {
+                  p.Flow(Op::IFC, 6, 0, Way::JustX);
+                  p.Compare(CompareOp::Equal, CompareOp::Equal, In(0), In(1));
+                  p.Flow(Op::IFC, 8, 0, Way::JustY);
+                  p.Add(Op::MOV, Out(0, "w"), In(1));
+                  p.Flow(Op::END);
+              }) == 0xF7);
+        // Calls
+        CHECK(after("xyyy", [](PicaProgram& p) {
+                  p.Flow(Op::CALLC, 7, 1, Way::JustX);
+                  p.Add(Op::MOV, Out(1, "y"), In(1));
+                  p.Flow(Op::END);
+                  p.Add(Op::MOV, Out(0, "z"), In(1));
+              }) == 0xFB);
+        // A jump parts them until the place that it goes to,
+        CHECK(after("xyyy", [](PicaProgram& p) {
+                  p.Flow(Op::JMPC, 6, 0, Way::JustX);
+                  p.Add(Op::MOV, Out(0, "x"), In(1));
+                  p.Add(Op::MOV, Out(0, "y"), In(1));
+                  p.Flow(Op::END);
+              }) == 0xFE);
+        // or until the one that another jump goes to.
+        CHECK(after("xyyy", [](PicaProgram& p) {
+                  p.Flow(Op::JMPC, 7, 0, Way::JustX);
+                  p.Add(Op::MOV, Out(0, "x"), In(1));
+                  p.Flow(Op::JMPU, 8, 1);
+                  p.Add(Op::MOV, Out(0, "y"), In(1));
+                  p.Add(Op::MOV, Out(0, "z"), In(1));
+                  p.Flow(Op::END);
+              }) == 0xFC);
+        // In a loop the comparison counts for the next round.
+        CHECK(after("yyyy", [](PicaProgram& p) {
+                  p.Flow(Op::LOOP, 7);
+                  p.Flow(Op::IFC, 7, 0, Way::JustX);
+                  p.Add(Op::MOV, Out(0, "w"), In(1));
+                  p.Compare(CompareOp::Equal, CompareOp::Equal, Temp(0), In(1));
+                  p.Flow(Op::END);
+              }) == 0xF7);
+        // One of them ends, takes an address or counts.
+        CHECK(after("xyyy", [](PicaProgram& p) {
+                  p.Flow(Op::IFC, 6, 0, Way::JustX);
+                  p.Flow(Op::END);
+                  p.Flow(Op::END);
+              }) == -1);
+        CHECK(after("xyyy", [](PicaProgram& p) {
+                  p.Flow(Op::IFC, 6, 0, Way::JustX);
+                  p.Add(Op::MOVA, {0, "x"}, In(1));
+                  p.Flow(Op::END);
+              }) == -1);
+        CHECK(after("xyyy", [](PicaProgram& p) {
+                  p.Flow(Op::IFC, 7, 0, Way::JustX);
+                  p.Flow(Op::LOOP, 6);
+                  p.Flow(Op::NOP);
+                  p.Flow(Op::END);
+              }) == -1);
     }
     SECTION("What cannot be followed is not known") {
         const auto with = [](const std::function<void(PicaProgram&)>& write) {
@@ -188,11 +348,12 @@ TEST_CASE("A position is known to be the same on the card and the processor",
         CHECK(with([](PicaProgram& p) { p.Add(Op::MOVA, {0, "y"}, Temp(0)); }) == "xyzw");
         CHECK(with([](PicaProgram& p) {
                   p.Compare(CompareOp::Equal, CompareOp::Equal, Temp(0), In(0));
-              }) == "?");
+              }) == "xyzw");
         CHECK(with([](PicaProgram& p) {
                   p.Compare(CompareOp::Equal, CompareOp::Equal, Temp(0, "yzzz"), In(0));
               }) == "xyzw");
-        CHECK(with([](PicaProgram& p) { p.Flow(Op::JMPU, 1); }) == "?");
+        CHECK(with([](PicaProgram& p) { p.Flow(Op::JMPC, 1); }) == "?");
+        CHECK(with([](PicaProgram& p) { p.Flow(Op::JMPU, 1, 1); }) == "?");
         CHECK(with([](PicaProgram& p) { p.Flow(Op::BREAKC); }) == "?");
         CHECK(with([](PicaProgram& p) { p.Flow(Op::EMIT); }) == "?");
         CHECK(with([](PicaProgram& p) { p.Flow(Op::CALL, 0, 4); }) == "?");
@@ -207,7 +368,7 @@ TEST_CASE("A position is known to be the same on the card and the processor",
         // The one that jumps still has what the reciprocal gave.
         CHECK(Exact([](PicaProgram& p) {
                   p.Add(Op::RCP, Out(0), In(0));
-                  p.Flow(Op::JMPU, 4);
+                  p.Flow(Op::JMPC, 4);
                   p.Add(Op::MOV, Out(0), In(1));
                   p.Flow(Op::IFU, 6, 0, 1);
                   p.Add(Op::MOV, Out(1), In(1));
@@ -217,7 +378,7 @@ TEST_CASE("A position is known to be the same on the card and the processor",
         // The block may only be there for the jump.
         CHECK(Exact([](PicaProgram& p) {
                   p.Add(Op::MOV, Out(0), In(0));
-                  p.Flow(Op::JMPU, 5);
+                  p.Flow(Op::JMPC, 5);
                   p.Flow(Op::END);
                   p.Flow(Op::IFU, 6, 1, 1);
                   p.Flow(Op::NOP);
@@ -228,7 +389,7 @@ TEST_CASE("A position is known to be the same on the card and the processor",
         // To the end of the block is as usual.
         CHECK(Exact([](PicaProgram& p) {
                   p.Add(Op::RCP, Out(0, "x"), In(0));
-                  p.Flow(Op::JMPU, 4);
+                  p.Flow(Op::JMPC, 4);
                   p.Flow(Op::IFU, 4, 0, 1);
                   p.Add(Op::MOV, Out(0), In(1));
                   p.Add(Op::MOV, Out(1), In(1));
@@ -291,9 +452,11 @@ TEST_CASE("The position is looked for where the game puts it", "[fusion][exact_p
 
 TEST_CASE("What is called the same does not change with the reciprocals",
           "[fusion][exact_position]") {
-    std::mt19937 random{3};
+    const char* wanted = std::getenv("FUSION3DS_ROUNDS");
+    const int rounds = wanted ? std::atoi(wanted) : 2000;
+    std::mt19937 random{static_cast<u32>(rounds)};
     RandomProgram writer{random};
-    const auto engine = Pica::CreateEngine(true);
+    auto engine = Pica::CreateEngine(true);
     std::uniform_real_distribution<float> numbers{-20.0f, 20.0f};
     const auto random_vector = [&] {
         const auto number = [&] { return Pica::f24::FromFloat32(numbers(random)); };
@@ -304,11 +467,12 @@ TEST_CASE("What is called the same does not change with the reciprocals",
     int exact_parts = 0;
     int parts = 0;
     int changed_parts = 0;
-    for (int round = 0; round < 2000; ++round) {
-        const PicaProgram program = writer.Write({.arithmetic = 6 + round % 30});
-        const auto exact = Fusion::ExactOutputs(program.Code(), program.Swizzles(), 0);
-        known += exact.has_value();
-        parts += 12;
+    for (int round = 0; round < rounds; ++round) {
+        if (round % 1000 == 0) {
+            engine = Pica::CreateEngine(true); // It keeps what it has compiled
+        }
+        const PicaProgram program =
+            writer.Write({.arithmetic = 6 + round % 30, .compares = round % 2 == 0 ? 1u : 4u});
 
         // The same program with another one in place of each instruction that a card does in its
         // own way
@@ -331,13 +495,14 @@ TEST_CASE("What is called the same does not change with the reciprocals",
         setup->UpdateSwizzleData(program.Swizzles());
         other_setup->UpdateProgramCode(other);
         other_setup->UpdateSwizzleData(program.Swizzles());
-        u64 changed = 0;
         for (int run = 0; run < 4; ++run) {
+            u16 switches = 0;
             for (auto& uniform : setup->uniforms.f) {
                 uniform = random_vector();
             }
-            for (bool& uniform : setup->uniforms.b) {
-                uniform = random() % 2 != 0;
+            for (std::size_t i = 0; i < setup->uniforms.b.size(); ++i) {
+                setup->uniforms.b[i] = random() % 2 != 0;
+                switches |= static_cast<u16>(setup->uniforms.b[i] ? 1 << i : 0);
             }
             for (auto& uniform : setup->uniforms.i) {
                 uniform = {static_cast<u8>(random() % 4), static_cast<u8>(random() % 8),
@@ -354,6 +519,7 @@ TEST_CASE("What is called the same does not change with the reciprocals",
             engine->Run(*setup, unit);
             engine->SetupBatch(*other_setup, 0);
             engine->Run(*other_setup, other_unit);
+            u64 changed = 0;
             for (u32 part = 0; part < 12; ++part) {
                 const float a = unit.output[0][part / 4][part % 4].ToFloat32();
                 const float b = other_unit.output[0][part / 4][part % 4].ToFloat32();
@@ -361,21 +527,25 @@ TEST_CASE("What is called the same does not change with the reciprocals",
                     changed |= u64{1} << part;
                 }
             }
-        }
-        changed_parts += std::popcount(changed);
-        if (exact) {
-            exact_parts += std::popcount(*exact & 0xFFF);
-            INFO("Round " << round);
-            CHECK((*exact & changed) == 0);
+            parts += 12;
+            changed_parts += std::popcount(changed);
+            const auto exact =
+                Fusion::ExactOutputs(program.Code(), program.Swizzles(), 0, switches);
+            if (exact) {
+                ++known;
+                exact_parts += std::popcount(*exact & 0xFFF);
+                INFO("Round " << round << ", run " << run);
+                CHECK((*exact & changed) == 0);
+            }
         }
     }
-    INFO(known << " of 2000 programs are known, " << exact_parts << " of " << parts
+    INFO(known << " of " << rounds * 4 << " runs are known, " << exact_parts << " of " << parts
                << " parts are the same, " << changed_parts << " changed");
     // Otherwise the test above says little
-    CHECK(known > 1000);
+    CHECK(known > rounds * 2);
     CHECK(exact_parts > parts / 10);
     CHECK(changed_parts > parts / 10);
-    WARN(known << " of 2000 programs are known, " << exact_parts << " of " << parts
+    WARN(known << " of " << rounds * 4 << " runs are known, " << exact_parts << " of " << parts
                << " parts are the same, " << changed_parts << " changed");
 }
 

@@ -115,11 +115,16 @@ bool RasterizerVulkan::CanShade() {
     }
     auto& setup = pica.vs_setup;
     const u32 entry = regs.vs.main_offset;
-    const u64 key =
-        Common::HashCombine(setup.GetProgramCodeHash(), setup.GetSwizzleDataHash(), u64{entry});
+    u16 switches = 0;
+    for (std::size_t i = 0; i < setup.uniforms.b.size(); ++i) {
+        switches |= static_cast<u16>(setup.uniforms.b[i] ? 1 << i : 0);
+    }
+    const u64 key = Common::HashCombine(setup.GetProgramCodeHash(), setup.GetSwizzleDataHash(),
+                                        u64{entry} | u64{switches} << 32);
     const auto [exact, is_new] = exact_outputs.try_emplace(key);
     if (is_new) {
-        exact->second = Fusion::ExactOutputs(setup.GetProgramCode(), setup.GetSwizzleData(), entry);
+        exact->second =
+            Fusion::ExactOutputs(setup.GetProgramCode(), setup.GetSwizzleData(), entry, switches);
     }
     return exact->second && Fusion::IsPositionExact(regs, *exact->second);
 }

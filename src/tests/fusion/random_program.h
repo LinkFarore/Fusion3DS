@@ -21,6 +21,7 @@ public:
         int arithmetic = 24; ///< About how many instructions that calculate
         bool has_inexact = true;
         bool has_flow = true;
+        u32 compares = 1; ///< How many of 20 instructions compare
     };
 
     /// Returns the program. It begins at 0. `finish` can add what comes last. The program uses the
@@ -131,11 +132,11 @@ private:
     void Calculate() {
         const std::string_view mask = Mask();
         const u32 what = Number(20);
-        if (what == 0) {
+        if (what < kind.compares) {
             using CompareOp = nihstro::Instruction::Common::CompareOpType::Op;
             program.Compare(static_cast<CompareOp>(Number(6)), static_cast<CompareOp>(Number(6)),
                             Operand(true), Operand(false));
-        } else if (what == 1) {
+        } else if (what == kind.compares) {
             program.Add(Op::MOVA, {0, Number(2) == 0 ? "xy" : "x"}, Operand(true));
         } else if (what < 16) {
             Calculate(Fusion::PicaRegisters::ToTemp(Number(6), mask));

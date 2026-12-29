@@ -193,7 +193,8 @@ private:
     bool is_quickly_built{false};
     /// The vertices that the card would have read
     VertexLayout card_layout{};
-    /// Of each vertex shader that was asked for, see fusion/gfx/exact_position.h
+    /// Of each vertex shader that was asked for, together with the bools that the game had set, see
+    /// fusion/gfx/exact_position.h
     std::unordered_map<u64, std::optional<u64>> exact_outputs;
     /// Pipelines whose things have a shadow pipeline that is ready too
     std::unordered_set<u64> built_shadows;

@@ -27,6 +27,7 @@ using Parts = u8;
 struct Registers {
     std::array<Parts, 16> temporaries{};
     std::array<Parts, 16> outputs{};
+    Parts flags = 0; ///< What CMP found out, in the lowest two bits
 
     bool operator==(const Registers&) const = default;
 };
@@ -46,12 +47,13 @@ void Join(State& into, const State& other) {
         into->temporaries[i] |= other->temporaries[i];
         into->outputs[i] |= other->outputs[i];
     }
+    into->flags |= other->flags;
 }
 
 class Program {
 public:
-    Program(const Pica::ProgramCode& code_, const Pica::SwizzleData& swizzles_)
-        : code{code_}, swizzles{swizzles_} {}
+    Program(const Pica::ProgramCode& code_, const Pica::SwizzleData& swizzles_, u16 switches_)
+        : code{code_}, swizzles{swizzles_}, switches{switches_} {}
 
     std::optional<u64> Run(u32 entry) {
         // What runs past the end of the memory ends there, as in the JIT.
@@ -75,6 +77,9 @@ private:
         }
         // What jumps bring to later places of this block
         std::map<u32, State> arrivals;
+        // Before this place the card and the processor may be on different ways.
+        u32 together = begin;
+        const bool was_apart = is_apart;
         for (u32 at = begin; at < end && !is_unknown;) {
             if (const auto it = arrivals.find(at); it != arrivals.end()) {
                 Join(state, it->second);
@@ -82,7 +87,8 @@ private:
             const u32 next = After(at);
             if (state) {
                 is_unknown |= ++steps > MostSteps || next > end;
-                Step(at, end, state, arrivals);
+                is_apart = was_apart || at < together;
+                Step(at, end, state, arrivals, together);
             }
             // The JIT and GLSL do not agree about where a block ends that a jump goes into, or one
             // that is longer than what it is in.
@@ -90,6 +96,7 @@ private:
             is_unknown |= skipped != arrivals.end() && skipped->first < next;
             at = next;
         }
+        is_apart = was_apart;
         return state;
     }
 
@@ -108,8 +115,33 @@ private:
         }
     }
 
+    /// True when the card and the processor may not agree about the condition of an instruction
+    static bool MayPart(const Instruction instr, const Registers& registers) {
+        using Op = Instruction::FlowControlType::Op;
+        switch (instr.opcode.Value().EffectiveOpCode()) {
+        case OpCode::Id::IFC:
+        case OpCode::Id::CALLC:
+        case OpCode::Id::JMPC:
+            switch (instr.flow_control.op.Value()) {
+            case Op::JustX:
+                return (registers.flags & 0x1) != 0;
+            case Op::JustY:
+                return (registers.flags & 0x2) != 0;
+            default:
+                return registers.flags != 0;
+            }
+        default:
+            return false;
+        }
+    }
+
+    /// What an instruction finds that looks at a bool of the game
+    bool IsOn(const Instruction instr) const {
+        return ((switches >> instr.flow_control.bool_uniform_id.Value()) & 1) != 0;
+    }
+
     /// Does one instruction, with the blocks that belong to it.
-    void Step(u32 at, u32 end, State& state, std::map<u32, State>& arrivals) {
+    void Step(u32 at, u32 end, State& state, std::map<u32, State>& arrivals, u32& together) {
         const Instruction instr = {code[at]};
         const u32 target = instr.flow_control.dest_offset;
         const u32 count = instr.flow_control.num_instructions;
@@ -117,16 +149,28 @@ private:
         case OpCode::Id::NOP:
             return;
         case OpCode::Id::END:
+            // The other one may go on and write more
+            is_unknown |= is_apart;
             Join(final, state);
             state.reset();
             return;
         case OpCode::Id::IFU:
+            is_unknown |= target <= at;
+            if (IsOn(instr)) {
+                state = Walk(at + 1, target, state);
+            } else if (count != 0) {
+                state = Walk(target, target + count, state);
+            }
+            return;
         case OpCode::Id::IFC: {
+            const bool was_apart = is_apart;
+            is_apart |= MayPart(instr, *state);
             State other = state;
             state = Walk(at + 1, target, state);
             if (count != 0) {
                 other = Walk(target, target + count, other);
             }
+            is_apart = was_apart;
             Join(state, other);
             return;
         }
@@ -134,12 +178,22 @@ private:
             state = Call(target, target + count, state);
             return;
         case OpCode::Id::CALLU:
-        case OpCode::Id::CALLC:
-            Join(state, Call(target, target + count, state));
+            if (IsOn(instr)) {
+                state = Call(target, target + count, state);
+            }
             return;
+        case OpCode::Id::CALLC: {
+            const bool was_apart = is_apart;
+            is_apart |= MayPart(instr, *state);
+            const State called = Call(target, target + count, state);
+            is_apart = was_apart;
+            Join(state, called);
+            return;
+        }
         case OpCode::Id::LOOP: {
-            // The JIT and GLSL do not agree about the counter of a loop around another one
-            is_unknown |= is_in_loop;
+            // The JIT and GLSL do not agree about the counter of a loop around another one. The
+            // counter can be an address, also after the loop.
+            is_unknown |= is_in_loop || is_apart;
             is_in_loop = true;
             State before;
             do {
@@ -150,14 +204,26 @@ private:
             return;
         }
         case OpCode::Id::JMPU:
-        case OpCode::Id::JMPC:
+        case OpCode::Id::JMPC: {
+            const bool is_sure = instr.opcode.Value().EffectiveOpCode() == OpCode::Id::JMPU;
+            // The lowest bit of the number turns the condition around
+            if (is_sure && IsOn(instr) == ((count & 1) != 0)) {
+                return;
+            }
             // The JIT does not return when a jump goes to the end of what was called
             if (target <= at || target >= end) {
                 is_unknown = true;
                 return;
             }
+            if (is_apart || MayPart(instr, *state)) {
+                together = std::max(together, target);
+            }
             Join(arrivals[target], state);
+            if (is_sure) {
+                state.reset();
+            }
             return;
+        }
         default:
             Calculate(instr, *state);
             return;
@@ -196,8 +262,11 @@ private:
         return parts;
     }
 
-    static void Write(Registers& registers, DestRegister to, const SwizzlePattern& swizzle,
-                      Parts parts) {
+    void Write(Registers& registers, DestRegister to, const SwizzlePattern& swizzle,
+               Parts parts) const {
+        if (is_apart) {
+            parts = All; // The other one may not come here
+        }
         const u32 index = static_cast<u32>(to.GetIndex());
         Parts& reg = to.GetRegisterType() == RegisterType::Output ? registers.outputs[index]
                                                                   : registers.temporaries[index];
@@ -231,7 +300,6 @@ private:
         const Parts src2 = Read<&SwizzlePattern::GetSelectorSrc2>(
             registers, instr.common.GetSrc2(is_inverted), swizzle);
         const DestRegister dest = instr.common.dest.Value();
-        constexpr Parts All = 0xF;
         switch (id) {
         case OpCode::Id::ADD:
         case OpCode::Id::MUL:
@@ -265,11 +333,12 @@ private:
             return;
         case OpCode::Id::MOVA:
             for (int i = 0; i < 2; ++i) {
-                is_unknown |= swizzle.DestComponentEnabled(i) && ((src1 >> i) & 1) != 0;
+                is_unknown |=
+                    swizzle.DestComponentEnabled(i) && (is_apart || ((src1 >> i) & 1) != 0);
             }
             return;
         case OpCode::Id::CMP:
-            is_unknown |= ((src1 | src2) & 0x3) != 0;
+            registers.flags = is_apart ? Parts{0x3} : static_cast<Parts>((src1 | src2) & 0x3);
             return;
         default:
             // What GLSLGenerator cannot do either, and what geometry shaders have
@@ -279,21 +348,25 @@ private:
     }
 
     static constexpr u32 MostSteps = 1 << 16;
+    static constexpr Parts All = 0xF;
 
     const Pica::ProgramCode& code;
     const Pica::SwizzleData& swizzles;
+    const u16 switches;
     State final;
     u32 steps = 0;
     int depth = 0;
     bool is_in_loop = false;
+    /// The card and the processor may have gone different ways and are not together again.
+    bool is_apart = false;
     bool is_unknown = false;
 };
 
 } // Anonymous namespace
 
 std::optional<u64> ExactOutputs(const Pica::ProgramCode& program, const Pica::SwizzleData& swizzles,
-                                u32 entry) {
-    return Program{program, swizzles}.Run(entry);
+                                u32 entry, u16 switches) {
+    return Program{program, swizzles, switches}.Run(entry);
 }
 
 bool IsPositionExact(const Pica::RegsInternal& regs, u64 exact_outputs) {

@@ -871,8 +871,12 @@ TEST_CASE("The processor draws while a slow driver builds", "[.vulkan][processor
         for (u32 seed = 0;; ++seed) {
             Scene scene = SceneMaker{seed}.Make();
             const bool is_exact = std::ranges::all_of(scene.meshes, [](const Mesh& mesh) {
+                u16 switches = 0;
+                for (std::size_t i = 0; i < mesh.uniforms->b.size(); ++i) {
+                    switches |= static_cast<u16>(mesh.uniforms->b[i] ? 1 << i : 0);
+                }
                 const auto exact =
-                    Fusion::ExactOutputs(mesh.program.Code(), mesh.program.Swizzles(), 0);
+                    Fusion::ExactOutputs(mesh.program.Code(), mesh.program.Swizzles(), 0, switches);
                 return exact && (*exact & 0xF) == 0xF;
             });
             if (is_exact && !scene.is_lit && scene.allowed == 0) {
