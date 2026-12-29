@@ -191,6 +191,8 @@ private:
     GraphicsPipeline* chosen_pipeline{};
     bool is_from_processor{false};
     bool is_quickly_built{false};
+    /// The vertices that the card would have read
+    VertexLayout card_layout{};
     /// Of each vertex shader that was asked for, see fusion/gfx/exact_position.h
     std::unordered_map<u64, std::optional<u64>> exact_outputs;
     /// Pipelines whose things have a shadow pipeline that is ready too

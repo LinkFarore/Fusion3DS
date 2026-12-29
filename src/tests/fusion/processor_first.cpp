@@ -905,6 +905,32 @@ TEST_CASE("The processor draws while a slow driver builds", "[.vulkan][processor
     CHECK(without[1] == without[0]);
 }
 
+// A thing that is new must not make others new that the driver has long built.
+TEST_CASE("What the processor draws leaves the other pipelines alone",
+          "[.vulkan][processor_first]") {
+    const Switch on;
+    auto& choice = Vulkan::processor_first_test.choice;
+    for (const u32 round : {0, 4, 10}) {
+        Scene scene = SceneMaker{round}.Make();
+        scene.resolution = 1;
+        const auto bench = MakeBench(Api::Vulkan);
+        const SlowDriver driver{std::chrono::milliseconds{0}};
+        choice = [] { return false; };
+        DrawAndShow(*bench, scene);
+        DrawAndShow(*bench, scene);
+        const u32 built = SlowDriver::waits;
+        CHECK(built != 0);
+        const u32 before = DrawsOnProcessor();
+        choice = [] { return true; };
+        DrawAndShow(*bench, scene);
+        CHECK(DrawsOnProcessor() != before);
+        // More would be built in the background.
+        std::this_thread::sleep_for(std::chrono::milliseconds{300});
+        INFO("Round " << round << ": the card has " << built);
+        CHECK(SlowDriver::waits == built);
+    }
+}
+
 TEST_CASE("Shaders that are not exact are found out", "[.vulkan][processor_first]") {
     const Switch careless{true, true};
     const Outcome result = Compare(0, 20);

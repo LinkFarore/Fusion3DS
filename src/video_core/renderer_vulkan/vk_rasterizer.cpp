@@ -891,6 +891,11 @@ bool RasterizerVulkan::Draw(bool accelerate, bool is_indexed) {
             KeepShadowCaster(*shadow_caster, is_indexed, regs.pipeline.num_vertices,
                              -static_cast<s32>(vertex_info.vs_input_index_min));
         }
+        if (is_from_processor) {
+            // The next draw leaves bindings that it does not use as they are, and they count when
+            // its pipeline is looked for. Otherwise it would need another one after this.
+            pipeline_info.state.vertex_layout = card_layout;
+        }
     } else {
         pipeline_cache.BindPipeline(pipeline_info, true);
 

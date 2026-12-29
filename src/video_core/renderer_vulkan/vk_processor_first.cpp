@@ -70,6 +70,7 @@ void RasterizerVulkan::ChoosePipeline(bool is_indexed) {
     Core::PerfStats::AddProcessorDraw(std::chrono::steady_clock::now() - start);
 
     is_from_processor = true;
+    card_layout = pipeline_info.state.vertex_layout;
     pipeline_info.state.vertex_layout = software_layout;
     pipeline_cache.UseTrivialVertexShader();
     pipeline_cache.UseTrivialGeometryShader();
