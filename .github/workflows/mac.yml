@@ -112,6 +112,11 @@ jobs:
         run: |
           packed/Fusion3DS.app/Contents/Resources/recompiler/compiler/bin/clang --version
           tools/packaging/start-mac.sh packed/Fusion3DS.app
+      - name: Recompiled code beside the JIT
+        if: ${{ !cancelled() && matrix.name == matrix.arch }}
+        run: |
+          FUSION3DS_RECOMPILER="$PWD/packed/Fusion3DS.app/Contents/Resources/recompiler/3dsrecomp" \
+              build/bin/Release/tests "[.recompiled]"
       - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() }}
         with:
