@@ -212,6 +212,22 @@ constexpr auto Groups = std::to_array<GroupInfo>({
          p.Flow(Op::END);
      },
      Numbers::Undefined},
+    {"Compare undefined",
+     [](PicaProgram& p) {
+         using Compare = nihstro::Instruction::Common::CompareOpType;
+         constexpr u32 IfNotX = 2;
+         constexpr u32 IfNotY = 3;
+         p.Add(Op::SLT, ToTemp(0), In(0), In(1));
+         p.Add(Op::SGE, ToTemp(1), In(1), In(2));
+         p.Compare(Compare::LessThan, Compare::GreaterEqual, In(0), In(2));
+         p.Flow(Op::IFC, 5, 0, IfNotX);
+         p.Add(Op::ADD, ToTemp(0), Uniform(Constants, "yyyy"), Temp(0));
+         p.Flow(Op::IFC, 7, 0, IfNotY);
+         p.Add(Op::ADD, ToTemp(1), Uniform(Constants, "yyyy"), Temp(1));
+         p.Mad(Out(0), Temp(0), Temp(1), Temp(0));
+         p.Flow(Op::END);
+     },
+     Numbers::Undefined, false},
     {"Tiny",
      [](PicaProgram& p) {
          p.Mad(Out(0), In(0), In(1), In(2));

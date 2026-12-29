@@ -480,7 +480,9 @@ private:
             }
 
             case OpCode::Id::MAX: {
-                if (sanitize_mul) {
+                if (exact) {
+                    SetDest(swizzle, dest_reg, fmt::format("exact_max({}, {})", src1, src2), 4, 4);
+                } else if (sanitize_mul) {
                     SetDest(swizzle, dest_reg,
                             fmt::format("mix({1}, {0}, greaterThan({0}, {1}))", src1, src2), 4, 4);
                 } else {
@@ -490,7 +492,9 @@ private:
             }
 
             case OpCode::Id::MIN: {
-                if (sanitize_mul) {
+                if (exact) {
+                    SetDest(swizzle, dest_reg, fmt::format("exact_min({}, {})", src1, src2), 4, 4);
+                } else if (sanitize_mul) {
                     SetDest(swizzle, dest_reg,
                             fmt::format("mix({1}, {0}, lessThan({0}, {1}))", src1, src2), 4, 4);
                 } else {

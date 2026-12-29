@@ -111,6 +111,8 @@ constexpr std::string_view WidescreenClipOutput =
 // same numbers. A graphics card may otherwise make one step of a multiplication and an addition, or
 // add in another order. "precise" is only inside of functions: with a global variable that has a
 // first value, glslang 15.1.0 makes code that does not work.
+// The larger and the smaller number are asked for undefined ones again, because a driver may take
+// its own instruction for the rest, which leaves these out.
 constexpr std::string_view ExactMath = R"(
 vec4 exact_mul(vec4 a, vec4 b) {
     precise vec4 p = a * b;
@@ -133,6 +135,12 @@ float exact_sum4(vec4 p) {
 }
 float exact_dot(vec4 a, vec4 b) {
     return exact_sum4(exact_mul(a, b));
+}
+vec4 exact_max(vec4 a, vec4 b) {
+    return mix(mix(mix(b, a, greaterThan(a, b)), b, isnan(a)), b, isnan(b));
+}
+vec4 exact_min(vec4 a, vec4 b) {
+    return mix(mix(mix(b, a, lessThan(a, b)), b, isnan(a)), b, isnan(b));
 }
 )";
 

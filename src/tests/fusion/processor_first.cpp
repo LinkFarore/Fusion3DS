@@ -687,10 +687,30 @@ int RoundsFrom(const char* name, int usual) {
 
 struct Outcome {
     int different = 0;
+    int wrong_cards = 0; ///< Pictures that only the card with optimized shaders has like that
     u32 draws = 0;
     u32 on_processor = 0;
     std::string first;
 };
+
+/// Mesa's software driver draws a few shaders with a jump wrong when they were optimized before,
+/// also while "Fewer freezes" is off, as in round 4466. Without the optimizer, the card then has
+/// the picture of the processor.
+bool IsCardWrong(std::unique_ptr<Bench>& bench, const Scene& scene, const Picture& card,
+                 const Picture& processor, const Picture& mixed) {
+    if (Settings::values.disable_spirv_optimizer) {
+        return false;
+    }
+    bench.reset();
+    Settings::values.disable_spirv_optimizer = true;
+    bench = MakeBench(Api::Vulkan);
+    Vulkan::processor_first_test.choice = [] { return false; };
+    const Picture plain = DrawAndShow(*bench, scene);
+    Vulkan::processor_first_test.choice = {};
+    bench.reset();
+    Settings::values.disable_spirv_optimizer = false;
+    return !(plain == card) && plain == processor && plain == mixed;
+}
 
 /// Draws each scene in all three ways and compares them.
 Outcome Compare(int first, int last) {
@@ -699,7 +719,7 @@ Outcome Compare(int first, int last) {
     const char* const folder = std::getenv("FUSION3DS_PICTURES");
     for (int round = first; round < last; ++round) {
         // All pipelines of a renderer stay in memory.
-        if ((round - first) % 30 == 0) {
+        if (!bench || (round - first) % 30 == 0) {
             bench.reset();
             bench = MakeBench(Api::Vulkan);
         }
@@ -723,7 +743,9 @@ Outcome Compare(int first, int last) {
                                       : Compare(picture, card).largest <= scene.allowed;
         };
         if (!is_equal(processor) || !is_equal(mixed)) {
-            if (result.different++ == 0) {
+            if (IsCardWrong(bench, scene, card, processor, mixed)) {
+                ++result.wrong_cards;
+            } else if (result.different++ == 0) {
                 result.first =
                     fmt::format("Round {} at {}x with {} draws, {} of them on the processor. "
                                 "Processor: {}. Mixed: {}",
@@ -763,8 +785,12 @@ TEST_CASE("The card and the processor draw the same picture", "[.vulkan][process
     const Outcome result = Compare(first, last);
     const auto seconds =
         std::chrono::duration_cast<std::chrono::seconds>(std::chrono::steady_clock::now() - start);
-    WARN(fmt::format("Rounds {} to {}: {} of {} draws can be made by the processor, {} s", first,
-                     last - 1, result.on_processor, result.draws, seconds.count()));
+    WARN(fmt::format("Rounds {} to {}: {} of {} draws can be made by the processor, {} s{}", first,
+                     last - 1, result.on_processor, result.draws, seconds.count(),
+                     result.wrong_cards == 0
+                         ? ""
+                         : fmt::format(". The driver drew {} wrong with optimized shaders",
+                                       result.wrong_cards)));
     INFO(result.first);
     CHECK(result.different == 0);
     // Some have a position that is not exact, and some are lit.
