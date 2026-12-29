@@ -204,6 +204,8 @@ if (ENABLE_VULKAN)
         renderer_vulkan/vk_master_semaphore.h
         renderer_vulkan/vk_memory_util.cpp
         renderer_vulkan/vk_memory_util.h
+        renderer_vulkan/vk_processor_first.cpp
+        renderer_vulkan/vk_processor_first.h
         renderer_vulkan/vk_rasterizer.cpp
         renderer_vulkan/vk_rasterizer.h
         renderer_vulkan/vk_rasterizer_cache.cpp

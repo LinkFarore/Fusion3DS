@@ -104,6 +104,16 @@ public:
     /// Binds a pipeline using the provided information
     bool BindPipeline(PipelineInfo& info, bool wait_built = false);
 
+    /// Fusion3DS: the two halves of BindPipeline. Find returns the pipeline, which may not be built
+    /// yet. With `remember` false, the next start of the game does not know of it.
+    GraphicsPipeline* Find(PipelineInfo& info, bool remember = true);
+    bool Bind(GraphicsPipeline* pipeline, const PipelineInfo& info, bool wait_built);
+
+    /// Fusion3DS: whether the driver has made a pipeline with the shaders of this one
+    bool HasBuiltWithSameShaders(const GraphicsPipeline& pipeline) const {
+        return curr_disk_cache->HasBuiltWithSameShaders(pipeline);
+    }
+
     Pica::Shader::Generator::ExtraVSConfig CalcExtraConfig(
         const Pica::Shader::Generator::PicaVSConfig& config);
 

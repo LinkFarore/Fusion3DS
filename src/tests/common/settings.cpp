@@ -22,11 +22,12 @@ auto PerGameSettings() {
         v.region_value,
         // Renderer
         v.graphics_api, v.physical_device, v.spirv_shader_gen, v.disable_spirv_optimizer,
-        v.async_shader_compilation, v.async_presentation, v.use_hw_shader, v.shaders_accurate_mul,
-        v.use_disk_shader_cache, v.use_vsync, v.use_limit_frames_ahead_of_gpu,
-        v.use_skip_duplicate_frames, v.use_display_refresh_rate_detection, v.resolution_factor,
-        v.antialiasing, v.use_integer_scaling, v.frame_limit, v.turbo_limit, v.bg_red, v.bg_green,
-        v.bg_blue, v.texture_filter, v.texture_sampling, v.delay_game_render_thread_us,
+        v.async_shader_compilation, v.processor_first, v.async_presentation, v.use_hw_shader,
+        v.shaders_accurate_mul, v.use_disk_shader_cache, v.use_vsync,
+        v.use_limit_frames_ahead_of_gpu, v.use_skip_duplicate_frames,
+        v.use_display_refresh_rate_detection, v.resolution_factor, v.antialiasing,
+        v.use_integer_scaling, v.frame_limit, v.turbo_limit, v.bg_red, v.bg_green, v.bg_blue,
+        v.texture_filter, v.texture_sampling, v.delay_game_render_thread_us,
         v.disable_right_eye_render, v.smooth_motion, v.smooth_models, v.widescreen,
         v.ambient_occlusion, v.rim_light, v.sun_shadows, v.screen_look, v.simulate_3ds_gpu_timings,
         // Layout

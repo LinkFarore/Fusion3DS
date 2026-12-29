@@ -339,6 +339,10 @@ public:
         return *pipeline;
     }
 
+    [[nodiscard]] bool HasShadersOf(const GraphicsPipeline& other) const noexcept {
+        return stages == other.stages;
+    }
+
 private:
     void Run() override;
     bool Build(bool fail_on_compile_required);

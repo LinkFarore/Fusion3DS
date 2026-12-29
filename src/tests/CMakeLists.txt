@@ -32,6 +32,7 @@ add_executable(tests
     fusion/picture_bench_vk.cpp
     fusion/picture_bench_window.h
     fusion/presets.cpp
+    fusion/processor_first.cpp
     fusion/random_program.h
     fusion/pipeline_queue.cpp
     fusion/screen_look.cpp
@@ -80,7 +81,8 @@ add_executable(tests
 )
 
 # The scene of our own that the tests play
-set_source_files_properties(fusion/test_scene.cpp PROPERTIES COMPILE_DEFINITIONS
+set_source_files_properties(fusion/processor_first.cpp fusion/test_scene.cpp PROPERTIES
+    COMPILE_DEFINITIONS
     "FUSION3DS_TEST_SCENE=\"${PROJECT_SOURCE_DIR}/tools/lantern-isle/lantern-isle.3dsx\""
 )
 

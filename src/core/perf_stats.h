@@ -165,6 +165,16 @@ public:
         pipeline_wait_us += std::chrono::duration_cast<std::chrono::microseconds>(time).count();
         ++pipeline_waits;
     }
+    /// Fusion3DS: adds a draw whose vertices the processor made while the graphics driver still
+    /// made the pipeline, and how long that took. See
+    /// video_core/renderer_vulkan/vk_processor_first.h
+    static std::atomic<u32> processor_draws;
+    static std::atomic<u64> processor_draw_time_us;
+    static void AddProcessorDraw(std::chrono::steady_clock::duration time) {
+        processor_draw_time_us +=
+            std::chrono::duration_cast<std::chrono::microseconds>(time).count();
+        ++processor_draws;
+    }
     /// Fusion3DS: adds how long the graphics card took to draw the console's screens once for the
     /// window. Not all renderers can tell.
     static void AddPresentTime(u64 nanoseconds) {
@@ -188,6 +198,8 @@ private:
         u64 pipeline_time_us = 0;
         u64 pipeline_wait_us = 0;
         u32 pipeline_waits = 0;
+        u32 processor_draws = 0;
+        u64 processor_draw_time_us = 0;
     };
 
     /// Writes where the time went to the log every ten seconds, for faults that players report.

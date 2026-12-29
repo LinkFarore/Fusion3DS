@@ -540,13 +540,19 @@ void PipelineCache::SwitchDiskCache(u64 title_id, const std::atomic_bool& stop_l
 }
 
 bool PipelineCache::BindPipeline(PipelineInfo& info, bool wait_built) {
-    MICROPROFILE_SCOPE(Vulkan_Bind);
+    return Bind(Find(info), info, wait_built);
+}
 
+GraphicsPipeline* PipelineCache::Find(PipelineInfo& info, bool remember) {
     for (u32 i = 0; i < MAX_SHADER_STAGES; i++) {
         info.state.shader_ids[i] = shader_hashes[i];
     }
+    return curr_disk_cache->GetPipeline(info, remember);
+}
 
-    GraphicsPipeline* const pipeline = curr_disk_cache->GetPipeline(info);
+bool PipelineCache::Bind(GraphicsPipeline* pipeline, const PipelineInfo& info, bool wait_built) {
+    MICROPROFILE_SCOPE(Vulkan_Bind);
+
     if (!pipeline->IsDone() && !pipeline->TryBuild(wait_built ? Common::BuildPriority::Now
                                                               : Common::BuildPriority::Soon)) {
         return false;
