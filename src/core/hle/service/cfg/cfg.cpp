@@ -529,23 +529,9 @@ void Module::Interface::GetTransferableId(Kernel::HLERequestContext& ctx) {
 
     IPC::RequestBuilder rb = rp.MakeBuilder(3, 0);
 
-    std::array<u8, 12> buffer;
-    const Result result =
-        cfg->GetConfigBlock(ConsoleUniqueID2BlockID, 8, AccessFlag::Global, buffer.data());
-    rb.Push(result);
-    if (result.IsSuccess()) {
-        std::memcpy(&buffer[8], &app_id_salt, sizeof(u32));
-        std::array<u8, CryptoPP::SHA256::DIGESTSIZE> hash;
-        CryptoPP::SHA256().CalculateDigest(hash.data(), buffer.data(), sizeof(buffer));
-        u32 low, high;
-        std::memcpy(&low, &hash[hash.size() - 8], sizeof(u32));
-        std::memcpy(&high, &hash[hash.size() - 4], sizeof(u32));
-        rb.Push(low);
-        rb.Push(high);
-    } else {
-        rb.Push<u32>(0);
-        rb.Push<u32>(0);
-    }
+    u64 id = 0;
+    rb.Push(cfg->GetTransferableId(app_id_salt, id));
+    rb.Push(id);
 
     LOG_DEBUG(Service_CFG, "called app_id_salt=0x{:X}", app_id_salt);
 }
@@ -1126,16 +1112,15 @@ std::string& Module::GetMacAddress() {
     return mac_address;
 }
 
-void Module::SaveMacAddress() {
-    FileUtil::IOFile mac_address_file(
-        fmt::format("{}/mac.txt", FileUtil::GetUserPath(FileUtil::UserPath::SysDataDir)), "wb");
-
-    if (!mac_address_file.IsOpen()) {
-        LOG_ERROR(Service_CFG, "Cannot open mac address file for write");
-        return;
+bool Module::SaveMacAddress() {
+    const std::string path =
+        fmt::format("{}/mac.txt", FileUtil::GetUserPath(FileUtil::UserPath::SysDataDir));
+    const std::span mac{reinterpret_cast<const u8*>(mac_address.data()), mac_address.size()};
+    if (!FileUtil::ReplaceFile(path, {mac})) {
+        LOG_ERROR(Service_CFG, "Cannot write mac address file");
+        return false;
     }
-
-    mac_address_file.WriteBytes(mac_address.data(), mac_address.size());
+    return true;
 }
 
 void Module::UpdatePreferredRegionCode() {
@@ -1288,6 +1273,19 @@ Result Module::SetConsoleUniqueId(u32 random_number, u64 console_id) {
         return res;
 
     return ResultSuccess;
+}
+
+Result Module::GetTransferableId(u32 app_id_salt, u64& id) {
+    std::array<u8, 12> buffer;
+    const Result result =
+        GetConfigBlock(ConsoleUniqueID2BlockID, 8, AccessFlag::Global, buffer.data());
+    if (result.IsSuccess()) {
+        std::memcpy(&buffer[8], &app_id_salt, sizeof(u32));
+        std::array<u8, CryptoPP::SHA256::DIGESTSIZE> hash;
+        CryptoPP::SHA256().CalculateDigest(hash.data(), buffer.data(), sizeof(buffer));
+        std::memcpy(&id, &hash[hash.size() - sizeof(id)], sizeof(id));
+    }
+    return result;
 }
 
 u64 Module::GetConsoleUniqueId() {

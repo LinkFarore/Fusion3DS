@@ -343,6 +343,8 @@ std::istringstream GetKeysStream() {
     FileUtil::OpenFStream<std::ios_base::in>(file, filepath);
     if (file.is_open()) {
         std::string file_keys(std::istreambuf_iterator<char>(file), {});
+        // Editors on Windows end each line with this, and no section was found then
+        std::erase(file_keys, '\r');
 
 #ifndef ENABLE_DEVELOPER_OPTIONS
         file_keys = RemoveProtectedKeys(file_keys);
@@ -351,6 +353,14 @@ std::istringstream GetKeysStream() {
         keys += "\n:\n" + file_keys;
     }
     return std::istringstream(keys);
+}
+
+bool KeysFileCanHaveSignatureKeys() {
+#ifdef ENABLE_DEVELOPER_OPTIONS
+    return true;
+#else
+    return false;
+#endif // ENABLE_DEVELOPER_OPTIONS
 }
 
 void InitKeys(bool force) {
@@ -363,8 +373,8 @@ void InitKeys(bool force) {
     movable_key.SetKeyX(key_slots[0x35].x);
     movable_cmac.SetKeyX(key_slots[0x35].x);
 
-    HW::RSA::InitSlots();
-    HW::ECC::InitSlots();
+    HW::RSA::InitSlots(force);
+    HW::ECC::InitSlots(force);
 }
 
 void SetKeyX(std::size_t slot_id, const AESKey& key) {

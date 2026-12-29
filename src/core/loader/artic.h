@@ -117,6 +117,11 @@ private:
 
     void EnsureClientConnected();
 
+    /// File > Set Up System Files. Takes everything from the console first, then puts its data in
+    /// place of ours, and removes the old system titles at the end. Returns what went wrong, for
+    /// the player. Then nothing has changed.
+    std::string SetUpConsole(std::shared_ptr<Kernel::Process>& process);
+
     ExHeader_Header program_exheader{};
     bool program_exheader_loaded = false;
     bool is_initial_setup = false;

@@ -15,6 +15,7 @@ add_executable(tests
     core/memory/vm_manager.cpp
     core/savestate.cpp
     core/test_console.h
+    fusion/console_setup.cpp
     fusion/import_folder.cpp
     fusion/launcher_arrangement.cpp
     fusion/launcher_files.cpp
@@ -73,7 +74,7 @@ if (BSD STREQUAL "NetBSD")
 endif()
 
 target_link_libraries(tests PRIVATE citra_common citra_core video_core audio_core fusion_import)
-target_link_libraries(tests PRIVATE ${PLATFORM_LIBRARIES} catch2 json-headers lodepng nihstro-headers Threads::Threads)
+target_link_libraries(tests PRIVATE ${PLATFORM_LIBRARIES} catch2 cryptopp json-headers lodepng nihstro-headers Threads::Threads)
 target_include_directories(tests PRIVATE $<TARGET_PROPERTY:video_core,BINARY_DIR>/host_shaders/include)
 
 if (ENABLE_VULKAN)

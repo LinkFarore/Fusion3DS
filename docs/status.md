@@ -177,6 +177,27 @@ On a Windows PC a copy of a folder that Azahar had really used (6.9 GB, 32,472 f
 seconds without a problem. All nine saves were the same, two games went on from theirs, and the folder it
 came from had not changed.
 
+## Setting up system files from a console
+
+File > Set Up System Files needs the keys of the player's own console, and the keys that tell whether a system
+file is really from Nintendo. Fusion3DS comes with neither, and does not take the second kind from a keys file.
+So this **cannot work in this version**, and could not in 0.2.0. `docs/system-files.md` says so.
+
+- Until 0.2.0 it removed the system files first and then failed. Now it looks for all keys first. If something
+  is missing, it says what, and nothing changes. The Android app does the same.
+- With all keys, everything is taken over from the console before anything changes. If a step fails, the files,
+  the number of the console and its network address are as before. The old system titles go last.
+- When the program on the console was closed, Fusion3DS waited forever, also with a game that it played from a
+  console. On Linux it could also end. Now it says after about ten seconds that the connection is gone.
+- A keys file with the line ends of Windows is read now. It counted as empty before.
+- `src/tests/fusion/console_setup.cpp` tests this with a stand-in for the console and made-up keys: a console
+  that stops answering at each step, one from another region, data that is not valid, and a file that cannot be
+  written. A real console was not tried.
+- Known limit: once the new system files are being loaded from Nintendo's servers, the old ones are gone. If
+  that breaks off, the setup has to be done again.
+- Known limit: system files that Azahar has loaded with the data of a console are encrypted for that console.
+  They come over, but do not work here without its keys.
+
 ## The home screen
 
 `src/fusion/launcher` is what the program shows when no game runs: a grid of tiles with the icons of

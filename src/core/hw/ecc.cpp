@@ -56,9 +56,9 @@ std::vector<u8> HexToVector(const std::string& hex) {
     return vector;
 }
 
-void InitSlots() {
+void InitSlots(bool force) {
     static bool initialized = false;
-    if (initialized)
+    if (initialized && !force)
         return;
     initialized = true;
 

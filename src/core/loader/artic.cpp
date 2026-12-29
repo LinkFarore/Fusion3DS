@@ -32,11 +32,13 @@
 #include "core/hle/service/fs/archive.h"
 #include "core/hle/service/fs/fs_user.h"
 #include "core/hle/service/hid/hid_user.h"
+#include "core/hw/aes/key.h"
 #include "core/hw/unique_data.h"
 #include "core/loader/artic.h"
 #include "core/loader/smdh.h"
 #include "core/memory.h"
 #include "core/system_titles.h"
+#include "fusion/setup/console_setup.h"
 #include "network/network.h"
 
 namespace Loader {
@@ -61,6 +63,8 @@ Apploader_Artic::Apploader_Artic(Core::System& system_, const std::string& serve
     });
     is_initial_setup = init_mode != ArticInitMode::NONE;
     artic_init_mode = init_mode;
+    // Not the message of the last time, if the connection breaks off without one
+    system.SetStatus(Core::System::ResultStatus::Success, "");
 }
 
 Apploader_Artic::~Apploader_Artic() {
@@ -354,6 +358,16 @@ void Apploader_Artic::EnsureClientConnected() {
     if (client_connected) {
         return;
     }
+    if (is_initial_setup) {
+        const std::string reason =
+            Fusion::Setup::WhyNotPossible(artic_init_mode == ArticInitMode::N3DS);
+        if (!reason.empty()) {
+            system.SetStatus(Core::System::ResultStatus::ErrorArticDisconnected, reason.c_str());
+            return;
+        }
+        // The keys file can have come while Fusion3DS was open
+        HW::AES::InitKeys(true);
+    }
     client_connected = client->Connect();
     if (!client_connected) {
         return;
@@ -387,6 +401,98 @@ void Apploader_Artic::EnsureClientConnected() {
     }
 }
 
+std::string Apploader_Artic::SetUpConsole(std::shared_ptr<Kernel::Process>& process) {
+    using Network::ArticBaseCommon::LogOnServerType;
+
+    // If there is already a console linked, check it's the same device.
+    // Otherwise it could cause weird issues with account save data.
+    if (HW::UniqueData::IsFullConsoleLinked()) {
+        auto req = client->NewRequest("System_ReportDeviceID");
+        req.AddParameterU32(HW::UniqueData::GetOTP().GetDeviceID());
+        auto resp = client->Send(req);
+        if (!resp.has_value() || !resp->Succeeded())
+            return "The connection to the console broke off.";
+        if (resp->GetMethodResult() != 0)
+            return "Fusion3DS is linked to another console. Unlink that one first.";
+    }
+
+    // First all that the console has to send. Nothing is written until the end.
+    const auto console = Fusion::Setup::Fetch(*client);
+    if (!console)
+        return "The data of the console did not come over.";
+    if (!Fusion::Setup::IsUsable(*console)) {
+        client->LogOnServer(LogOnServerType::LOG_ERROR,
+                            "Some console unique data is invalid.\n    Aborting...");
+        return "The data of the console cannot be opened with your keys file.";
+    }
+
+    auto cfg = system.ServiceManager().GetService<Service::CFG::CFG_U>("cfg:u");
+    if (!cfg)
+        return "The settings of the console are missing.";
+    const auto cfg_module = cfg->GetModule();
+    if (!Service::CFG::Module::IsValidRegionCountry(console->Region(),
+                                                    cfg_module->GetCountryCode())) {
+        // Report mismatch to server.
+        client->LogOnServer(LogOnServerType::LOG_ERROR,
+                            "The country configuration does not match\n    the console region. "
+                            "Please select a valid\n    country from the emulation settings.");
+        return "The country in the settings is not one of the console's region. Choose another one "
+               "in the system settings.";
+    }
+
+    auto req = client->NewRequest("System_GetNIM");
+    auto resp = client->Send(req);
+    if (!resp.has_value() || !resp->Succeeded() || resp->GetMethodResult() != 0)
+        return "The program for downloads did not come over from the console.";
+    const auto nim_exheader_buff = resp->GetResponseBuffer(0);
+    const auto nim_code_buff = resp->GetResponseBuffer(1);
+    ExHeader_Header nim_exheader;
+    if (!nim_exheader_buff.has_value() || nim_exheader_buff->second != sizeof(nim_exheader) ||
+        !nim_code_buff.has_value())
+        return "The program for downloads did not come over from the console.";
+    memcpy(&nim_exheader, nim_exheader_buff->first, sizeof(nim_exheader));
+    std::vector<u8> nim_code(nim_code_buff->second);
+    memcpy(nim_code.data(), nim_code_buff->first, nim_code.size());
+
+    std::vector<u8> code;
+    u64 program_id;
+    std::shared_ptr<Kernel::Process> nim_process;
+    if (ReadCode(code) != ResultStatus::Success ||
+        ReadProgramId(program_id) != ResultStatus::Success ||
+        LoadExecImpl(nim_process, 0x0004013000002C02, nim_exheader, nim_code) !=
+            ResultStatus::Success ||
+        LoadExecImpl(process, program_id, program_exheader, code) != ResultStatus::Success)
+        return "The setup program did not come over from the console.";
+
+    // Everything is here. From now on, only a write can fail, and then the old data comes back.
+    Fusion::Setup::Exchange exchange{*cfg_module};
+    if (!exchange.Write(*console))
+        return "The data of the console could not be written. The drive may be full.";
+    exchange.Keep();
+    system.Kernel().GetSharedPageHandler().SetMacAddress(console->mac);
+    cfg_module->SetSystemSetupNeeded(false);
+
+    // NIM only downloads what is not there. The old titles go last.
+    const bool is_o3ds = artic_init_mode == ArticInitMode::O3DS;
+    Core::UninstallSystemFiles(is_o3ds ? Core::SystemTitleSet::Old3ds
+                                       : Core::SystemTitleSet::New3ds);
+
+    // Force O3DS mode so that NIM fetches O3DS titles
+    if (auto am = Service::AM::GetModule(system)) {
+        if (is_o3ds) {
+            am->ForceO3DSDeviceID();
+        } else {
+            am->ForceN3DSDeviceID();
+        }
+    }
+
+    // Set deliver arg so that System Settings goes to the update screen directly
+    Service::APT::DeliverArg arg;
+    arg.param.push_back(0x7a);
+    Service::APT::GetModule(system)->GetAppletManager()->SetDeliverArg(arg);
+    return {};
+}
+
 ResultStatus Apploader_Artic::Load(std::shared_ptr<Kernel::Process>& process) {
     u64_le ncch_program_id;
 
@@ -412,173 +518,17 @@ ResultStatus Apploader_Artic::Load(std::shared_ptr<Kernel::Process>& process) {
     is_loaded = true; // Set state to loaded
 
     if (is_initial_setup) {
-
-        // If there is already a console linked, check it's the same device.
-        // Otherwise it could cause weird issues with account save data.
-        if (HW::UniqueData::IsFullConsoleLinked()) {
-            auto req = client->NewRequest("System_ReportDeviceID");
-            req.AddParameterU32(HW::UniqueData::GetOTP().GetDeviceID());
-
-            auto resp = client->Send(req);
-            if (!resp.has_value() || !resp->Succeeded())
-                return ResultStatus::ErrorArtic;
-
-            if (resp->GetMethodResult() != 0)
-                return ResultStatus::ErrorArtic;
-        }
-
-        auto cfg = system.ServiceManager().GetService<Service::CFG::CFG_U>("cfg:u");
-        // Request console unique data
-        for (int i = 0; i < 6; i++) {
-            std::string path;
-            std::size_t expected_size;
-
-            switch (i) {
-            case 0:
-                path = HW::UniqueData::GetSecureInfoAPath();
-                expected_size = sizeof(HW::UniqueData::SecureInfoA);
-                break;
-            case 1:
-                path = HW::UniqueData::GetLocalFriendCodeSeedBPath();
-                expected_size = sizeof(HW::UniqueData::LocalFriendCodeSeedB);
-                break;
-            case 2:
-                path = HW::UniqueData::GetMovablePath();
-                expected_size = sizeof(HW::UniqueData::MovableSedFull);
-                break;
-            case 3:
-                path = HW::UniqueData::GetOTPPath();
-                expected_size = sizeof(FileSys::OTP::OTPBin);
-                break;
-            case 4:
-                expected_size = sizeof(u64) + sizeof(u32);
-                break;
-            case 5:
-                expected_size = sizeof(u8) * 6;
-                break;
-            }
-
-            auto req = client->NewRequest("System_GetSystemFile");
-            req.AddParameterU8(static_cast<u8>(i));
-            auto resp = client->Send(req);
-            if (!resp.has_value() || !resp->Succeeded())
-                return ResultStatus::ErrorArtic;
-
-            if (resp->GetMethodResult() != 0)
-                return ResultStatus::ErrorArtic;
-
-            auto resp_buff = resp->GetResponseBuffer(0);
-            if (!resp_buff.has_value() || resp_buff->second != expected_size) {
-                if (resp_buff.has_value() && i == 2 &&
-                    resp_buff->second == sizeof(HW::UniqueData::MovableSed)) {
-                    // Account for uninitialized movable files
-                    expected_size = sizeof(HW::UniqueData::MovableSed);
-                } else {
-                    return ResultStatus::ErrorArtic;
-                }
-            }
-
-            if (i < 4) {
-                FileUtil::CreateFullPath(path);
-                FileUtil::IOFile out_file(path, "wb");
-                if (!out_file.IsOpen()) {
-                    return ResultStatus::ErrorArtic;
-                }
-                out_file.WriteBytes(reinterpret_cast<u8*>(resp_buff->first), resp_buff->second);
-            } else if (i == 4) {
-                u64 console_id;
-                u32 random_id;
-                memcpy(&console_id, resp_buff->first, sizeof(u64));
-                memcpy(&random_id, reinterpret_cast<u8*>(resp_buff->first) + sizeof(u64),
-                       sizeof(u32));
-                if (cfg.get()) {
-                    auto cfg_module = cfg->GetModule();
-                    cfg_module->SetConsoleUniqueId(random_id, console_id);
-                    cfg_module->UpdateConfigNANDSavegame();
-                }
-            } else if (i == 5) {
-                std::array<u8, 6> mac;
-                memcpy(mac.data(), resp_buff->first, mac.size());
-                if (cfg.get()) {
-                    auto cfg_module = cfg->GetModule();
-                    cfg_module->GetMacAddress() = Service::CFG::MacToString(mac);
-                    cfg_module->SaveMacAddress();
-                }
-                system.Kernel().GetSharedPageHandler().SetMacAddress(mac);
-            }
-        }
-
-        HW::UniqueData::InvalidateSecureData();
-        if (!HW::UniqueData::GetCTCert().IsValid() || !HW::UniqueData::GetMovableSed().IsValid() ||
-            !HW::UniqueData::GetSecureInfoA().IsValid() ||
-            !HW::UniqueData::GetLocalFriendCodeSeedB().IsValid()) {
-            client->LogOnServer(Network::ArticBaseCommon::LogOnServerType::LOG_ERROR,
-                                "Some console unique data is invalid.\n    Aborting...");
+        const std::string reason = SetUpConsole(process);
+        if (!reason.empty()) {
+            const std::string text = reason + " Nothing was changed.";
+            system.SetStatus(Core::System::ResultStatus::ErrorArticDisconnected, text.c_str());
             return ResultStatus::ErrorArtic;
         }
-
-        if (cfg.get()) {
-            auto cfg_module = cfg->GetModule();
-            if (!Service::CFG::Module::IsValidRegionCountry(cfg_module->GetRegionValue(true),
-                                                            cfg_module->GetCountryCode())) {
-                // Report mismatch to server.
-                client->LogOnServer(
-                    Network::ArticBaseCommon::LogOnServerType::LOG_ERROR,
-                    "The country configuration does not match\n    the console region. "
-                    "Please select a valid\n    country from the emulation settings.");
-                return ResultStatus::ErrorArtic;
-            }
-            cfg_module->SetSystemSetupNeeded(false);
-        }
-
-        // Set deliver arg so that System Settings goes to the update screen directly
-        auto apt = Service::APT::GetModule(system);
-        Service::APT::DeliverArg arg;
-        arg.param.push_back(0x7a);
-        apt->GetAppletManager()->SetDeliverArg(arg);
-
-        // Load NIM
-        auto req = client->NewRequest("System_GetNIM");
-        auto resp = client->Send(req);
-        if (!resp.has_value() || !resp->Succeeded())
-            return ResultStatus::ErrorArtic;
-
-        if (resp->GetMethodResult() != 0)
-            return ResultStatus::ErrorArtic;
-
-        auto resp_buff = resp->GetResponseBuffer(0);
-        if (!resp_buff.has_value() || resp_buff->second != sizeof(ExHeader_Header))
-            return ResultStatus::ErrorArtic;
-
-        ExHeader_Header nim_exheader;
-        memcpy(&nim_exheader, resp_buff->first, resp_buff->second);
-
-        resp_buff = resp->GetResponseBuffer(1);
-        if (!resp_buff.has_value())
-            return ResultStatus::ErrorArtic;
-
-        std::vector<u8> code(resp_buff->second);
-        memcpy(code.data(), resp_buff->first, resp_buff->second);
-
-        std::shared_ptr<Kernel::Process> nim_process;
-        result = LoadExecImpl(nim_process, 0x0004013000002C02, nim_exheader, code);
+    } else {
+        result = LoadExec(process); // Load the executable into memory for booting
         if (ResultStatus::Success != result)
             return result;
-
-        // Force O3DS mode so that NIM fetches O3DS titles
-        auto am = Service::AM::GetModule(system);
-        if (am) {
-            if (artic_init_mode == ArticInitMode::O3DS) {
-                am->ForceO3DSDeviceID();
-            } else if (artic_init_mode == ArticInitMode::N3DS) {
-                am->ForceN3DSDeviceID();
-            }
-        }
     }
-
-    result = LoadExec(process); // Load the executable into memory for booting
-    if (ResultStatus::Success != result)
-        return result;
 
     system.ArchiveManager().RegisterSelfNCCH(*this);
     if (!is_initial_setup) {

@@ -25,6 +25,10 @@ namespace HW::UniqueData {
 enum class SecureDataLoadStatus;
 }
 
+namespace Fusion::Setup {
+class Exchange;
+}
+
 namespace Service::CFG {
 
 enum ConfigBlockID {
@@ -601,6 +605,14 @@ public:
     u64 GetConsoleUniqueId();
 
     /**
+     * Gets an id made from the console unique id. A Mii that was made on this console has the one
+     * with the salt 0.
+     * @param app_id_salt makes it another one for each application
+     * @param id is only set if this succeeds
+     */
+    Result GetTransferableId(u32 app_id_salt, u64& id);
+
+    /**
      * Sets the accepted EULA version in the config savegame.
      * @param version the version to set
      */
@@ -642,8 +654,9 @@ public:
 
     /**
      * Saves the current MAC address to the filesystem
+     * @returns whether that has worked
      */
-    void SaveMacAddress();
+    bool SaveMacAddress();
 
 private:
     void UpdatePreferredRegionCode();
@@ -666,6 +679,8 @@ private:
     template <class Archive>
     void serialize(Archive& ar, const unsigned int);
     friend class boost::serialization::access;
+    /// Puts the numbers of the console back if a setup fails.
+    friend class Fusion::Setup::Exchange;
 };
 
 std::shared_ptr<Module> GetModule(Core::System& system);

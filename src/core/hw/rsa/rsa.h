@@ -65,7 +65,7 @@ private:
     std::vector<u8> private_d;
 };
 
-void InitSlots();
+void InitSlots(bool force = false);
 
 const RsaSlot& GetSlot(std::size_t slot_id);
 

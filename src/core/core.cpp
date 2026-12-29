@@ -513,7 +513,11 @@ System::ResultStatus System::Load(Frontend::EmuWindow& emu_window, const std::st
         kernel->RestoreIPCRecorder(std::move(restore_ipc_recorder));
     }
 
-    LoadAMTitles();
+    // The setup of the system files removes titles while it loads
+    const bool is_setup = app_loader->DoingInitialSetup();
+    if (!is_setup) {
+        LoadAMTitles();
+    }
 
     std::shared_ptr<Kernel::Process> process;
     const Loader::ResultStatus load_result{app_loader->Load(process)};
@@ -538,6 +542,9 @@ System::ResultStatus System::Load(Frontend::EmuWindow& emu_window, const std::st
         default:
             return ResultStatus::ErrorLoader;
         }
+    }
+    if (is_setup) {
+        LoadAMTitles();
     }
     kernel->SetCurrentProcess(process);
     title_id = 0;
