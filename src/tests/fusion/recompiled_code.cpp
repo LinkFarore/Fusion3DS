@@ -389,8 +389,11 @@ TEST_CASE("Recompiled code runs like the JIT", "[.recompiled]") {
     if (find_library().empty()) {
         const std::string game = (folder / "random.cxi").string();
         WriteGame(game, code);
-        const std::string command =
+        std::string command =
             fmt::format("\"{}\" build \"{}\" \"{}\"", recompiler, game, folder.string());
+#ifdef _WIN32
+        command = '"' + command + '"'; // The shell takes away the first and the last one.
+#endif
         INFO(command);
         REQUIRE(std::system(command.c_str()) == 0);
     }
