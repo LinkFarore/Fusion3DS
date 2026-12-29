@@ -105,9 +105,16 @@ TEST_CASE("The picture bench leaves no setting changed", "[.driver]") {
                std::to_string(values.lle_modules.size()) + ' ' +
                std::to_string(Fusion::Rounder::most_time);
     };
+    // None of these is the default, as it is not enough to give the defaults back.
+    values.filter_mode = false;
+    values.rim_light = Settings::RimLight::Strong;
+    values.resolution_factor = 3;
+    values.frame_limit = 150;
     const std::string before = text();
     Start(Api::Vulkan, Trip, [] { ChooseEnhanced(2); })->PlayTo(2);
     CHECK(text() == before);
+    const auto reset = [](auto&... settings) { ((settings = settings.GetDefault()), ...); };
+    reset(values.filter_mode, values.rim_light, values.resolution_factor, values.frame_limit);
 }
 
 TEST_CASE("The test scene is the same each time", "[.driver]") {
