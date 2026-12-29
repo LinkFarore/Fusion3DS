@@ -17,6 +17,7 @@
 #include "video_core/renderer_vulkan/pica_to_vk.h"
 #include "video_core/renderer_vulkan/renderer_vulkan.h"
 #include "video_core/renderer_vulkan/vk_instance.h"
+#include "video_core/renderer_vulkan/vk_processor_first.h"
 #include "video_core/renderer_vulkan/vk_rasterizer.h"
 #include "video_core/renderer_vulkan/vk_scheduler.h"
 #include "video_core/texture/texture_decode.h"
@@ -59,7 +60,9 @@ RasterizerVulkan::RasterizerVulkan(Memory::MemorySystem& memory, Pica::PicaCore&
                                    DescriptorUpdateQueue& update_queue_, u32 image_count)
     : RasterizerAccelerated{memory, pica}, instance{instance}, scheduler{scheduler},
       renderpass_cache{renderpass_cache}, update_queue{update_queue_},
-      pipeline_cache{instance, scheduler, renderpass_cache, update_queue},
+      processor_first{HasProcessorFirst(instance, scheduler)},
+      pipeline_cache{instance, scheduler, renderpass_cache, update_queue,
+                     processor_first && !processor_first_test.is_careless},
       runtime{instance, scheduler, renderpass_cache, update_queue, image_count},
       res_cache{memory, custom_tex_manager, runtime, regs, renderer},
       stream_buffer{instance, scheduler, BUFFER_USAGE, STREAM_BUFFER_SIZE},
@@ -149,6 +152,7 @@ void RasterizerVulkan::TickFrame() {
 void RasterizerVulkan::LoadDefaultDiskResources(
     const std::atomic_bool& stop_loading, const VideoCore::DiskResourceLoadCallback& callback) {
     DropAllShadows();
+    built_shadows.clear();
 
     u64 program_id;
     if (Core::System::GetInstance().GetAppLoader().ReadProgramId(program_id) !=
@@ -536,21 +540,17 @@ void RasterizerVulkan::DropShadows(u32 number) {
 
 void RasterizerVulkan::KeepShadowCaster(const Fusion::ShadowCaster& caster, bool is_indexed,
                                         u32 vertex_count, s32 vertex_offset) {
-    ShadowScene& scene = shadow_scenes[caster.scene];
-    if (!scene.is_whole || pipeline_info.state.attachments.sample_count > 1) {
+    if (!KeepsShadows(caster)) {
         return;
     }
+    ShadowScene& scene = shadow_scenes[caster.scene];
     const auto keep = [](auto& all, const auto& uniforms) {
         if (all.empty() || std::memcmp(&all.back(), &uniforms, sizeof(uniforms)) != 0) {
             all.push_back(uniforms);
         }
         return static_cast<u32>(all.size() - 1);
     };
-    if (caster.has_holes && !HasAlphaTest()) {
-        WithAlphaTest([this] { pipeline_cache.UseFragmentShader(regs, user_config); });
-    }
     ShadowDraw& draw = scene.draws.emplace_back(ShadowDraw{
-        .bindings = pipeline_cache.GetBindings(),
         .binding_offsets = binding_offsets,
         .vertex_count = vertex_count,
         .vertex_offset = vertex_offset,
@@ -558,18 +558,35 @@ void RasterizerVulkan::KeepShadowCaster(const Fusion::ShadowCaster& caster, bool
         .index_type = index_type,
         .is_indexed = is_indexed,
         .has_holes = caster.has_holes,
+        .is_from_processor = is_from_processor,
         .vertex_uniforms = keep(scene.vertex_uniforms, ShadowVertexUniforms()),
         .textures = last_textures,
     });
+    draw.bindings = PrepareShadow(caster, draw.info);
     if (caster.has_holes) {
         draw.fragment_uniforms = keep(scene.fragment_uniforms, ShadowFragmentUniforms(1.0f, 0.0f));
-    } else {
-        draw.bindings.shaders[Pica::Shader::Generator::ProgramType::FS] = nullptr;
-        draw.bindings.shader_hashes[Pica::Shader::Generator::ProgramType::FS] = 0;
+    }
+}
+
+bool RasterizerVulkan::KeepsShadows(const Fusion::ShadowCaster& caster) const {
+    return shadow_scenes[caster.scene].is_whole &&
+           pipeline_info.state.attachments.sample_count <= 1 &&
+           !regs.framebuffer.IsShadowRendering();
+}
+
+PipelineCache::Bindings RasterizerVulkan::PrepareShadow(const Fusion::ShadowCaster& caster,
+                                                        PipelineInfo& info) {
+    if (caster.has_holes && !HasAlphaTest()) {
+        WithAlphaTest([this] { pipeline_cache.UseFragmentShader(regs, user_config); });
+    }
+    PipelineCache::Bindings bindings = pipeline_cache.GetBindings();
+    if (!caster.has_holes) {
+        bindings.shaders[Pica::Shader::Generator::ProgramType::FS] = nullptr;
+        bindings.shader_hashes[Pica::Shader::Generator::ProgramType::FS] = 0;
     }
 
     // Only the culling and the vertices stay as they are.
-    auto& state = draw.info.state;
+    auto& state = info.state;
     state.rasterization = pipeline_info.state.rasterization;
     state.vertex_layout = pipeline_info.state.vertex_layout;
     state.attachments.color = VideoCore::PixelFormat::Invalid;
@@ -580,8 +597,9 @@ void RasterizerVulkan::KeepShadowCaster(const Fusion::ShadowCaster& caster, bool
     state.depth_stencil.depth_compare_op.Assign(Pica::FramebufferRegs::CompareFunc::LessThan);
     constexpr u32 Size = Fusion::Sun::MapSize;
     const u32 left = caster.is_round ? Size : 0;
-    draw.info.dynamic_info.viewport = Common::Rectangle<u32>{left, 0, left + Size, Size};
-    draw.info.dynamic_info.scissor = Common::Rectangle<u32>{left, Size, left + Size, 0};
+    info.dynamic_info.viewport = Common::Rectangle<u32>{left, 0, left + Size, Size};
+    info.dynamic_info.scissor = Common::Rectangle<u32>{left, Size, left + Size, 0};
+    return bindings;
 }
 
 bool RasterizerVulkan::DrawShadowMap(u32 number, const Fusion::ShadowRows& rows) {
@@ -667,7 +685,9 @@ bool RasterizerVulkan::DrawShadowMap(u32 number, const Fusion::ShadowRows& rows)
             bindings.descriptor_sets[static_cast<u32>(DescriptorHeapType::Texture)] = texture_set;
         }
         pipeline_cache.SetBindings(bindings);
-        if (!pipeline_cache.BindPipeline(draw.info, !async_shaders || draw.vertex_count <= 6)) {
+        const bool wait_built = !async_shaders || draw.vertex_count <= 6 || draw.is_from_processor;
+        if (!pipeline_cache.Bind(pipeline_cache.Find(draw.info, !draw.is_from_processor), draw.info,
+                                 wait_built)) {
             continue;
         }
         const DrawParams params = {
@@ -708,8 +728,10 @@ bool RasterizerVulkan::AccelerateDrawBatchInternal(bool is_indexed) {
         SetupIndexArray();
     }
 
-    const bool wait_built = !async_shaders || regs.pipeline.num_vertices <= 6;
-    if (!pipeline_cache.BindPipeline(pipeline_info, wait_built)) {
+    const bool wait_built =
+        !async_shaders || regs.pipeline.num_vertices <= 6 || is_from_processor || is_quickly_built;
+    if (!pipeline_cache.Bind(chosen_pipeline ? chosen_pipeline : pipeline_cache.Find(pipeline_info),
+                             pipeline_info, wait_built)) {
         return true;
     }
 
@@ -836,6 +858,13 @@ bool RasterizerVulkan::Draw(bool accelerate, bool is_indexed) {
     // Sync and bind the shader
     pipeline_cache.UseFragmentShader(regs, user_config);
 
+    // Fusion3DS: this can put vertices into the buffer, so it has to be before the uniforms.
+    chosen_pipeline = nullptr;
+    is_from_processor = false;
+    if (accelerate && processor_first) {
+        ChoosePipeline(is_indexed);
+    }
+
     // Sync the LUTs within the texture buffer
     SyncAndUploadLUTs();
     SyncAndUploadLUTsLF();
@@ -861,6 +890,11 @@ bool RasterizerVulkan::Draw(bool accelerate, bool is_indexed) {
         if (succeeded && shadow_caster && !shadow_rendering) {
             KeepShadowCaster(*shadow_caster, is_indexed, regs.pipeline.num_vertices,
                              -static_cast<s32>(vertex_info.vs_input_index_min));
+        }
+        if (is_from_processor) {
+            // The next draw leaves bindings that it does not use as they are, and they count when
+            // its pipeline is looked for. Otherwise it would need another one after this.
+            pipeline_info.state.vertex_layout = card_layout;
         }
     } else {
         pipeline_cache.BindPipeline(pipeline_info, true);
@@ -1357,6 +1391,7 @@ bool RasterizerVulkan::DiskResourcesLoadCrashed(u64 title_id) {
 void RasterizerVulkan::SwitchDiskResources(u64 title_id) {
     std::atomic_bool stop_loading = false;
     DropAllShadows();
+    built_shadows.clear();
 
     if (switch_disk_resources_callback) {
         switch_disk_resources_callback(VideoCore::LoadCallbackStage::Prepare, 0, 0, "");

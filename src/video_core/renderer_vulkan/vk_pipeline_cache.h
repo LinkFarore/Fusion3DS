@@ -45,8 +45,11 @@ class PipelineCache {
     static constexpr u32 NumDynamicOffsets = 3;
 
 public:
+    /// Fusion3DS: with exact_positions, a card that passes the check in vk_exact_check.h puts all
+    /// corners where the processor puts them
     explicit PipelineCache(const Instance& instance, Scheduler& scheduler,
-                           RenderManager& renderpass_cache, DescriptorUpdateQueue& update_queue);
+                           RenderManager& renderpass_cache, DescriptorUpdateQueue& update_queue,
+                           bool exact_positions = false);
     ~PipelineCache();
 
     /// Acquires and binds a free descriptor set from the appropriate heap.
@@ -100,6 +103,16 @@ public:
 
     /// Binds a pipeline using the provided information
     bool BindPipeline(PipelineInfo& info, bool wait_built = false);
+
+    /// Fusion3DS: the two halves of BindPipeline. Find returns the pipeline, which may not be built
+    /// yet. With `remember` false, the next start of the game does not know of it.
+    GraphicsPipeline* Find(PipelineInfo& info, bool remember = true);
+    bool Bind(GraphicsPipeline* pipeline, const PipelineInfo& info, bool wait_built);
+
+    /// Fusion3DS: whether the driver has made a pipeline with the shaders of this one
+    bool HasBuiltWithSameShaders(const GraphicsPipeline& pipeline) const {
+        return curr_disk_cache->HasBuiltWithSameShaders(pipeline);
+    }
 
     Pica::Shader::Generator::ExtraVSConfig CalcExtraConfig(
         const Pica::Shader::Generator::PicaVSConfig& config);

@@ -4,6 +4,9 @@
 
 #pragma once
 
+#include <optional>
+#include <unordered_map>
+#include <unordered_set>
 #include "video_core/rasterizer_accelerated.h"
 #include "video_core/renderer_vulkan/vk_descriptor_update_queue.h"
 #include "video_core/renderer_vulkan/vk_pipeline_cache.h"
@@ -126,9 +129,22 @@ private:
     /// Fusion3DS: keeps what was just drawn, as it throws a shadow
     void KeepShadowCaster(const Fusion::ShadowCaster& caster, bool is_indexed, u32 vertex_count,
                           s32 vertex_offset);
+    bool KeepsShadows(const Fusion::ShadowCaster& caster) const;
+    /// Makes the pipeline that draws it into the shadow map, and returns the shaders for it
+    PipelineCache::Bindings PrepareShadow(const Fusion::ShadowCaster& caster, PipelineInfo& info);
 
     /// Fusion3DS: draws what was kept as the sun sees it. Returns false if there is nothing.
     bool DrawShadowMap(u32 scene, const Fusion::ShadowRows& rows);
+
+    /// Fusion3DS: the processor makes vertices while the driver still makes the pipeline for them,
+    /// see vk_processor_first.h
+    static bool HasProcessorFirst(const Instance& instance, Scheduler& scheduler);
+    /// Finds the pipeline for an accelerated draw. If it has to be the small one, this makes the
+    /// vertices for it.
+    void ChoosePipeline(bool is_indexed);
+    bool IsShadowBuilt();
+    bool CanShade();
+    bool ShadeDraw(bool is_indexed);
 
     /// Setup vertex shader for AccelerateDrawBatch
     bool SetupVertexShader();
@@ -144,6 +160,7 @@ private:
     Scheduler& scheduler;
     RenderManager& renderpass_cache;
     DescriptorUpdateQueue& update_queue;
+    const bool processor_first; ///< Fusion3DS: is on, and the graphics card is exact enough
     PipelineCache pipeline_cache;
     TextureRuntime runtime;
     RasterizerCache res_cache;
@@ -169,6 +186,17 @@ private:
     u32 uniform_size_aligned_vs;
     u32 uniform_size_aligned_fs;
     bool async_shaders{false};
+
+    /// Fusion3DS: what ChoosePipeline has chosen for this draw
+    GraphicsPipeline* chosen_pipeline{};
+    bool is_from_processor{false};
+    bool is_quickly_built{false};
+    /// The vertices that the card would have read
+    VertexLayout card_layout{};
+    /// Of each vertex shader that was asked for, see fusion/gfx/exact_position.h
+    std::unordered_map<u64, std::optional<u64>> exact_outputs;
+    /// Pipelines whose things have a shadow pipeline that is ready too
+    std::unordered_set<u64> built_shadows;
 
     /// Fusion3DS: what the sun sees, see fusion/gfx/sun.h
     struct ShadowMap {
@@ -197,6 +225,7 @@ private:
         vk::IndexType index_type;
         bool is_indexed;
         bool has_holes;
+        bool is_from_processor;
         u32 vertex_uniforms;   ///< Which of those in the scene it has
         u32 fragment_uniforms; ///< The same if it has holes
         Textures textures;

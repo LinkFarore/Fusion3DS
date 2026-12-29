@@ -36,6 +36,8 @@ std::atomic<u32> PerfStats::pipelines_made = 0;
 std::atomic<u64> PerfStats::pipeline_time_us = 0;
 std::atomic<u64> PerfStats::pipeline_wait_us = 0;
 std::atomic<u32> PerfStats::pipeline_waits = 0;
+std::atomic<u32> PerfStats::processor_draws = 0;
+std::atomic<u64> PerfStats::processor_draw_time_us = 0;
 std::atomic<u64> PerfStats::present_time_ns = 0;
 std::atomic<u32> PerfStats::presents_timed = 0;
 
@@ -149,7 +151,9 @@ void PerfStats::ResetSums(Clock::time_point now) {
             .pipelines = pipelines_made.load(),
             .pipeline_time_us = pipeline_time_us.load(),
             .pipeline_wait_us = pipeline_wait_us.load(),
-            .pipeline_waits = pipeline_waits.load()};
+            .pipeline_waits = pipeline_waits.load(),
+            .processor_draws = processor_draws.load(),
+            .processor_draw_time_us = processor_draw_time_us.load()};
     static_cast<void>(Fusion::Readbacks::Take(0));
 }
 
@@ -185,13 +189,19 @@ void PerfStats::LogSpeed(Clock::time_point now, Clock::duration frame_time) {
                sums.system_frames;
     };
     const auto readbacks = Fusion::Readbacks::Take(sums.system_frames);
+    const u32 processor = processor_draws.load() - sums.processor_draws;
+    const std::string processor_first =
+        processor != 0
+            ? fmt::format(", {} draws on the processor in {:.1f} ms", processor,
+                          (processor_draw_time_us.load() - sums.processor_draw_time_us) / 1e3)
+            : "";
     // The times lie inside each other: the GPU's in the IPC's, and that in the kernel calls'.
     // Most waits for a readback are in the GPU's.
     LOG_INFO(Core,
              "Speed {:.0f}%, {:.0f} FPS, {:.1f} ms per refresh (longest {:.0f}, {} of {} too slow): "
              "{}"
              "game code {:.1f}, kernel {:.1f}, services {:.1f}, GPU {:.1f}, display {:.1f}; "
-             "{} pipelines made in {} ms, waited {} ms for {}; "
+             "{} pipelines made in {} ms, waited {} ms for {}{}; "
              "{:.2f} readbacks per refresh, {:.0f} KiB, {:.2f} ms",
              sums.system_frames * FRAME_LENGTH / seconds * 100.0, sums.game_frames / seconds,
              per_frame(sums.frame), duration_cast<DoubleSecs>(sums.longest).count() * 1000.0,
@@ -200,8 +210,8 @@ void PerfStats::LogSpeed(Clock::time_point now, Clock::duration frame_time) {
              per_frame(sums.swap), pipelines_made.load() - sums.pipelines,
              (pipeline_time_us.load() - sums.pipeline_time_us) / 1000,
              (pipeline_wait_us.load() - sums.pipeline_wait_us) / 1000,
-             pipeline_waits.load() - sums.pipeline_waits, readbacks.count, readbacks.kibibytes,
-             readbacks.milliseconds);
+             pipeline_waits.load() - sums.pipeline_waits, processor_first, readbacks.count,
+             readbacks.kibibytes, readbacks.milliseconds);
     if (!readbacks.causes.empty()) {
         LOG_INFO(Core, "Readbacks per refresh: {}", readbacks.causes);
     }

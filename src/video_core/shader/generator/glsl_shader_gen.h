@@ -37,9 +37,12 @@ namespace Pica::Shader::Generator::GLSL {
 /**
  * Generates the GLSL vertex shader program source code that accepts vertices from software shader
  * and directly passes them to the fragment shader.
+ * Fusion3DS: with exact, the position comes out as with GenerateVertexShader and
+ * ExtraVSConfig::exact
  * @returns String of the shader source code
  */
-std::string GenerateTrivialVertexShader(bool use_clip_planes, bool separable_shader);
+std::string GenerateTrivialVertexShader(bool use_clip_planes, bool separable_shader,
+                                        bool exact = false);
 
 /**
  * Generates the GLSL vertex shader program source code for the given VS program

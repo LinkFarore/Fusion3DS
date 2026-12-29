@@ -122,9 +122,11 @@ public:
         // cost even if it hurts accuracy somewhat. TODO: Make this an option
         return false;
 #else
-        return features.geometryShader;
+        return features.geometryShader && !without_geometry_shaders;
 #endif
     }
+    /// Fusion3DS: for tests, to draw as Android does
+    inline static bool without_geometry_shaders = false;
 
     /// Returns true if anisotropic filtering is supported
     bool IsAnisotropicFilteringSupported() const {

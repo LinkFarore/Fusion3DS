@@ -216,6 +216,7 @@ std::optional<std::pair<u64, Shader* const>> ShaderDiskCache::UseFixedGeometrySh
                 ExtraFixedGSConfig extra;
                 extra.use_clip_planes = parent.profile.has_clip_planes;
                 extra.separable_shader = true;
+                extra.exact = parent.profile.exact_positions;
 
                 const auto code = GLSL::GenerateFixedGeometryShader(gs_config, extra);
                 const auto spirv = CompileGLSL(code, vk::ShaderStageFlagBits::eGeometry);
@@ -235,7 +236,7 @@ std::optional<std::pair<u64, Shader* const>> ShaderDiskCache::UseFixedGeometrySh
     }
 }
 
-GraphicsPipeline* ShaderDiskCache::GetPipeline(const PipelineInfo& info) {
+GraphicsPipeline* ShaderDiskCache::GetPipeline(const PipelineInfo& info, bool remember) {
 
     u64 hash = info.Hash();
     u64 optimized_hash = info.state.OptimizedHash(parent.instance);
@@ -255,7 +256,7 @@ GraphicsPipeline* ShaderDiskCache::GetPipeline(const PipelineInfo& info) {
             *parent.pipeline_layout, parent.current_shaders, parent.pipeline_queue, this);
     }
 
-    if (known_graphic_pipelines.emplace(hash).second) {
+    if (remember && known_graphic_pipelines.emplace(hash).second) {
         LOG_NEW_OBJECT(Render_Vulkan, "New Pipeline {:016X}", hash);
 
         PLConfigEntry entry{
@@ -267,6 +268,12 @@ GraphicsPipeline* ShaderDiskCache::GetPipeline(const PipelineInfo& info) {
     }
 
     return it.value().get();
+}
+
+bool ShaderDiskCache::HasBuiltWithSameShaders(const GraphicsPipeline& pipeline) const {
+    return std::ranges::any_of(graphics_pipelines, [&pipeline](const auto& entry) {
+        return entry.second->IsDone() && entry.second->HasShadersOf(pipeline);
+    });
 }
 
 std::size_t ShaderDiskCache::QueueKnownPipelines() {
@@ -1300,6 +1307,7 @@ bool ShaderDiskCache::InitGSCache(const std::atomic_bool& stop_loading,
         ExtraFixedGSConfig extra;
         extra.use_clip_planes = parent.profile.has_clip_planes;
         extra.separable_shader = true;
+        extra.exact = parent.profile.exact_positions;
 
         const auto code_glsl = GLSL::GenerateFixedGeometryShader(entry->gs_config, extra);
 

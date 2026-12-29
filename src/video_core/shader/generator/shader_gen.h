@@ -158,6 +158,8 @@ struct ExtraVSConfig {
     u8 use_geometry_shader;
     u8 sanitize_mul;
     u8 separable_shader;
+    /// Fusion3DS: calculates as the JIT for vertex shaders does, bit for bit. Only for Vulkan
+    u8 exact{};
 
     // Load operations to apply to the input vertex data
     std::array<AttribLoadFlags, 16> load_flags;
@@ -174,6 +176,7 @@ struct PicaFixedGSConfig : Common::HashableStruct<PicaGSConfigState> {
 struct ExtraFixedGSConfig {
     u8 use_clip_planes;
     u8 separable_shader;
+    u8 exact{}; ///< Fusion3DS: as in ExtraVSConfig
 };
 
 } // namespace Pica::Shader::Generator

@@ -229,6 +229,16 @@
        </widget>
       </item>
       <item>
+       <widget class="QCheckBox" name="toggle_processor_first">
+        <property name="toolTip">
+         <string>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;With Vulkan, the game can stand still for a moment when something appears for the first time, because the graphics driver is not ready for it. With this on, the processor does a part of the work until then. If the graphics card is not exact enough for this, nothing changes, and the log says so.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</string>
+        </property>
+        <property name="text">
+         <string>Fewer freezes (experimental)</string>
+        </property>
+       </widget>
+      </item>
+      <item>
        <widget class="QCheckBox" name="toggle_async_present">
         <property name="toolTip">
          <string>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Perform presentation on separate threads. Improves performance when using Vulkan in most applications. Adds ~1 frame of input lag.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</string>

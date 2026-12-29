@@ -107,8 +107,96 @@ constexpr std::string_view WidescreenClipOutput =
     "        gl_ClipDistance[3] = 0.0;\n"
     "    }\n";
 
+// Fusion3DS: the same steps in the same order as in the JIT for vertex shaders, which gives the
+// same numbers. A graphics card may otherwise make one step of a multiplication and an addition, or
+// add in another order. "precise" is only inside of functions: with a global variable that has a
+// first value, glslang 15.1.0 makes code that does not work.
+// The larger and the smaller number are asked for undefined ones again, because a driver may take
+// its own instruction for the rest, which leaves these out.
+constexpr std::string_view ExactMath = R"(
+vec4 exact_mul(vec4 a, vec4 b) {
+    precise vec4 p = a * b;
+    return mix(p, mix(mix(vec4(0.0), p, isnan(b)), p, isnan(a)), isnan(p));
+}
+vec4 exact_add(vec4 a, vec4 b) {
+    precise vec4 s = a + b;
+    return s;
+}
+float exact_sum3(vec4 p) {
+    precise float a = p.x + p.y;
+    precise float s = a + p.z;
+    return s;
+}
+float exact_sum4(vec4 p) {
+    precise float a = p.x + p.y;
+    precise float b = p.z + p.w;
+    precise float s = a + b;
+    return s;
+}
+float exact_dot(vec4 a, vec4 b) {
+    return exact_sum4(exact_mul(a, b));
+}
+vec4 exact_max(vec4 a, vec4 b) {
+    return mix(mix(mix(b, a, greaterThan(a, b)), b, isnan(a)), b, isnan(b));
+}
+vec4 exact_min(vec4 a, vec4 b) {
+    return mix(mix(mix(b, a, lessThan(a, b)), b, isnan(a)), b, isnan(b));
+}
+)";
+
+// Fusion3DS: does the same as SanitizeVertex, PositionOutput and what comes after them, for all
+// kinds of shaders. No division, because its last bits are up to the graphics card.
+constexpr std::string_view ExactPosition = R"(
+void EmitPosition(vec4 vtx_pos) {
+    float least = exact_mul(vec4(EPSILON_Z[0]), vec4(abs(vtx_pos.w))).x;
+    float most = exact_mul(vec4(-EPSILON_Z[1]), vec4(abs(vtx_pos.w))).x;
+    bool same_sign = (vtx_pos.z < 0.0) == (vtx_pos.w < 0.0);
+    if (same_sign && abs(vtx_pos.z) < least) {
+        vtx_pos.z = 0.0;
+    }
+    if (!same_sign && abs(vtx_pos.z) > abs(vtx_pos.w) && abs(vtx_pos.z) < most) {
+        vtx_pos.z = -vtx_pos.w;
+    }
+    if (flip_viewport) {
+        vtx_pos.y = -vtx_pos.y;
+    }
+    vec4 clip_pos = vec4(vtx_pos.x, vtx_pos.y, -vtx_pos.z, vtx_pos.w);
+)"
+#ifdef ENABLE_FREECAM
+                                           R"(
+    if (!(freecam_skip_2d && abs(clip_pos.w - 1.0) < 0.0001)) {
+        mat4 rows = transpose(freecam_matrix);
+        clip_pos = vec4(exact_dot(rows[0], clip_pos), exact_dot(rows[1], clip_pos),
+                        exact_dot(rows[2], clip_pos), exact_dot(rows[3], clip_pos));
+    }
+)"
+#endif
+                                           R"(
+    clip_pos.y = exact_mul(vec4(clip_pos.y), vec4(widescreen_scale)).x;
+    if (shadow_map) {
+        vec4 from = vec4(vtx_pos.x, vtx_pos.y, vtx_pos.w, 1.0);
+        clip_pos = vec4(exact_dot(shadow_rows[0], from), exact_dot(shadow_rows[1], from),
+                        exact_dot(shadow_rows[2], from), 1.0);
+    }
+    gl_Position = clip_pos;
+#ifdef EXACT_CLIP_PLANES
+    gl_ClipDistance[0] = shadow_map ? 1.0 : -vtx_pos.z; // fixed PICA clipping plane z <= 0
+    gl_ClipDistance[1] = enable_clip1 ? exact_dot(clip_coef, vtx_pos) : 0.0;
+    vec2 edges = vec2(0.0);
+    if (shadow_map) {
+        edges = vec2(1.0);
+    } else if (widescreen_edge != 0.0) {
+        float edge = exact_mul(vec4(widescreen_edge), vec4(vtx_pos.w)).x;
+        edges = exact_add(vec4(edge), vec4(-vtx_pos.y, vtx_pos.y, 0.0, 0.0)).xy;
+    }
+    gl_ClipDistance[2] = edges.x;
+    gl_ClipDistance[3] = edges.y;
+#endif
+}
+)";
+
 static std::string GetVertexInterfaceDeclaration(bool is_output, bool use_clip_planes,
-                                                 bool separable_shader) {
+                                                 bool separable_shader, bool exact = false) {
     std::string out;
 
     const auto append_variable = [&](std::string_view var, int location) {
@@ -134,7 +222,7 @@ static std::string GetVertexInterfaceDeclaration(bool is_output, bool use_clip_p
 #ifdef __APPLE__
         out += "    invariant vec4 gl_Position;\n";
 #else
-        out += "    vec4 gl_Position;\n";
+        out += exact ? "    invariant vec4 gl_Position;\n" : "    vec4 gl_Position;\n";
 #endif
         if (use_clip_planes) {
             out += "    float gl_ClipDistance[4];\n";
@@ -145,7 +233,15 @@ static std::string GetVertexInterfaceDeclaration(bool is_output, bool use_clip_p
     return out;
 }
 
-std::string GenerateTrivialVertexShader(bool use_clip_planes, bool separable_shader) {
+// Fusion3DS: goes behind the declarations, in place of the many constants above.
+static void AddExactPosition(std::string& out, bool use_clip_planes) {
+    if (use_clip_planes) {
+        out += "#define EXACT_CLIP_PLANES\n";
+    }
+    out += ExactPosition;
+}
+
+std::string GenerateTrivialVertexShader(bool use_clip_planes, bool separable_shader, bool exact) {
     std::string out;
     if (separable_shader) {
         out += "#extension GL_ARB_separate_shader_objects : enable\n";
@@ -163,8 +259,12 @@ std::string GenerateTrivialVertexShader(bool use_clip_planes, bool separable_sha
                     ATTRIBUTE_POSITION, ATTRIBUTE_COLOR, ATTRIBUTE_TEXCOORD0, ATTRIBUTE_TEXCOORD1,
                     ATTRIBUTE_TEXCOORD2, ATTRIBUTE_TEXCOORD0_W, ATTRIBUTE_NORMQUAT, ATTRIBUTE_VIEW);
 
-    out += GetVertexInterfaceDeclaration(true, use_clip_planes, separable_shader);
+    out += GetVertexInterfaceDeclaration(true, use_clip_planes, separable_shader, exact);
     out += VSUniformBlockDef;
+    if (exact) {
+        out += ExactMath;
+        AddExactPosition(out, use_clip_planes);
+    }
 
     out += R"(
 void main() {
@@ -175,7 +275,12 @@ void main() {
     texcoord0_w = vert_texcoord0_w;
     normquat = vert_normquat;
     view = vert_view;
-    vec4 vtx_pos = SanitizeVertex(vert_position);
+)";
+    if (exact) {
+        out += "    EmitPosition(vert_position);\n}\n";
+        return out;
+    }
+    out += R"(    vec4 vtx_pos = SanitizeVertex(vert_position);
     if (flip_viewport) {
         vtx_pos.y = -vtx_pos.y;
     }
@@ -222,6 +327,9 @@ std::string GenerateVertexShader(const ShaderSetup& setup, const PicaVSConfig& c
 
     out += VSPicaUniformBlockDef;
     out += VSUniformBlockDef;
+    if (extra.exact) {
+        out += ExactMath;
+    }
 
     std::array<bool, 16> used_regs{};
     const auto get_input_reg = [&used_regs](u32 reg) {
@@ -240,7 +348,7 @@ std::string GenerateVertexShader(const ShaderSetup& setup, const PicaVSConfig& c
 
     auto program_source =
         DecompileProgram(setup.GetProgramCode(), setup.GetSwizzleData(), config.state.main_offset,
-                         get_input_reg, get_output_reg, extra.sanitize_mul);
+                         get_input_reg, get_output_reg, extra.sanitize_mul, extra.exact);
 
     if (program_source.empty()) {
         return "";
@@ -268,7 +376,11 @@ std::string GenerateVertexShader(const ShaderSetup& setup, const PicaVSConfig& c
         }
         out += "void EmitVtx() {}\n";
     } else {
-        out += GetVertexInterfaceDeclaration(true, extra.use_clip_planes, separable_shader);
+        out += GetVertexInterfaceDeclaration(true, extra.use_clip_planes, separable_shader,
+                                             extra.exact);
+        if (extra.exact) {
+            AddExactPosition(out, extra.use_clip_planes);
+        }
 
         // output attributes declaration
         for (u32 i = 0; i < config.state.num_outputs; ++i) {
@@ -300,13 +412,17 @@ std::string GenerateVertexShader(const ShaderSetup& setup, const PicaVSConfig& c
                semantic(VSOutputAttributes::POSITION_Y) + ", " +
                semantic(VSOutputAttributes::POSITION_Z) + ", " +
                semantic(VSOutputAttributes::POSITION_W) + ");\n";
-        out += "    vtx_pos = SanitizeVertex(vtx_pos);\n";
-        out += "    if (flip_viewport) {\n";
-        out += "        vtx_pos.y = -vtx_pos.y;\n";
-        out += "    }\n";
-        out += PositionOutput;
-        out += ShadowOutput;
-        if (extra.use_clip_planes) {
+        if (extra.exact) {
+            out += "    EmitPosition(vtx_pos);\n";
+        } else {
+            out += "    vtx_pos = SanitizeVertex(vtx_pos);\n";
+            out += "    if (flip_viewport) {\n";
+            out += "        vtx_pos.y = -vtx_pos.y;\n";
+            out += "    }\n";
+            out += PositionOutput;
+            out += ShadowOutput;
+        }
+        if (extra.use_clip_planes && !extra.exact) {
             out += "    gl_ClipDistance[0] = -vtx_pos.z;\n"; // fixed PICA clipping plane z <= 0
             out += "    if (enable_clip1) {\n";
             out += "        gl_ClipDistance[1] = dot(clip_coef, vtx_pos);\n";
@@ -362,9 +478,13 @@ std::string GenerateVertexShader(const ShaderSetup& setup, const PicaVSConfig& c
 
 static std::string GetGSCommonSource(const PicaGSConfigState& state,
                                      const ExtraFixedGSConfig& extra) {
-    std::string out =
-        GetVertexInterfaceDeclaration(true, extra.use_clip_planes, extra.separable_shader);
+    std::string out = GetVertexInterfaceDeclaration(true, extra.use_clip_planes,
+                                                    extra.separable_shader, extra.exact);
     out += VSUniformBlockDef;
+    if (extra.exact) {
+        out += ExactMath;
+        AddExactPosition(out, extra.use_clip_planes);
+    }
 
     out += '\n';
     for (u32 i = 0; i < state.vs_output_attributes_count; ++i) {
@@ -405,13 +525,17 @@ struct Vertex {
            semantic(VSOutputAttributes::POSITION_Y) + ", " +
            semantic(VSOutputAttributes::POSITION_Z) + ", " +
            semantic(VSOutputAttributes::POSITION_W) + ");\n";
-    out += "    vtx_pos = SanitizeVertex(vtx_pos);\n";
-    out += "    if (flip_viewport) {\n";
-    out += "        vtx_pos.y = -vtx_pos.y;\n";
-    out += "    }\n";
-    out += PositionOutput;
-    out += ShadowOutput;
-    if (extra.use_clip_planes) {
+    if (extra.exact) {
+        out += "    EmitPosition(vtx_pos);\n";
+    } else {
+        out += "    vtx_pos = SanitizeVertex(vtx_pos);\n";
+        out += "    if (flip_viewport) {\n";
+        out += "        vtx_pos.y = -vtx_pos.y;\n";
+        out += "    }\n";
+        out += PositionOutput;
+        out += ShadowOutput;
+    }
+    if (extra.use_clip_planes && !extra.exact) {
         out += "    gl_ClipDistance[0] = -vtx_pos.z;\n"; // fixed PICA clipping plane z <= 0
         out += "    if (enable_clip1) {\n";
         out += "        gl_ClipDistance[1] = dot(clip_coef, vtx_pos);\n";

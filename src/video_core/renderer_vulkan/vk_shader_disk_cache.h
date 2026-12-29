@@ -38,7 +38,11 @@ public:
     std::optional<std::pair<u64, Shader* const>> UseFixedGeometryShader(
         const Pica::RegsInternal& regs);
 
-    GraphicsPipeline* GetPipeline(const PipelineInfo& info);
+    /// Fusion3DS: with `remember` false, the next start of the game does not know of it
+    GraphicsPipeline* GetPipeline(const PipelineInfo& info, bool remember = true);
+
+    /// Fusion3DS: whether the driver has made a pipeline with the shaders of this one
+    bool HasBuiltWithSameShaders(const GraphicsPipeline& pipeline) const;
 
     /// Fusion3DS: queues the pipelines from the disk that are not built or queued, as after
     /// CancelAll. Returns how many are not built yet.

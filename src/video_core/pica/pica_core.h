@@ -198,6 +198,11 @@ public:
     /// Fusion3DS: draws with the current state, which was recorded earlier
     void DrawRecorded(bool is_immediate, bool is_indexed);
 
+    /// Fusion3DS: what runs the vertex shaders on the processor
+    ShaderEngine& GetShaderEngine() {
+        return *shader_engine;
+    }
+
 private:
     void InitializeRegs();
 

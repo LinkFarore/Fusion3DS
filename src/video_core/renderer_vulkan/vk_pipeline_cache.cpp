@@ -87,7 +87,8 @@ constexpr std::array<vk::DescriptorSetLayoutBinding, 2> UTILITY_BINDINGS = {{
 }};
 
 PipelineCache::PipelineCache(const Instance& instance_, Scheduler& scheduler_,
-                             RenderManager& renderpass_cache_, DescriptorUpdateQueue& update_queue_)
+                             RenderManager& renderpass_cache_, DescriptorUpdateQueue& update_queue_,
+                             bool exact_positions)
     : instance{instance_}, scheduler{scheduler_}, renderpass_cache{renderpass_cache_},
       update_queue{update_queue_},
       num_worker_threads{std::max(std::thread::hardware_concurrency(), 2U) / 2},
@@ -97,9 +98,9 @@ PipelineCache::PipelineCache(const Instance& instance_, Scheduler& scheduler_,
           DescriptorHeap{instance, scheduler.GetMasterSemaphore(), BUFFER_BINDINGS, 32},
           DescriptorHeap{instance, scheduler.GetMasterSemaphore(), TEXTURE_BINDINGS<1>},
           DescriptorHeap{instance, scheduler.GetMasterSemaphore(), UTILITY_BINDINGS, 32}},
-      trivial_vertex_shader{
-          instance, vk::ShaderStageFlagBits::eVertex,
-          GLSL::GenerateTrivialVertexShader(instance.IsShaderClipDistanceSupported(), true)} {
+      trivial_vertex_shader{instance, vk::ShaderStageFlagBits::eVertex,
+                            GLSL::GenerateTrivialVertexShader(
+                                instance.IsShaderClipDistanceSupported(), true, exact_positions)} {
     scheduler.RegisterOnDispatch([this] { update_queue.Flush(); });
     profile = Pica::Shader::Profile{
         .enable_accurate_mul = false,
@@ -115,6 +116,7 @@ PipelineCache::PipelineCache(const Instance& instance_, Scheduler& scheduler_,
         .vk_disable_spirv_optimizer = Settings::values.disable_spirv_optimizer.GetValue(),
         .vk_use_spirv_generator = Settings::values.spirv_shader_gen.GetValue(),
         .is_vulkan = true,
+        .exact_positions = exact_positions,
     };
 
     const auto& traits = instance.GetAllTraits();
@@ -538,13 +540,19 @@ void PipelineCache::SwitchDiskCache(u64 title_id, const std::atomic_bool& stop_l
 }
 
 bool PipelineCache::BindPipeline(PipelineInfo& info, bool wait_built) {
-    MICROPROFILE_SCOPE(Vulkan_Bind);
+    return Bind(Find(info), info, wait_built);
+}
 
+GraphicsPipeline* PipelineCache::Find(PipelineInfo& info, bool remember) {
     for (u32 i = 0; i < MAX_SHADER_STAGES; i++) {
         info.state.shader_ids[i] = shader_hashes[i];
     }
+    return curr_disk_cache->GetPipeline(info, remember);
+}
 
-    GraphicsPipeline* const pipeline = curr_disk_cache->GetPipeline(info);
+bool PipelineCache::Bind(GraphicsPipeline* pipeline, const PipelineInfo& info, bool wait_built) {
+    MICROPROFILE_SCOPE(Vulkan_Bind);
+
     if (!pipeline->IsDone() && !pipeline->TryBuild(wait_built ? Common::BuildPriority::Now
                                                               : Common::BuildPriority::Soon)) {
         return false;
@@ -687,6 +695,7 @@ ExtraVSConfig PipelineCache::CalcExtraConfig(const PicaVSConfig& config) {
     res.use_geometry_shader = use_geometry_shader;
     res.sanitize_mul = profile.enable_accurate_mul;
     res.separable_shader = true;
+    res.exact = profile.exact_positions;
     res.load_flags.fill(AttribLoadFlags::Float);
 
     for (u32 i = 0; i < config.state.used_input_vertex_attributes; i++) {

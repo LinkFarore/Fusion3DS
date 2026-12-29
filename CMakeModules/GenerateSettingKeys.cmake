@@ -41,6 +41,7 @@ foreach(KEY IN ITEMS
     "spirv_shader_gen"
     "disable_spirv_optimizer"
     "async_shader_compilation"
+    "processor_first"
     "async_presentation"
     "use_hw_shader"
     "use_disk_shader_cache"
