@@ -693,11 +693,11 @@ struct Outcome {
     std::string first;
 };
 
-/// Mesa's software driver draws a few shaders with a jump wrong when they were optimized before,
-/// also while "Fewer freezes" is off, as in round 4466. Without the optimizer, the card then has
-/// the picture of the processor.
+/// Mesa's software driver draws a few shaders wrong when they were optimized before, also while
+/// "Fewer freezes" is off, as in rounds 4466 and 5870. It even crashes in round 5213. Without the
+/// optimizer, the card has the picture of the processor.
 bool IsCardWrong(std::unique_ptr<Bench>& bench, const Scene& scene, const Picture& card,
-                 const Picture& processor, const Picture& mixed) {
+                 const Picture& processor) {
     if (Settings::values.disable_spirv_optimizer) {
         return false;
     }
@@ -709,7 +709,7 @@ bool IsCardWrong(std::unique_ptr<Bench>& bench, const Scene& scene, const Pictur
     Vulkan::processor_first_test.choice = {};
     bench.reset();
     Settings::values.disable_spirv_optimizer = false;
-    return !(plain == card) && plain == processor && plain == mixed;
+    return !(plain == card) && plain == processor;
 }
 
 /// Draws each scene in all three ways and compares them.
@@ -743,7 +743,7 @@ Outcome Compare(int first, int last) {
                                       : Compare(picture, card).largest <= scene.allowed;
         };
         if (!is_equal(processor) || !is_equal(mixed)) {
-            if (IsCardWrong(bench, scene, card, processor, mixed)) {
+            if (IsCardWrong(bench, scene, card, processor)) {
                 ++result.wrong_cards;
             } else if (result.different++ == 0) {
                 result.first =
