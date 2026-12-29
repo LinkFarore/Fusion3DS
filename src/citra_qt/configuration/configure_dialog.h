@@ -35,6 +35,12 @@ class ConfigureStorage;
 class ConfigureWeb;
 class ConfigureUi;
 
+/// Pages that something else can open
+enum class SettingsPage {
+    Enhancements,
+    Hotkeys,
+};
+
 class ConfigureDialog : public QDialog {
     Q_OBJECT
 
@@ -45,6 +51,9 @@ public:
     ~ConfigureDialog() override;
 
     void ApplyConfiguration();
+
+    /// Opens with this page, and with the control or the hotkey of this name if there is one.
+    void ShowPage(SettingsPage page, const char* name = nullptr);
 
 private slots:
     void OnLanguageChanged(const QString& locale);

@@ -289,7 +289,16 @@ with several background pictures from other sources than these 27.
 0.2.0 showed neither first steps nor news, but it wrote down what a player had seen, because that cannot
 be found out later. From 0.3 on, `src/fusion/news` also decides what opens by itself when the program
 starts without a game (`AtStart`), and what is remembered once it was closed (`Shown`). Never both open.
-The pages themselves are not built yet, so for now nothing opens.
+
+On the computer one thing opens after the other: the message that the folder for saves is not there, the
+window about Azahar, and then the first steps or the page "What's new", or neither. If a game was named on the
+command line or opened from the Finder, neither of those two opens, and they come at the next start without
+one. If the whole program is closed while one of them is open, it counts as not seen. Both are also in the
+menu Help, "First steps..." and "What's new...", and off while a game runs.
+
+The page (`src/citra_qt/whats_new.*`) has a card for each thing that is new, newest version first. "Show me"
+and the other buttons open the settings, the window about Azahar or the first steps over it, and afterwards
+the page is there again. "All changes" opens the list of versions in the browser.
 
 | Player at the first start of 0.3.0 | `setup_seen`, `news_seen` | What opens | Afterwards |
 | --- | --- | --- | --- |
@@ -306,6 +315,12 @@ The pages themselves are not built yet, so for now nothing opens.
   not add that key.
 - A value that is missing or damaged is decided anew, so nobody gets the first steps twice for it. A value
   from a newer version stays. `src/tests/fusion/news.cpp` has 16 cases with what opens for each.
+- Looking at the page from the menu changes nothing in the settings, unless it was due anyway. Somebody new
+  who does so before the first steps have opened still gets those.
+- `Start:` in the log says what opened: `first steps`, `news` or `nothing to show`. There is no such line if
+  a game was started or the program was closed before.
+- Not tried yet: a real Mac, where the game to start with is named only after the program is there, and
+  a real controller.
 - On Android `NewsSeen` is beside `FirstApplicationLaunch`, which has the part of `setup_seen`.
 - The texts for the computer and for Android are in `dist/whats_new`, one file for each release.
   `tools/whats_new.py` makes `src/fusion/news/entries.cpp`, `whats_new.xml` and `WhatsNewEntries.kt` from

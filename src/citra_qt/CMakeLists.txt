@@ -199,6 +199,8 @@ add_library(citra_qt STATIC EXCLUDE_FROM_ALL
     util/spinbox.h
     util/util.cpp
     util/util.h
+    whats_new.cpp
+    whats_new.h
     ../fusion/news/entries.cpp
     ../fusion/news/entries.h
     ../fusion/news/news.cpp

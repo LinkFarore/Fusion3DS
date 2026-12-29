@@ -81,6 +81,16 @@ void ConfigureHotkeys::Populate(const HotkeyRegistry& registry) {
     FitColumns();
 }
 
+void ConfigureHotkeys::ShowHotkey(const QString& name) {
+    const QModelIndexList found = model->match(model->index(0, 0), real_name_role, name, 1,
+                                               Qt::MatchExactly | Qt::MatchRecursive);
+    if (!found.isEmpty()) {
+        ui->hotkey_list->setCurrentIndex(found.front());
+        ui->hotkey_list->scrollTo(found.front(), QAbstractItemView::PositionAtCenter);
+        ui->hotkey_list->setFocus();
+    }
+}
+
 void ConfigureHotkeys::FitColumns() {
     // The last column gets the rest
     ui->hotkey_list->resizeColumnToContents(0);

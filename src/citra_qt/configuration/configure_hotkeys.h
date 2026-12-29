@@ -34,6 +34,9 @@ public:
      */
     void Populate(const HotkeyRegistry& registry);
 
+    /// Selects the hotkey with this name in the registry, and scrolls to it.
+    void ShowHotkey(const QString& name);
+
 public slots:
     void OnInputKeysChanged(QMap<QKeySequence, ConfigureInput::InputBinding> new_key_list);
     void OnClearBinding(ConfigureInput::InputBinding hotkey_to_clear);

@@ -94,6 +94,7 @@
 #include "citra_qt/util/clickable_label.h"
 #include "citra_qt/util/graphics_device_info.h"
 #include "citra_qt/util/util.h"
+#include "citra_qt/whats_new.h"
 #include "common/arch.h"
 #include "common/common_paths.h"
 #include "common/dynamic_library.h"
@@ -575,21 +576,19 @@ GMainWindow::GMainWindow(Core::System& system_)
     physical_devices = QtConcurrent::run(GetVulkanPhysicalDevices);
 #endif
 
-    if (holds_games) {
-        if (!game_path.isEmpty()) {
-            held_game = game_path;
-        }
-        // Once everything is there. A game waits for it, because its save can come over.
-        QTimer::singleShot(0, this, [this] {
-            HoldGames([this] {
-                TellMissingStorage();
-                if (UISettings::values.azahar_import_pending && isVisible()) {
-                    ShowAzaharImport(false);
-                }
-            });
-        });
-    } else if (!game_path.isEmpty()) {
+    if (holds_games || game_path.isEmpty()) {
+        // Until Begin(). A game waits for it, because its save can come over. On a Mac, the game to
+        // start with is named only later (OnFileOpen).
+        holds_games = true;
+        held_game = game_path;
+    } else {
         BootGame(game_path);
+    }
+}
+
+void GMainWindow::Begin() {
+    if (holds_games) {
+        QTimer::singleShot(0, this, [this] { HoldGames([this] { ShowStartPages(); }); });
     }
 }
 
@@ -1438,6 +1437,9 @@ void GMainWindow::ConnectMenuEvents() {
     connect_menu(ui->action_Extract_ROM_Bundle, &GMainWindow::OnExtractBundle);
 
     // Help
+    connect_menu(ui->action_First_Steps, [this] { HoldGames([this] { OpenFirstSteps(); }); });
+    connect_menu(ui->action_Whats_New,
+                 [this] { HoldGames([this] { ShowNews(Fusion::News::All()); }); });
     connect_menu(ui->action_Open_Log_Folder, []() {
         QString path = QString::fromStdString(FileUtil::GetUserPath(FileUtil::UserPath::LogDir));
         QDesktopServices::openUrl(QUrl::fromLocalFile(path));
@@ -1469,6 +1471,8 @@ void GMainWindow::UpdateMenuState() {
     }
 
     ui->action_Bring_Over->setEnabled(!emulation_running);
+    ui->action_First_Steps->setEnabled(!emulation_running);
+    ui->action_Whats_New->setEnabled(!emulation_running);
     ui->action_Capture_Screenshot->setEnabled(emulation_running);
     ui->action_Advance_Frame->setEnabled(emulation_running && is_paused);
 
@@ -2870,6 +2874,80 @@ void GMainWindow::StartHeldGame() {
     }
 }
 
+void GMainWindow::ShowStartPages() {
+    // If the whole program is closed meanwhile, the player has not seen what would come next
+    const auto is_closing = [this] { return Popups::IsClosing() || !isVisible(); };
+    TellMissingStorage();
+    if (UISettings::values.azahar_import_pending && !is_closing()) {
+        ShowAzaharImport(false);
+    }
+    if (is_closing() || !held_game.isEmpty() || emulation_running || emu_thread) {
+        return;
+    }
+    const Fusion::News::Seen& seen = UISettings::values.seen;
+    switch (Fusion::News::AtStart(seen)) {
+    case Fusion::News::Page::None:
+        LOG_INFO(Frontend, "Start: nothing to show");
+        break;
+    case Fusion::News::Page::FirstSteps:
+        LOG_INFO(Frontend, "Start: first steps");
+        OpenFirstSteps();
+        break;
+    case Fusion::News::Page::News:
+        LOG_INFO(Frontend, "Start: news");
+        ShowNews(Fusion::News::Unseen(seen.news));
+        break;
+    }
+}
+
+void GMainWindow::OpenFirstSteps() {
+    if (ShowFirstSteps() && !Popups::IsClosing()) {
+        UISettings::values.seen.setup = true;
+        config->Save();
+    }
+}
+
+void GMainWindow::ShowNews(std::span<const Fusion::News::Release> releases) {
+    if (emulation_running) {
+        return;
+    }
+    WhatsNewDialog dialog(this, releases,
+                          [this](Fusion::News::Target target) { OpenNewsTarget(target); });
+    Popups::Exec(dialog, Popups::Shape::Page);
+    // Closed together with the whole program, it comes again. Somebody new who opens it from the
+    // menu still gets the first steps, because there was no news for them.
+    Fusion::News::Seen& seen = UISettings::values.seen;
+    if (Popups::IsClosing() || !isVisible() ||
+        Fusion::News::AtStart(seen) != Fusion::News::Page::News) {
+        return;
+    }
+    seen = Fusion::News::Shown(seen);
+    config->Save();
+}
+
+void GMainWindow::OpenNewsTarget(Fusion::News::Target target) {
+    using Fusion::News::Target;
+    switch (target) {
+    case Target::None:
+        break;
+    case Target::Looks:
+        OpenSettings(SettingsPage::Enhancements, "screen_look_combobox");
+        break;
+    case Target::Hotkeys:
+        OpenSettings(SettingsPage::Hotkeys, "Turbo Mode (Hold)"); // Called Fast Forward (Hold)
+        break;
+    case Target::Azahar:
+        ShowAzaharImport(true); // Without HoldGames, which is still waiting for this page
+        break;
+    case Target::Enhanced:
+        ShowFirstSteps(Fusion::Guide::Page::Look);
+        break;
+    case Target::FirstSteps:
+        OpenFirstSteps();
+        break;
+    }
+}
+
 void GMainWindow::TellMissingStorage() {
     const bool only_console = config->MissingSdmc().empty();
     const std::string& folder = only_console ? config->MissingNand() : config->MissingSdmc();
@@ -3722,11 +3800,18 @@ void GMainWindow::RunSaveStateRequests() {
 }
 
 void GMainWindow::OnConfigure() {
+    OpenSettings();
+}
+
+void GMainWindow::OpenSettings(std::optional<SettingsPage> page, const char* name) {
     game_list->SetDirectoryWatcherEnabled(false);
     Settings::SetConfiguringGlobal(true);
     const std::vector<QString> devices = GetPhysicalDevices();
     ConfigureDialog configureDialog(this, hotkey_registry, system, gl_renderer, devices,
                                     EnhancedScale(), !multiplayer_state->IsHostingPublicRoom());
+    if (page) {
+        configureDialog.ShowPage(*page, name);
+    }
     connect(&configureDialog, &ConfigureDialog::LanguageChanged, this,
             &GMainWindow::OnLanguageChanged);
     auto old_theme = UISettings::values.theme;
@@ -5677,6 +5762,7 @@ int LaunchQtFrontend(int argc, char* argv[]) {
     if (!main_window.isVisible()) {
         return 0; // Closed already, and exec() would wait for that forever
     }
+    main_window.Begin();
 
     int result = app.exec();
     return result;

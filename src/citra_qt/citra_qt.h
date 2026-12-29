@@ -10,6 +10,7 @@
 #include <memory>
 #include <optional>
 #include <set>
+#include <span>
 #include <vector>
 #ifdef __unix__
 #include <QDBusObjectPath>
@@ -30,6 +31,7 @@
 #include "core/core.h"
 #include "core/savestate.h"
 #include "fusion/launcher/guide.h"
+#include "fusion/news/entries.h"
 #include "fusion/presets/presets.h"
 #include "video_core/rasterizer_interface.h"
 
@@ -67,6 +69,7 @@ class QProgressBar;
 class QPushButton;
 class QSlider;
 class RegistersWidget;
+enum class SettingsPage;
 class WaitTreeWidget;
 
 namespace Camera {
@@ -148,6 +151,10 @@ public:
 
     explicit GMainWindow(Core::System& system);
     ~GMainWindow();
+
+    /// Opens what is due at the start, as soon as the event loop runs. Before that, nothing in
+    /// those pages could end the program.
+    void Begin();
 
     GameList* game_list = nullptr;
     std::unique_ptr<PlayTime::PlayTimeManager> play_time_manager;
@@ -416,6 +423,8 @@ private:
     void HoldGames(const std::function<void()>& show);
     /// Starts it as soon as nothing is open.
     void StartHeldGame();
+    /// What opens by itself when the program starts without a game
+    void ShowStartPages();
     /// Tells that a folder for saves is not there, if it is so.
     void TellMissingStorage();
     /// What the player wants to have from Azahar. `asked` is false if it opens by itself.
@@ -423,6 +432,13 @@ private:
     /// The pages for somebody new, or `only` one of them. Returns whether the player has been
     /// through them or closed them. If the whole program was closed instead, they come again.
     bool ShowFirstSteps(std::optional<Fusion::Guide::Page> only = {});
+    /// All of the first steps. They do not open by themselves any more afterwards.
+    void OpenFirstSteps();
+    /// The page about what is new in these releases
+    void ShowNews(std::span<const Fusion::News::Release> releases);
+    void OpenNewsTarget(Fusion::News::Target target);
+    /// The settings, at one of their pages and at the control or the hotkey with this name in it
+    void OpenSettings(std::optional<SettingsPage> page = {}, const char* name = nullptr);
     /// The graphics card that draws the games with the settings as they are
     Fusion::Presets::Card GraphicsCard();
     Fusion::Presets::Device GraphicsDevice() const;

@@ -6,6 +6,8 @@
 #include <map>
 #include <QListWidgetItem>
 #include <QScreen>
+#include <QScrollArea>
+#include <QTimer>
 #include "citra_qt/configuration/configuration_shared.h"
 #include "citra_qt/configuration/configure_audio.h"
 #include "citra_qt/configuration/configure_camera.h"
@@ -138,6 +140,41 @@ void ConfigureDialog::ApplyConfiguration() {
 }
 
 Q_DECLARE_METATYPE(QList<QWidget*>);
+
+void ConfigureDialog::ShowPage(SettingsPage page, const char* name) {
+    QWidget* const wanted = page == SettingsPage::Hotkeys ? static_cast<QWidget*>(hotkeys_tab.get())
+                                                          : enhancements_tab.get();
+    for (int row = 0; row < ui->selectorList->count(); ++row) {
+        const QVariant pages = ui->selectorList->item(row)->data(Qt::UserRole);
+        const auto index = qvariant_cast<QList<QWidget*>>(pages).indexOf(wanted);
+        if (index >= 0) {
+            ui->selectorList->setCurrentRow(row);
+            ui->tabWidget->setCurrentIndex(static_cast<int>(index));
+        }
+    }
+    if (!name) {
+        return;
+    }
+    // Once it is open and everything has its place
+    QTimer::singleShot(0, this, [this, page, wanted, name = QString::fromLatin1(name)] {
+        if (page == SettingsPage::Hotkeys) {
+            hotkeys_tab->ShowHotkey(name);
+            return;
+        }
+        auto* const control = wanted->findChild<QWidget*>(name);
+        if (!control) {
+            return;
+        }
+        // The ring around it shows the player where it is
+        control->window()->setAttribute(Qt::WA_KeyboardFocusChange);
+        control->setFocus();
+        for (QWidget* up = control->parentWidget(); up; up = up->parentWidget()) {
+            if (auto* const area = qobject_cast<QScrollArea*>(up)) {
+                area->ensureWidgetVisible(control, 0, 4 * control->height());
+            }
+        }
+    });
+}
 
 void ConfigureDialog::PopulateSelectionList() {
     ui->selectorList->clear();
