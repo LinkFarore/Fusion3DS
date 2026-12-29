@@ -143,6 +143,35 @@ void Gamepad::SetActive(bool active) {
     }
 }
 
+QString Gamepad::Connected(const std::string& guid) {
+    QString name;
+#ifdef HAVE_SDL2
+    if (!SDL_WasInit(SDL_INIT_GAMECONTROLLER)) {
+        return name;
+    }
+    SDL_LockJoysticks(); // An index could mean another device from one call to the next
+    for (int i = 0; i < SDL_NumJoysticks(); ++i) {
+        if (!SDL_IsGameController(i)) {
+            name = name.isEmpty() ? QStringLiteral("?") : name;
+            continue;
+        }
+        std::array<char, 33> its_guid{};
+        SDL_JoystickGetGUIDString(SDL_JoystickGetDeviceGUID(i), its_guid.data(),
+                                  static_cast<int>(its_guid.size()));
+        const bool is_wanted = !guid.empty() && guid == its_guid.data();
+        if (is_wanted || name.isEmpty() || name == QStringLiteral("?")) {
+            const char* const text = SDL_GameControllerNameForIndex(i);
+            name = text && *text ? QString::fromUtf8(text) : QStringLiteral("Controller");
+        }
+        if (is_wanted) {
+            break;
+        }
+    }
+    SDL_UnlockJoysticks();
+#endif
+    return name;
+}
+
 Gamepad::State Gamepad::Read() {
     State state{};
     const auto set = [&state](Button button, bool on) {

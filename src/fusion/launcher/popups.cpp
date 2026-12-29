@@ -137,6 +137,10 @@ public:
         return true;
     }
 
+    bool IsClosing() const {
+        return close_later;
+    }
+
     /// Dialogs in Exec(), the last one last.
     std::vector<const QDialog*> waiting;
     QPointer<QMainWindow> main;
@@ -723,6 +727,10 @@ void SetGameRunning(bool running) {
 
 bool HoldsClose() {
     return Desk::Get().HoldsClose();
+}
+
+bool IsClosing() {
+    return Desk::Get().IsClosing();
 }
 
 bool IsOpen() {

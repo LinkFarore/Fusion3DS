@@ -55,6 +55,9 @@ public:
     void FollowMain();
     void Place();
     void HandleButton(Gamepad::Button button);
+    /// Closes the dialog. One with several pages has the property "steps_back" and gets the call
+    /// StepBack() first, which returns whether there was a page before this one.
+    void GoBack();
     /// Alt and a letter. Returns whether something has it.
     bool PressMnemonic(int key);
 

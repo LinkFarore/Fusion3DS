@@ -427,6 +427,7 @@ private:
     Fusion::Presets::Card GraphicsCard();
     /// The resolution of Enhanced on this computer
     u32 EnhancedScale();
+    void AddGamesFolder(const QString& path);
     /// Uses the settings that are in the file after `change`.
     void ChangeSettingsFile(const std::function<void()>& change);
 #ifdef __unix__

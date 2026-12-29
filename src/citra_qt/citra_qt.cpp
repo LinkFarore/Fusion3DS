@@ -2674,6 +2674,10 @@ void GMainWindow::OnGameListAddDirectory() {
     const QString dir_path = QFileDialog::getExistingDirectory(this, tr("Select Directory"));
     if (dir_path.isEmpty())
         return;
+    AddGamesFolder(dir_path);
+}
+
+void GMainWindow::AddGamesFolder(const QString& dir_path) {
     if (game_list->HasHomeScreen()) {
         game_list->AddFolders({dir_path});
         return;

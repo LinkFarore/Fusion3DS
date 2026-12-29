@@ -4,12 +4,15 @@ add_library(fusion_launcher STATIC EXCLUDE_FROM_ALL
     arrangement.h
     audio.cpp
     audio.h
+    choice_picture.cpp
+    choice_picture.h
     controller_setup.cpp
     controller_setup.h
     draw.cpp
     draw.h
     gamepad.cpp
     gamepad.h
+    guide.cpp
     guide.h
     home_arrange.cpp
     home_paint.cpp
@@ -51,6 +54,7 @@ target_sources(fusion_launcher PRIVATE
     ${LAUNCHER_ART}/stone/launcher_stone.qrc
     ${LAUNCHER_ART}/cybercore/launcher_cybercore.qrc
     ${LAUNCHER_ART}/metalheart/launcher_metalheart.qrc
+    ${PROJECT_SOURCE_DIR}/dist/choice/launcher_choice.qrc
 )
 set_target_properties(fusion_launcher PROPERTIES AUTOMOC ON AUTORCC ON)
 create_target_directory_groups(fusion_launcher)
