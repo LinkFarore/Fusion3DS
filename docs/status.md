@@ -599,6 +599,12 @@ Enhancements > **Sun Shadows** (Off, Normal, Strong; `src/fusion/gfx/sun.*`,
   where a surface faces the sun more directly. On the ground they still start at the feet. A thing is round
   when the angle between triangles that follow each other is between 7 and 70 degrees for at least 45 % of
   them, measured once for each model.
+- How much a surface faces the sun decides how strong a shadow is, and it changes at the border of each flat
+  piece. On faces that showed as dark triangles (Ursula in Kingdom Hearts 3D). So it is evened out over eight
+  places around, 4 to 8 % of the distance to the camera away, unless they belong to something that rises from
+  the surface. A shadow can only get lighter by that. In 13 scenes of ten games on a PC no picture got darker,
+  and shadows on the ground stayed. It costs up to 0.14 ms for each refresh at ten times the resolution. A
+  little is left: a soft wedge below Ursula's hair, and faint triangles on the left arm of the boy in Ultra Sun.
 - Games move the depth of decals a little nearer. The depth is read as that of the things that are moved
   the least, mostly the ground, or the ground would be in its own shadow.
 - There are no shadows in scenes with only one thing in them, when the camera cannot be found, with
