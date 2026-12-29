@@ -89,6 +89,7 @@ if ("x86_64" IN_LIST ARCHITECTURE OR "arm64" IN_LIST ARCHITECTURE)
     target_sources(tests PRIVATE
         core/arm/arm11_instructions.inc
         core/arm/fastinterp.cpp
+        fusion/host_float.cpp
     )
     target_link_libraries(tests PRIVATE dynarmic)
 endif()

@@ -11,6 +11,7 @@
 #include <type_traits>
 #include "common/common_types.h"
 #include "core/arm/fastinterp/fastinterp_types.h"
+#include "fusion/cpu/host_float.h"
 
 // Fusion3DS: what the fast interpreter shares with nobody else: the instructions games rarely use,
 // and floating point as an ARM11 calculates it. src/tests/core/arm/fastinterp.cpp compares both
@@ -101,7 +102,17 @@ struct Vfp {
     /// With zero, infinity, NaN and numbers close to zero
     template <VfpOp Op>
     [[gnu::noinline]] static Bits RunAny(Bits a, Bits b, u32 fpscr) {
-        return Out(Calculate<Op>(In(a, fpscr), In(b, fpscr)), a, b, fpscr);
+        const F value = Calculate<Op>(In(a, fpscr), In(b, fpscr));
+        if (std::abs(value) == std::numeric_limits<F>::min() && (fpscr & FpscrFlushToZero)) {
+            // The smallest number that does not become zero. Unless it was rounded up to that,
+            // which only the host can tell.
+            const volatile F x = std::bit_cast<F>(a);
+            const volatile F y = std::bit_cast<F>(b);
+            const Fusion::HostFloatScope mode(fpscr);
+            const volatile F result = Calculate<Op>(x, y);
+            return std::bit_cast<Bits>(static_cast<F>(result));
+        }
+        return Out(value, a, b, fpscr);
     }
 
     template <VfpOp Op>
@@ -111,7 +122,8 @@ struct Vfp {
         const auto is_ordinary = [](Bits bits) {
             return (bits & Exponent) != 0 && (bits & Exponent) != Exponent;
         };
-        if (is_ordinary(a) && is_ordinary(b) && is_ordinary(result)) [[likely]] {
+        if (is_ordinary(a) && is_ordinary(b) && is_ordinary(result) &&
+            (result & ~Sign) != (Exponent & ~(Exponent << 1))) [[likely]] {
             return result;
         }
         return RunAny<Op>(a, b, fpscr);

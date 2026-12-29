@@ -315,11 +315,13 @@ private:
                                  0xFF800000, 0x7FC00000, 0x7F800001, 0x4F000000, 0xCF000000,
                                  0x4F800000, 0x00000001, 0x007FFFFF, 0x00800000, 0x3FF00000,
                                  0x40000000, 0x7FF00000};
-        switch (Random(6)) {
+        switch (Random(7)) {
         case 0:
             return Edges[Random(static_cast<u32>(std::size(Edges)))];
         case 1:
             return Random();
+        case 2: // close to zero
+            return Random() & 0x80FFFFFF;
         default: { // what games calculate with
             const float value = (static_cast<int>(Random(200001)) - 100000) / 64.0f;
             return std::bit_cast<u32>(value);

@@ -85,15 +85,28 @@ struct ARM_Recomp::Callbacks {
         return *static_cast<ARM_Recomp*>(ctx->user);
     }
 
+    /// Recompiled code calculates in the game's mode, and everything that it calls in ours.
+    struct InOurMode {
+        explicit InOurMode(ARM_Recomp& self_) : self(self_) {
+            self.our_float.Use();
+        }
+        ~InOurMode() {
+            self.game_float.Use();
+        }
+        ARM_Recomp& self;
+    };
+
     static bool CrossesPage(u32 address, u32 size) {
         return (address & PageMask) > PageSize - size;
     }
 
     static u8 Read8(Context* ctx, u32 address) {
+        const InOurMode mode(Self(ctx));
         return Self(ctx).memory.Read8(address);
     }
 
     static u16 Read16(Context* ctx, u32 address) {
+        const InOurMode mode(Self(ctx));
         auto& memory = Self(ctx).memory;
         if (CrossesPage(address, 2)) [[unlikely]] {
             return static_cast<u16>(memory.Read8(address) | (memory.Read8(address + 1) << 8));
@@ -102,6 +115,7 @@ struct ARM_Recomp::Callbacks {
     }
 
     static u32 Read32(Context* ctx, u32 address) {
+        const InOurMode mode(Self(ctx));
         auto& memory = Self(ctx).memory;
         if (CrossesPage(address, 4)) [[unlikely]] {
             u32 value = 0;
@@ -114,10 +128,12 @@ struct ARM_Recomp::Callbacks {
     }
 
     static void Write8(Context* ctx, u32 address, u8 value) {
+        const InOurMode mode(Self(ctx));
         Self(ctx).memory.Write8(address, value);
     }
 
     static void Write16(Context* ctx, u32 address, u16 value) {
+        const InOurMode mode(Self(ctx));
         auto& memory = Self(ctx).memory;
         if (CrossesPage(address, 2)) [[unlikely]] {
             memory.Write8(address, static_cast<u8>(value));
@@ -128,6 +144,7 @@ struct ARM_Recomp::Callbacks {
     }
 
     static void Write32(Context* ctx, u32 address, u32 value) {
+        const InOurMode mode(Self(ctx));
         auto& memory = Self(ctx).memory;
         if (CrossesPage(address, 4)) [[unlikely]] {
             for (u32 i = 0; i < 4; ++i) {
@@ -143,6 +160,15 @@ struct ARM_Recomp::Callbacks {
         ARM_Recomp& self = Self(ctx);
         ++self.statistics.single_instructions;
         const u32 next = address + (ctx->thumb ? 2 : 4);
+        if ((opcode & 0xFFFF0FFF) == 0xEEE10A10 && (opcode >> 12 & 0xF) != 15 && !ctx->thumb) {
+            // VMSR FPSCR, which some games use often to work on several numbers at once
+            self.fpscr = ctx->r[opcode >> 12 & 0xF] & 0xFFF7009F;
+            ctx->r[15] = next;
+            self.game_float = self.our_float.Like(self.fpscr);
+            self.game_float.Use();
+            return;
+        }
+        const InOurMode mode(self);
         ctx->r[15] = address;
         ThreadContext state;
         self.SaveContext(state);
@@ -155,6 +181,7 @@ struct ARM_Recomp::Callbacks {
         self.single_step->SaveContext(state);
         const u32 epoch = self.context_epoch;
         self.LoadContext(state);
+        self.game_float = self.our_float.Like(self.fpscr);
         self.context_epoch = epoch;
         if (ctx->r[15] != next) {
             ctx->exit = ExitUnwind;
@@ -167,6 +194,7 @@ struct ARM_Recomp::Callbacks {
 
     static void Svc(Context* ctx, u32 number) {
         ARM_Recomp& self = Self(ctx);
+        const InOurMode mode(self);
         self.FlushTicks();
         const u32 epoch = self.context_epoch;
         self.svc_context->CallSVC(number);
@@ -288,7 +316,11 @@ void ARM_Recomp::RunRecompiled(Code code) {
     const char here = 0;
     context.stack_limit = reinterpret_cast<std::uintptr_t>(&here) - RecompiledStack;
     ++statistics.recompiled_runs;
+    our_float = HostFloat::Now();
+    game_float = our_float.Like(fpscr);
+    game_float.Use();
     code(&context);
+    our_float.Use();
     FlushTicks();
     if (context.exit == ExitBudget && timer->GetDowncount() > 0) {
         // The next block costs more than what is left. The interpreter runs a little past the end,

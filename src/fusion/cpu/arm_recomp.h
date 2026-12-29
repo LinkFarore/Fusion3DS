@@ -8,6 +8,7 @@
 #include <memory>
 #include <unordered_map>
 #include "core/arm/arm_interface.h"
+#include "fusion/cpu/host_float.h"
 #include "fusion/cpu/recomp_abi.h"
 
 namespace Core {
@@ -120,6 +121,8 @@ private:
     Context context{};
     std::array<u32, 64> vfp{};
     u32 fpscr = 0;
+    HostFloat our_float = HostFloat::Now();
+    HostFloat game_float = our_float;
     u32 fpexc = 0;
     u32 cpsr_other = 0x10; ///< The bits of CPSR that Context has no field for
     u32 thread_uprw = 0;

@@ -3,47 +3,12 @@
 // Refer to the LICENSE.txt file included.
 
 #include <algorithm>
-#include <cfenv>
-#ifdef __SSE2__
-#include <xmmintrin.h>
-#endif
 #include "core/arm/fastinterp/fastinterp_math.h"
+#include "fusion/cpu/host_float.h"
 
 namespace Core::FastInterp {
 
 namespace {
-
-/// Rounds as FPSCR says for as long as it lives
-class HostRounding {
-public:
-    explicit HostRounding(u32 fpscr) {
-        const u32 mode = (fpscr & FpscrRounding) >> 22;
-#ifdef __SSE2__ // fesetround would also change the x87, which takes several times as long
-        constexpr u32 Modes[] = {_MM_ROUND_NEAREST, _MM_ROUND_UP, _MM_ROUND_DOWN,
-                                 _MM_ROUND_TOWARD_ZERO};
-        before = _mm_getcsr();
-        _mm_setcsr((before & ~_MM_ROUND_MASK) | Modes[mode]);
-#else
-        constexpr int Modes[] = {FE_TONEAREST, FE_UPWARD, FE_DOWNWARD, FE_TOWARDZERO};
-        before = std::fegetround();
-        std::fesetround(Modes[mode]);
-#endif
-    }
-    ~HostRounding() {
-#ifdef __SSE2__
-        _mm_setcsr(before);
-#else
-        std::fesetround(before);
-#endif
-    }
-
-private:
-#ifdef __SSE2__
-    u32 before;
-#else
-    int before;
-#endif
-};
 
 /// Keeps the compiler from moving a calculation to where the host rounds differently
 template <typename T>
@@ -58,7 +23,7 @@ template <typename F>
 void RunUnusualVfp(InterpreterState& state, VfpOp op, u32 d, u32 n, u32 m) {
     using V = Vfp<F>;
     const u32 fpscr = state.fpscr;
-    const HostRounding rounding(fpscr);
+    const Fusion::HostFloatScope mode(fpscr);
     // The registers are in banks of eight singles or four doubles. A result in the first bank means
     // one number, and an operand there is the same for all numbers.
     constexpr u32 Bank = V::Double ? 4 : 8;
@@ -82,17 +47,17 @@ template void RunUnusualVfp<float>(InterpreterState&, VfpOp, u32, u32, u32);
 template void RunUnusualVfp<double>(InterpreterState&, VfpOp, u32, u32, u32);
 
 float RoundVfp(float value, u32 fpscr) {
-    const HostRounding rounding(fpscr);
+    const Fusion::HostFloatScope mode(fpscr);
     return Pinned(std::nearbyint(Pinned(value)));
 }
 
 double RoundVfp(double value, u32 fpscr) {
-    const HostRounding rounding(fpscr);
+    const Fusion::HostFloatScope mode(fpscr);
     return Pinned(std::nearbyint(Pinned(value)));
 }
 
 u32 IntToSingle(u32 bits, bool is_signed, u32 fpscr) {
-    const HostRounding rounding(fpscr);
+    const Fusion::HostFloatScope mode(fpscr);
     const u32 value = Pinned(bits);
     const float result =
         is_signed ? static_cast<float>(static_cast<s32>(value)) : static_cast<float>(value);
@@ -108,7 +73,7 @@ u32 DoubleToSingle(u64 bits, u32 fpscr) {
                                        : static_cast<u32>(bits >> 32 & To::Sign) | To::DefaultNan |
                                              static_cast<u32>(bits >> 29 & 0x3F'FFFF);
     }
-    const HostRounding rounding(fpscr);
+    const Fusion::HostFloatScope mode(fpscr);
     const float result = static_cast<float>(Pinned(From::In(bits, fpscr)));
     return To::Flush(std::bit_cast<u32>(Pinned(result)), fpscr);
 }

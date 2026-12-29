@@ -131,6 +131,16 @@ branch at the end. Not compared: the bits in FPSCR that record what went wrong i
 FastInterp does not set, and LDRT, STRT and their relatives, which the JIT does not know. Floating point
 instructions take about a third longer in FastInterp than before, others are as fast as they were.
 
+### Floating point like the game asks
+
+A game chooses how the processor rounds, and whether numbers close to zero become zero. Recompiled code
+always rounded to the nearest. Counted over 3,000 frames of nine games on a PC: seven round to the nearest
+nearly all the time, but Metal Gear Solid 3D rounds toward zero in 82 % and nintendogs + cats in 84 % of
+their processor time. Now the host is in the game's mode while recompiled code runs
+(`src/fusion/cpu/host_float.h`), and in ours while Fusion3DS's own code does. Games that were recompiled
+before follow a change with the next slice, without being recompiled again. One difference to the JIT is
+left on x86: a calculation without a result gives a NaN with another sign.
+
 ### Loading modules
 
 The Pokémon games of the 3DS load parts of themselves, such as a battle, as modules, and tell the
