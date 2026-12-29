@@ -13,6 +13,7 @@
 #include <iostream>
 #include <mutex>
 #include <optional>
+#include <stdexcept>
 #include <fmt/format.h>
 #include "core/frontend/emu_window.h"
 #include "video_core/renderer_vulkan/vk_exact_check.h"
@@ -47,6 +48,9 @@ TEST_CASE("The graphics card has the same positions as the processor", "[.exact]
         std::optional<Vulkan::Instance> instance;
         try {
             instance.emplace(window, index);
+            if (!instance->GetDevice()) {
+                throw std::runtime_error{"a feature is missing"};
+            }
         } catch (const std::exception& error) {
             std::cout << fmt::format("\nCard {}: not one for this program: {}\n", index,
                                      error.what());
