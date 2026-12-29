@@ -43,16 +43,25 @@ object RecompileButton {
         sheet.setOnDismissListener { works.removeObserver(observer) }
     }
 
+    private fun unfinished(context: Context, infos: List<WorkInfo>) =
+        infos.firstOrNull { !it.state.isFinished && !Recompiler.isStopped(context, it.id) }
+
     private fun describe(context: Context, game: Game, infos: List<WorkInfo>): String {
+        val state = describeLibrary(context, game)
+        // The notification may be turned off, and then nothing else tells what went wrong
+        val error = infos.filter { it.state.isFinished }
+            .maxByOrNull { it.outputData.getLong(Recompiler.KEY_TIME, 0) }
+            ?.outputData?.getString(Recompiler.KEY_ERROR)
+        if (error.isNullOrEmpty() || unfinished(context, infos) != null) {
+            return state
+        }
+        val failed = context.getString(R.string.recompile_failed, game.title, error)
+        return if (Recompiler.hasLibrary(game.titleId)) "$failed\n$state" else failed
+    }
+
+    private fun describeLibrary(context: Context, game: Game): String {
         if (!Recompiler.hasLibrary(game.titleId)) {
-            // The notification may be turned off, and then nothing else tells why there is no code
-            val error = infos.filter { it.state == WorkInfo.State.FAILED }
-                .firstNotNullOfOrNull { it.outputData.getString(Recompiler.KEY_ERROR) }
-            return if (error.isNullOrEmpty() || infos.any { !it.state.isFinished }) {
-                context.getString(R.string.game_page_emulated)
-            } else {
-                context.getString(R.string.recompile_failed, game.title, error)
-            }
+            return context.getString(R.string.game_page_emulated)
         }
         val refusal = Recompiler.whyRefused(game.titleId)
         return context.getString(
@@ -72,7 +81,7 @@ object RecompileButton {
         game: Game,
         infos: List<WorkInfo>
     ) {
-        val work = infos.firstOrNull { !it.state.isFinished }
+        val work = unfinished(activity, infos)
         if (work == null) {
             val exists = Recompiler.hasLibrary(game.titleId)
             button.setText(if (exists) R.string.recompile_again else R.string.recompile)
@@ -91,7 +100,9 @@ object RecompileButton {
             MaterialAlertDialogBuilder(activity)
                 .setTitle(activity.getString(R.string.recompile_running, game.title))
                 .setPositiveButton(R.string.recompile_stop) { _, _ ->
-                    Recompiler.stop(activity, game.titleId)
+                    Recompiler.stop(activity, work.id)
+                    // One that waits stays in the line until its turn, and nothing tells of that
+                    show(activity, button, state, game, infos)
                 }
                 .setNegativeButton(android.R.string.cancel, null)
                 .show()

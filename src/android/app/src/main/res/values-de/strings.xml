@@ -114,7 +114,6 @@
     <string name="input_message_button_only">Diese Eingabe muss an einen Gamepad-Knopf gebunden sein!</string>
     <!-- System files strings -->
     <string name="setup_system_files">Systemdateien</string>
-    <string name="setup_system_files_description">Systemdateivorgänge wie die Installation von Systemdateien oder das Booten des HOME-Menüs durchführen</string>
     <string name="setup_tool_connect">Verbindung mit Artic-Einrichtungstool erstellen</string>
     <string name="setup_system_files_detect">Aktueller Systemdateienstatus wird abgerufen, bitte warten...</string>
     <string name="delete_system_files">Einzigartige Konsolendaten entkoppeln</string>

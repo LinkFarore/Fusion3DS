@@ -20,7 +20,8 @@ Start
 
 1. Unpack the whole folder, somewhere you can write to. "Program Files" is not a good place.
 2. Start fusion3ds.exe. Windows may warn that it does not know the program, as it is not signed.
-3. Click "Add games" and choose the folder with your games.
+3. Four short pages help with the start: folder, picture, controller, keys. If you skip them, click
+   "Add games" and choose the folder with your games.
 4. Click a game to see its page, then Launch.
 
 The slider at the top right makes the tiles larger or smaller. A controller works too, as do the

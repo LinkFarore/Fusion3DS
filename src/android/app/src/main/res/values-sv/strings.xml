@@ -160,7 +160,6 @@
 
     <!-- System files strings -->
     <string name="setup_system_files">Systemfiler</string>
-    <string name="setup_system_files_description">Utför systemfilsoperationer som att installera systemfiler eller starta upp startmenyn</string>
     <string name="setup_tool_connect">Anslut till Artic Setup Tool</string>
     <string name="setup_system_files_detect">Hämtar aktuell status för systemfiler, vänta...</string>
     <string name="delete_system_files">Avlänka konsolens unika data</string>

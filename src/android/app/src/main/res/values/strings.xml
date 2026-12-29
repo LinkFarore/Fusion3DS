@@ -186,7 +186,7 @@
 
     <!-- System files strings -->
     <string name="setup_system_files">System Files</string>
-    <string name="setup_system_files_description">Perform system file operations such as installing system files or booting the Home Menu</string>
+    <string name="setup_system_files_description">Start the HOME Menu if you have it, and read why system files cannot be set up yet</string>
     <string name="setup_tool_connect">Connect to Artic Setup Tool</string>
     <string name="setup_system_files_preamble"><![CDATA[Most games run without any files from a console. A few games and the HOME Menu need some of the system files of a 3DS. Fusion3DS comes with none of them.<br><br>In this version they cannot be set up from your console. That needs keys which Fusion3DS does not have, so the Artic Setup Tool does not work with it. The button below only tells what is missing and changes nothing.<br><br><a href=https://github.com/LinkFarore/Fusion3DS/blob/HEAD/docs/system-files.md>More about system files</a><br>]]></string>
     <string name="setup_system_files_detect">Fetching current system files status, please wait...</string>

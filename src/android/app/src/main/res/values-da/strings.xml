@@ -131,7 +131,6 @@
     <string name="input_message_button_only">Denne kontrol skal være bundet til en gamepad knap!</string>
     <!-- System files strings -->
     <string name="setup_system_files">Systemfiler</string>
-    <string name="setup_system_files_description">Udfør handlinger som installation af systemfiler eller opstart af startmenu</string>
     <string name="setup_tool_connect">Opret forbindelse til Artic opsætningsværktøj</string>
     <string name="setup_system_files_detect">Henter den aktuelle status for systemfiler, vent venligst...</string>
     <string name="delete_system_files">Fjern linket til de unikke konsoldata</string>

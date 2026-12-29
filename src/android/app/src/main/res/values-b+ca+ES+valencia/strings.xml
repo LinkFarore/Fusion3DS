@@ -160,7 +160,6 @@
 
     <!-- System files strings -->
     <string name="setup_system_files">Fitxers del sistema</string>
-    <string name="setup_system_files_description">Realitzar operacions de fitxers del sistema, com instal·lar fitxers del sistema o obrir el menú HOME</string>
     <string name="setup_tool_connect">Connectar amb la ferramenta de configuració Artic</string>
     <string name="setup_system_files_detect">S\'està obtenint l\'estat actual dels fitxers del sistema, per favor espera...</string>
     <string name="delete_system_files">Desvincular Dades Úniques de Consola</string>

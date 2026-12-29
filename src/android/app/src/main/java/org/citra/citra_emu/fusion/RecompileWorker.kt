@@ -6,18 +6,21 @@ package org.citra.citra_emu.fusion
 
 import android.app.ActivityManager
 import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.work.ForegroundInfo
-import androidx.work.WorkManager
 import androidx.work.Worker
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
 import java.io.File
 import java.io.IOException
 import java.util.Date
+import java.util.UUID
 import org.citra.citra_emu.BuildConfig
 import org.citra.citra_emu.R
 import org.citra.citra_emu.utils.Log
@@ -33,7 +36,23 @@ class RecompileWorker(private val context: Context, params: WorkerParameters) :
 
     override fun getForegroundInfo() = progressInfo(0, 0)
 
-    override fun doWork(): Result {
+    /** Two can meet when Android starts one while another still cleans up in the same folder. */
+    override fun doWork(): Result = synchronized(turn) {
+        current = this
+        try {
+            recompile()
+        } finally {
+            current = null
+            Recompiler.forgetStopped(context, id)
+        }
+    }
+
+    private fun isEnded() = isStopped || Recompiler.isStopped(context, id)
+
+    private fun recompile(): Result {
+        if (isEnded()) {
+            return result("")
+        }
         val workFolder = Recompiler.workFolder(context)
         var error = ""
         isRunning = true
@@ -55,13 +74,20 @@ class RecompileWorker(private val context: Context, params: WorkerParameters) :
             workFolder.deleteRecursively()
             isRunning = false
         }
-        if (isStopped) {
-            return Result.failure()
+        if (isEnded()) {
+            return result("")
         }
         showEnd(error)
-        val output = workDataOf(Recompiler.KEY_ERROR to error)
-        return if (error.isEmpty()) Result.success(output) else Result.failure(output)
+        return result(error)
     }
+
+    /** Always a success, because WorkManager drops all games that wait behind a failure. */
+    private fun result(error: String) = Result.success(
+        workDataOf(
+            Recompiler.KEY_ERROR to error,
+            Recompiler.KEY_TIME to System.currentTimeMillis()
+        )
+    )
 
     /** The recompiler stops its compilers and itself when its input ends. */
     override fun onStopped() {
@@ -94,7 +120,7 @@ class RecompileWorker(private val context: Context, params: WorkerParameters) :
         builder.environment()["TMPDIR"] = context.cacheDir.path
         val running = builder.start()
         process = running
-        if (isStopped) {
+        if (isEnded()) {
             onStopped()
         }
 
@@ -120,7 +146,7 @@ class RecompileWorker(private val context: Context, params: WorkerParameters) :
             }
         }
         val code = running.waitFor()
-        report.appendText("${Date()}: ended with code $code, stopped $isStopped\n")
+        report.appendText("${Date()}: ended with code $code, stopped ${isEnded()}\n")
         // Newer versions of Android load only code that nobody can change. The game and the next
         // recompile still write to the other files there.
         Recompiler.libraryFolder(context).listFiles { file -> file.extension == "so" }
@@ -138,7 +164,7 @@ class RecompileWorker(private val context: Context, params: WorkerParameters) :
     }
 
     private fun showProgress(done: Int, total: Int) {
-        if (isStopped) {
+        if (isEnded()) {
             return
         }
         setProgressAsync(
@@ -161,7 +187,12 @@ class RecompileWorker(private val context: Context, params: WorkerParameters) :
             .addAction(
                 R.drawable.ic_clear,
                 context.getString(R.string.recompile_stop),
-                WorkManager.getInstance(context).createCancelPendingIntent(id)
+                PendingIntent.getBroadcast(
+                    context,
+                    0,
+                    Intent(context, RecompileStopReceiver::class.java).setAction(id.toString()),
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                )
             )
             .build()
         return ForegroundInfo(
@@ -192,11 +223,28 @@ class RecompileWorker(private val context: Context, params: WorkerParameters) :
     companion object {
         private const val PROGRESS_ID = 0xF3D50001.toInt()
         private const val END_ID = 0xF3D50002.toInt()
+        private val turn = Any()
+
+        @Volatile
+        private var current: RecompileWorker? = null
+
+        /** Ends the recompiler if it works for this one. */
+        fun onStop(id: UUID) {
+            current?.takeIf { it.id == id }?.onStopped()
+        }
+
         private val COMPILED = Regex("compiled (\\d+) of (\\d+)")
 
         /** Games are slower meanwhile. One recompiles at a time, in the process of the app. */
         @Volatile
         var isRunning = false
             private set
+    }
+}
+
+/** The button of the notification */
+class RecompileStopReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        intent.action?.let { Recompiler.stop(context, UUID.fromString(it)) }
     }
 }

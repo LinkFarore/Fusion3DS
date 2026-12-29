@@ -165,7 +165,6 @@
 
     <!-- System files strings -->
     <string name="setup_system_files">系統檔案</string>
-    <string name="setup_system_files_description">執行系統檔案操作，如安裝系統檔案或啟動 HOME 選單</string>
     <string name="setup_tool_connect">連線到 Artic 設定工具</string>
     <string name="setup_system_files_detect">正在獲取當前系統檔案狀態，請稍候...</string>
     <string name="delete_system_files">取消關聯掌機獨有資料</string>

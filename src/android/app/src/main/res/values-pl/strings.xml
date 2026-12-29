@@ -131,7 +131,6 @@
     <string name="input_message_button_only">Ten kontroler musi być powiązany z przyciskiem gamepada!</string>
     <!-- System files strings -->
     <string name="setup_system_files">Pliki systemowe</string>
-    <string name="setup_system_files_description">Wykonywanie operacji na plikach systemowych, takich jak instalowanie plików systemowych lub uruchamianie Home Menu</string>
     <string name="setup_tool_connect">Podłącz do narzędzia Artic Setup Tool</string>
     <string name="setup_system_files_detect">Pobieranie bieżącego stanu plików systemowych, proszę zaczekać...</string>
     <string name="delete_system_files">Odłącz unikalne dane konsoli</string>

@@ -160,7 +160,6 @@
 
     <!-- System files strings -->
     <string name="setup_system_files">Archivos de Sistema</string>
-    <string name="setup_system_files_description">Realizar operaciones de archivos del sistema, como instalar archivos del sistema o iniciar el Menú Home</string>
     <string name="setup_tool_connect">Conectar con la herramienta de configuración Artic</string>
     <string name="setup_system_files_detect">Obteniendo el estado actual de los archivos del sistema, por favor espere...</string>
     <string name="delete_system_files">Desvincular Datos Únicos de Consola</string>

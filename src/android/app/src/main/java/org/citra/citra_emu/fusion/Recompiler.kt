@@ -13,6 +13,7 @@ import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.workDataOf
 import java.io.File
+import java.util.UUID
 import java.util.zip.ZipInputStream
 import org.citra.citra_emu.BuildConfig
 import org.citra.citra_emu.NativeLibrary
@@ -32,6 +33,9 @@ object Recompiler {
     const val KEY_DONE = "done"
     const val KEY_TOTAL = "total"
     const val KEY_ERROR = "error"
+
+    /** When a work ended, because Android gives them in no fixed order */
+    const val KEY_TIME = "time"
 
     /** As in Fusion::Recomp::Refusal */
     const val REFUSED_DOES_NOT_FIT = 1
@@ -108,9 +112,22 @@ object Recompiler {
             .enqueueUniqueWork(WORK_NAME, ExistingWorkPolicy.APPEND_OR_REPLACE, work)
     }
 
-    fun stop(context: Context, titleId: Long) {
-        WorkManager.getInstance(context).cancelAllWorkByTag(tag(titleId))
+    /**
+     * Stops one work, or takes it out of the line. To cancel it would also cancel every game that
+     * waits behind it, so it only gets a mark, and it ends by itself when it sees that.
+     */
+    fun stop(context: Context, id: UUID) {
+        stopped(context).edit().putBoolean(id.toString(), true).apply()
+        RecompileWorker.onStop(id)
     }
+
+    fun isStopped(context: Context, id: UUID) = stopped(context).contains(id.toString())
+
+    fun forgetStopped(context: Context, id: UUID) =
+        stopped(context).edit().remove(id.toString()).apply()
+
+    private fun stopped(context: Context) =
+        context.getSharedPreferences("recompile_stopped", Context.MODE_PRIVATE)
 
     fun tag(titleId: Long) = "recompile-%016X".format(titleId)
 

@@ -158,7 +158,6 @@
 
     <!-- System files strings -->
     <string name="setup_system_files">File di sistema</string>
-    <string name="setup_system_files_description">Esegui operazioni sui file di sistema come installare file di sistema o avviare il Menu Home</string>
     <string name="setup_tool_connect">Connettiti a Artic Setup Tool </string>
     <string name="setup_system_files_detect">Recupero dello stato attuale dei file di sistema, attendere...</string>
     <string name="delete_system_files">Scollega i dati univoci della console</string>

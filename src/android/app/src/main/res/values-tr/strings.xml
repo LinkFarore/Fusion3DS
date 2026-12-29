@@ -120,7 +120,6 @@
     <string name="input_message_button_only">Bu kontrol bir oyun kolu düğmesine bağlı olmalıdır!</string>
     <!-- System files strings -->
     <string name="setup_system_files">Sistem Dosyaları</string>
-    <string name="setup_system_files_description">Sistem dosyaları yüklemek veya Home menüsünü başlatmak gibi sistem dosyası işlemlerini gerçekleştirin</string>
     <string name="setup_tool_connect">Artic Kurulum Aracına Bağlan</string>
     <string name="setup_system_files_detect">Mevcut sistem dosyaları durumu toplanıyor, lütfen bekleyin...</string>
     <string name="setup_system_files_o3ds">Eski 3DS Kurulumu</string>

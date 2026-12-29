@@ -22,7 +22,7 @@ constexpr Entry Entries_0_3[]{
      QT_TRANSLATE_NOOP("WhatsNew", "Enhanced turns on a higher resolution, Smooth Motion, Smooth Models, Ambient Occlusion, Rim Light and Sun Shadows with one click. Original sets all of them back to normal. Nothing changes until you choose."),
      QT_TRANSLATE_NOOP("WhatsNew", "Choose..."), Target::Enhanced},
     {QT_TRANSLATE_NOOP("WhatsNew", "First steps"),
-     QT_TRANSLATE_NOOP("WhatsNew", "A short guide for the start: your folder with games, the picture and the controls. You find it at any time under Help > First steps..."),
+     QT_TRANSLATE_NOOP("WhatsNew", "A short guide for the start: your folder with games, the picture and the controls. You find it later under Help > First steps..."),
      QT_TRANSLATE_NOOP("WhatsNew", "Open"), Target::FirstSteps},
     {QT_TRANSLATE_NOOP("WhatsNew", "Sliders for the sun"),
      QT_TRANSLATE_NOOP("WhatsNew", "Sun Shadows now have sliders for where the sun stands and how dark the shadows are. While a game runs, they are under View > Sun shadows..."),

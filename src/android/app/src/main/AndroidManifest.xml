@@ -97,6 +97,10 @@
             android:name="androidx.work.impl.foreground.SystemForegroundService"
             android:foregroundServiceType="dataSync"
             tools:node="merge" />
+
+        <receiver
+            android:name=".fusion.RecompileStopReceiver"
+            android:exported="false" />
     </application>
 
 </manifest>
