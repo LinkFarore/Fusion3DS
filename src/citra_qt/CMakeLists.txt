@@ -199,6 +199,8 @@ add_library(citra_qt STATIC EXCLUDE_FROM_ALL
     util/spinbox.h
     util/util.cpp
     util/util.h
+    whats_new.cpp
+    whats_new.h
     ../fusion/news/entries.cpp
     ../fusion/news/entries.h
     ../fusion/news/news.cpp
@@ -401,4 +403,11 @@ if (ENABLE_LAUNCHER_PREVIEW)
     target_link_libraries(fusion_look_preview PRIVATE citra_qt fusion_launcher citra_common
                                                       citra_core Qt6::Widgets ${PLATFORM_LIBRARIES}
                                                       Threads::Threads)
+
+    add_executable(fusion_start_preview ${LOOK_PREVIEW}/driver.cpp ${LOOK_PREVIEW}/driver.h
+                                        ${PROJECT_SOURCE_DIR}/tools/start-preview/main.cpp)
+    target_include_directories(fusion_start_preview PRIVATE ${LOOK_PREVIEW})
+    target_link_libraries(fusion_start_preview PRIVATE citra_qt fusion_launcher citra_common
+                                                       citra_core Qt6::Widgets ${PLATFORM_LIBRARIES}
+                                                       Threads::Threads)
 endif()

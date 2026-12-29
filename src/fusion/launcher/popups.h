@@ -91,6 +91,9 @@ void SetGameRunning(bool running);
 /// closed now and the window later, and this returns true.
 bool HoldsClose();
 
+/// Whether the main window is about to close, and only waits until everything in front of it has.
+bool IsClosing();
+
 // For the home screen
 
 /// Whether something is open that covers the home screen.

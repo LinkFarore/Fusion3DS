@@ -6,7 +6,7 @@ on:
     inputs:
       version:
         description: Version, the same as the git tag of the release
-        default: 0.2.0
+        default: 0.3.0
   push:
     branches: [ mac ]
 
@@ -18,7 +18,7 @@ permissions:
   contents: read
 
 env:
-  VERSION: ${{ inputs.version || '0.2.0' }}
+  VERSION: ${{ inputs.version || '0.3.0' }}
 
 jobs:
   mac:

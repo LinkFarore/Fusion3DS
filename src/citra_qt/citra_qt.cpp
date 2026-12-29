@@ -3,6 +3,7 @@
 // Refer to the LICENSE.txt file included.
 
 #include <clocale>
+#include <cmath>
 #include <format>
 #include <iostream>
 #include <memory>
@@ -93,6 +94,7 @@
 #include "citra_qt/util/clickable_label.h"
 #include "citra_qt/util/graphics_device_info.h"
 #include "citra_qt/util/util.h"
+#include "citra_qt/whats_new.h"
 #include "common/arch.h"
 #include "common/common_paths.h"
 #include "common/dynamic_library.h"
@@ -574,21 +576,19 @@ GMainWindow::GMainWindow(Core::System& system_)
     physical_devices = QtConcurrent::run(GetVulkanPhysicalDevices);
 #endif
 
-    if (holds_games) {
-        if (!game_path.isEmpty()) {
-            held_game = game_path;
-        }
-        // Once everything is there. A game waits for it, because its save can come over.
-        QTimer::singleShot(0, this, [this] {
-            HoldGames([this] {
-                TellMissingStorage();
-                if (UISettings::values.azahar_import_pending && isVisible()) {
-                    ShowAzaharImport(false);
-                }
-            });
-        });
-    } else if (!game_path.isEmpty()) {
+    if (holds_games || game_path.isEmpty()) {
+        // Until Begin(). A game waits for it, because its save can come over. On a Mac, the game to
+        // start with is named only later (OnFileOpen).
+        holds_games = true;
+        held_game = game_path;
+    } else {
         BootGame(game_path);
+    }
+}
+
+void GMainWindow::Begin() {
+    if (holds_games) {
+        QTimer::singleShot(0, this, [this] { HoldGames([this] { ShowStartPages(); }); });
     }
 }
 
@@ -1258,6 +1258,8 @@ void GMainWindow::ConnectAppEvents() {
     connect(filter, &GApplicationEventFilter::FileOpen, this, &GMainWindow::OnFileOpen);
     held_game_timer.setSingleShot(true);
     connect(&held_game_timer, &QTimer::timeout, this, &GMainWindow::StartHeldGame);
+    offer_timer.setSingleShot(true);
+    connect(&offer_timer, &QTimer::timeout, this, [this] { OfferUpdate(offered_update); });
 }
 
 void GMainWindow::ConnectWidgetEvents() {
@@ -1437,6 +1439,9 @@ void GMainWindow::ConnectMenuEvents() {
     connect_menu(ui->action_Extract_ROM_Bundle, &GMainWindow::OnExtractBundle);
 
     // Help
+    connect_menu(ui->action_First_Steps, [this] { HoldGames([this] { OpenFirstSteps(); }); });
+    connect_menu(ui->action_Whats_New,
+                 [this] { HoldGames([this] { ShowNews(Fusion::News::All()); }); });
     connect_menu(ui->action_Open_Log_Folder, []() {
         QString path = QString::fromStdString(FileUtil::GetUserPath(FileUtil::UserPath::LogDir));
         QDesktopServices::openUrl(QUrl::fromLocalFile(path));
@@ -1468,6 +1473,8 @@ void GMainWindow::UpdateMenuState() {
     }
 
     ui->action_Bring_Over->setEnabled(!emulation_running);
+    ui->action_First_Steps->setEnabled(!emulation_running);
+    ui->action_Whats_New->setEnabled(!emulation_running);
     ui->action_Capture_Screenshot->setEnabled(emulation_running);
     ui->action_Advance_Frame->setEnabled(emulation_running && is_paused);
 
@@ -1683,17 +1690,45 @@ bool GMainWindow::LoadROM(const QString& filename) {
 }
 
 std::vector<QString> GMainWindow::GetPhysicalDevices() const {
-    return physical_devices.isValid() ? physical_devices.result() : std::vector<QString>{};
+    std::vector<QString> names;
+    if (physical_devices.isValid()) {
+        for (const Fusion::Presets::Device& device : physical_devices.result()) {
+            names.push_back(QString::fromStdString(device.name));
+        }
+    }
+    return names;
+}
+
+Fusion::Presets::Device GMainWindow::GraphicsDevice() const {
+    using Fusion::Presets::Device;
+    const auto devices =
+        physical_devices.isValid() ? physical_devices.result() : std::vector<Device>{};
+    switch (Settings::GetWorkingGraphicsAPI()) {
+    case Settings::GraphicsAPI::Software:
+        return {"the processor", Fusion::Presets::Card::Software};
+    case Settings::GraphicsAPI::Vulkan: {
+        const u32 number = Settings::values.physical_device.GetValue();
+        return number < devices.size() ? devices[number] : Device{};
+    }
+    default:
+        const std::string renderer = gl_renderer.toStdString();
+        return {renderer, Fusion::Presets::CardOf(renderer, devices)};
+    }
 }
 
 Fusion::Presets::Card GMainWindow::GraphicsCard() {
-    return Fusion::Presets::Card::Unknown;
+    return GraphicsDevice().card;
 }
 
 u32 GMainWindow::EnhancedScale() {
-    const QSizeF size = QSizeF(screen()->size()) * screen()->devicePixelRatio();
-    return Fusion::Presets::ScaleFor(static_cast<u32>(size.width()),
-                                     static_cast<u32>(size.height()), GraphicsCard());
+    // The size is in points and has been rounded
+    const double ratio = screen()->devicePixelRatio();
+    const auto width = static_cast<u32>(std::lround(screen()->size().width() * ratio));
+    const auto height = static_cast<u32>(std::lround(screen()->size().height() * ratio));
+    const Fusion::Presets::Device device = GraphicsDevice();
+    const u32 scale = Fusion::Presets::ScaleFor(width, height, device.card);
+    LOG_INFO(Frontend, "Enhanced: {}x for {}x{} on \"{}\"", scale, width, height, device.name);
+    return scale;
 }
 
 void GMainWindow::BootGame(const QString& filename) {
@@ -2829,15 +2864,93 @@ void GMainWindow::StartHeldGame() {
     if (held_game.isEmpty()) {
         return;
     }
-    // Not behind something that is open. The last question is about a window that is closing.
-    if (holds_games || settings_are_open || !isVisible() || Popups::IsOpen() ||
-        QApplication::activeModalWidget() || Popups::HoldsClose()) {
+    // Not behind something that is open
+    if (IsAsking()) {
         held_game_timer.start(200);
         return;
     }
     const QString game = std::exchange(held_game, {});
     if (ConfirmChangeGame()) {
         BootGame(game);
+    }
+}
+
+bool GMainWindow::IsAsking() const {
+    return holds_games || settings_are_open || !isVisible() || Popups::IsOpen() ||
+           Popups::IsClosing() || QApplication::activeModalWidget();
+}
+
+void GMainWindow::ShowStartPages() {
+    // If the whole program is closed meanwhile, the player has not seen what would come next
+    const auto is_closing = [this] { return Popups::IsClosing() || !isVisible(); };
+    TellMissingStorage();
+    if (UISettings::values.azahar_import_pending && !is_closing()) {
+        ShowAzaharImport(false);
+    }
+    if (is_closing() || !held_game.isEmpty() || emulation_running || emu_thread) {
+        return;
+    }
+    const Fusion::News::Seen& seen = UISettings::values.seen;
+    switch (Fusion::News::AtStart(seen)) {
+    case Fusion::News::Page::None:
+        LOG_INFO(Frontend, "Start: nothing to show");
+        break;
+    case Fusion::News::Page::FirstSteps:
+        LOG_INFO(Frontend, "Start: first steps");
+        OpenFirstSteps();
+        break;
+    case Fusion::News::Page::News:
+        LOG_INFO(Frontend, "Start: news");
+        ShowNews(Fusion::News::Unseen(seen.news));
+        break;
+    }
+}
+
+void GMainWindow::OpenFirstSteps() {
+    if (ShowFirstSteps() && !Popups::IsClosing()) {
+        UISettings::values.seen.setup = true;
+        config->Save();
+    }
+}
+
+void GMainWindow::ShowNews(std::span<const Fusion::News::Release> releases) {
+    if (emulation_running) {
+        return;
+    }
+    WhatsNewDialog dialog(this, releases,
+                          [this](Fusion::News::Target target) { OpenNewsTarget(target); });
+    Popups::Exec(dialog, Popups::Shape::Page);
+    // Closed together with the whole program, it comes again. Somebody new who opens it from the
+    // menu still gets the first steps, because there was no news for them.
+    Fusion::News::Seen& seen = UISettings::values.seen;
+    if (Popups::IsClosing() || !isVisible() ||
+        Fusion::News::AtStart(seen) != Fusion::News::Page::News) {
+        return;
+    }
+    seen = Fusion::News::Shown(seen);
+    config->Save();
+}
+
+void GMainWindow::OpenNewsTarget(Fusion::News::Target target) {
+    using Fusion::News::Target;
+    switch (target) {
+    case Target::None:
+        break;
+    case Target::Looks:
+        OpenSettings(SettingsPage::Enhancements, "screen_look_combobox");
+        break;
+    case Target::Hotkeys:
+        OpenSettings(SettingsPage::Hotkeys, "Turbo Mode (Hold)"); // Called Fast Forward (Hold)
+        break;
+    case Target::Azahar:
+        ShowAzaharImport(true); // Without HoldGames, which is still waiting for this page
+        break;
+    case Target::Enhanced:
+        ShowFirstSteps(Fusion::Guide::Page::Look);
+        break;
+    case Target::FirstSteps:
+        OpenFirstSteps();
+        break;
     }
 }
 
@@ -3693,11 +3806,18 @@ void GMainWindow::RunSaveStateRequests() {
 }
 
 void GMainWindow::OnConfigure() {
+    OpenSettings();
+}
+
+void GMainWindow::OpenSettings(std::optional<SettingsPage> page, const char* name) {
     game_list->SetDirectoryWatcherEnabled(false);
     Settings::SetConfiguringGlobal(true);
     const std::vector<QString> devices = GetPhysicalDevices();
     ConfigureDialog configureDialog(this, hotkey_registry, system, gl_renderer, devices,
-                                    !multiplayer_state->IsHostingPublicRoom());
+                                    EnhancedScale(), !multiplayer_state->IsHostingPublicRoom());
+    if (page) {
+        configureDialog.ShowPage(*page, name);
+    }
     connect(&configureDialog, &ConfigureDialog::LanguageChanged, this,
             &GMainWindow::OnLanguageChanged);
     auto old_theme = UISettings::values.theme;
@@ -5340,16 +5460,26 @@ void GMainWindow::OnEmulatorUpdateAvailable() {
     if (version_string.isEmpty())
         return;
 
+    OfferUpdate(version_string);
+}
+#endif
+
+void GMainWindow::OfferUpdate(const QString& version) {
+    // Not over a game, nor over another page or a menu, nor before one that opens at the start
+    if (IsAsking() || emulation_running || emu_thread || !held_game.isEmpty() ||
+        !next_game_path.isEmpty() || QApplication::activePopupWidget()) {
+        offered_update = version;
+        offer_timer.start(1000);
+        return;
+    }
     if (Popups::Information(
             this, tr("Update Available"),
             tr("Update %1 for Fusion3DS is available.\nWould you like to download it?")
-                .arg(version_string),
+                .arg(version),
             QMessageBox::Yes | QMessageBox::Ignore) == QMessageBox::Yes) {
-        QDesktopServices::openUrl(
-            QUrl(QStringLiteral("https://github.com/LinkFarore/Fusion3DS/releases")));
+        QDesktopServices::openUrl(QUrl(QStringLiteral(FUSION3DS_LINK_RELEASES)));
     }
 }
-#endif
 
 void GMainWindow::OnSwitchDiskResources(VideoCore::LoadCallbackStage stage, std::size_t value,
                                         std::size_t total, const std::string& object) {
@@ -5648,6 +5778,7 @@ int LaunchQtFrontend(int argc, char* argv[]) {
     if (!main_window.isVisible()) {
         return 0; // Closed already, and exec() would wait for that forever
     }
+    main_window.Begin();
 
     int result = app.exec();
     return result;

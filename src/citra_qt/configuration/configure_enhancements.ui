@@ -24,6 +24,64 @@
      </property>
      <layout class="QVBoxLayout" name="verticalLayout_3">
       <item>
+       <widget class="QWidget" name="widget_presets" native="true">
+        <layout class="QHBoxLayout" name="horizontalLayout_presets" stretch="2,1,1">
+         <property name="leftMargin">
+          <number>0</number>
+         </property>
+         <property name="topMargin">
+          <number>0</number>
+         </property>
+         <property name="rightMargin">
+          <number>0</number>
+         </property>
+         <property name="bottomMargin">
+          <number>0</number>
+         </property>
+         <item>
+          <widget class="QLabel" name="preset_label">
+           <property name="text">
+            <string>Resolution and effects</string>
+           </property>
+           <property name="wordWrap">
+            <bool>true</bool>
+           </property>
+          </widget>
+         </item>
+         <item>
+          <widget class="QPushButton" name="preset_original">
+           <property name="text">
+            <string>Original</string>
+           </property>
+           <property name="toolTip">
+            <string>Games look as on a 3DS. Sets the resolution to 1x and turns off Smooth Motion, Smooth Models, Ambient Occlusion, Rim Light and Sun Shadows.</string>
+           </property>
+           <property name="autoDefault">
+            <bool>false</bool>
+           </property>
+          </widget>
+         </item>
+         <item>
+          <widget class="QPushButton" name="preset_enhanced">
+           <property name="text">
+            <string>Enhanced</string>
+           </property>
+           <property name="autoDefault">
+            <bool>false</bool>
+           </property>
+          </widget>
+         </item>
+        </layout>
+       </widget>
+      </item>
+      <item>
+       <widget class="QLabel" name="preset_note">
+        <property name="wordWrap">
+         <bool>true</bool>
+        </property>
+       </widget>
+      </item>
+      <item>
        <widget class="QWidget" name="widget_resolution" native="true">
         <layout class="QHBoxLayout" name="horizontalLayout_1">
          <property name="leftMargin">

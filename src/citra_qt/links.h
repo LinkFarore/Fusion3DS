@@ -11,3 +11,5 @@
 #define FUSION3DS_LINK_HELP FUSION3DS_WEBSITE "help/"
 #define FUSION3DS_LINK_REPORT FUSION3DS_WEBSITE "report/"
 #define FUSION3DS_LINK_SYSTEM_FILES FUSION3DS_WEBSITE "system-files/"
+/// Where the downloads and the list of changes of each version are
+#define FUSION3DS_LINK_RELEASES "https://github.com/LinkFarore/Fusion3DS/releases"

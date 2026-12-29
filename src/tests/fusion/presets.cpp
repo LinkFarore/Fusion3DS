@@ -3,6 +3,7 @@
 // Refer to the LICENSE.txt file included.
 
 #include <tuple>
+#include <vector>
 #include <catch2/catch_test_macros.hpp>
 #include "common/scope_exit.h"
 #include "fusion/presets/presets.h"
@@ -48,6 +49,40 @@ private:
 constexpr Values Lit{4, true, true, AmbientOcclusion::Normal, RimLight::Normal, SunShadows::Normal};
 
 } // Anonymous namespace
+
+TEST_CASE("The graphics card behind OpenGL", "[fusion][presets]") {
+    using enum Card;
+    const std::vector<Device> laptop{{"Intel(R) UHD Graphics 630 (CFL GT2)", Integrated},
+                                     {"NVIDIA GeForce RTX 4070", Dedicated},
+                                     {"llvmpipe (LLVM 15.0.7, 256 bits)", Software}};
+    CHECK(CardOf("Mesa Intel(R) UHD Graphics 630 (CFL GT2)", laptop) == Integrated);
+    CHECK(CardOf("NVIDIA GeForce RTX 4070/PCIe/SSE2", laptop) == Dedicated);
+    CHECK(CardOf("llvmpipe (LLVM 17.0.6, 128 bits)", laptop) == Software);
+    CHECK(CardOf("D3D12 (NVIDIA GeForce RTX 4070)", laptop) == Dedicated);
+
+    const std::vector<Device> amd{{"AMD Radeon RX 6800 XT (RADV NAVI21)", Dedicated},
+                                  {"AMD Radeon(TM) Graphics", Integrated}};
+    CHECK(CardOf("AMD Radeon RX 6800 XT (radeonsi, navi21, LLVM 15.0.7, DRM 3.54)", amd) ==
+          Dedicated);
+    CHECK(CardOf("AMD Radeon(TM) Graphics", amd) == Integrated);
+
+    // The longer name is the right one, in either order
+    const Device plain{"NVIDIA GeForce RTX 4070", Unknown};
+    const Device better{"NVIDIA GeForce RTX 4070 Ti", Dedicated};
+    CHECK(CardOf("NVIDIA GeForce RTX 4070 Ti/PCIe/SSE2", std::vector{plain, better}) == Dedicated);
+    CHECK(CardOf("NVIDIA GeForce RTX 4070 Ti/PCIe/SSE2", std::vector{better, plain}) == Dedicated);
+
+    // Nothing that Vulkan knows
+    const std::vector<Device> nameless{{"", Dedicated}};
+    for (const auto& devices : {std::vector<Device>{}, nameless}) {
+        CHECK(CardOf("Intel(R) HD Graphics 4600", devices) == Integrated);
+        CHECK(CardOf("NVIDIA GeForce GTX 660/PCIe/SSE2", devices) == Unknown);
+        CHECK(CardOf("Apple M2", devices) == Apple);
+        CHECK(CardOf("GDI Generic", devices) == Software);
+        CHECK(CardOf("Microsoft Basic Render Driver", devices) == Software);
+        CHECK(CardOf("", devices) == Unknown);
+    }
+}
 
 TEST_CASE("The resolution of Enhanced", "[fusion][presets]") {
     using enum Card;

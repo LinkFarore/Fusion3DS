@@ -8,6 +8,7 @@
 #include <span>
 #include <QDialog>
 #include <QString>
+#include "common/common_types.h"
 
 class HotkeyRegistry;
 
@@ -34,16 +35,25 @@ class ConfigureStorage;
 class ConfigureWeb;
 class ConfigureUi;
 
+/// Pages that something else can open
+enum class SettingsPage {
+    Enhancements,
+    Hotkeys,
+};
+
 class ConfigureDialog : public QDialog {
     Q_OBJECT
 
 public:
     explicit ConfigureDialog(QWidget* parent, HotkeyRegistry& registry, Core::System& system,
                              QString gl_renderer, std::span<const QString> physical_devices,
-                             bool enable_web_config = true);
+                             u32 enhanced_scale, bool enable_web_config = true);
     ~ConfigureDialog() override;
 
     void ApplyConfiguration();
+
+    /// Opens with this page, and with the control or the hotkey of this name if there is one.
+    void ShowPage(SettingsPage page, const char* name = nullptr);
 
 private slots:
     void OnLanguageChanged(const QString& locale);

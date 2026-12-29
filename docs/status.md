@@ -326,7 +326,17 @@ with several background pictures from other sources than these 27.
 0.2.0 showed neither first steps nor news, but it wrote down what a player had seen, because that cannot
 be found out later. From 0.3 on, `src/fusion/news` also decides what opens by itself when the program
 starts without a game (`AtStart`), and what is remembered once it was closed (`Shown`). Never both open.
-The pages themselves are not built yet, so for now nothing opens.
+
+On the computer one thing opens after the other: the message that the folder for saves is not there, the
+window about Azahar, and then the first steps or the page "What's new", or neither. If a game was named on the
+command line or opened from the Finder, neither of those two opens, and they come at the next start without
+one. If the whole program is closed while one of them is open, it counts as not seen. Both are also in the
+menu Help, "First steps..." and "What's new...", and off while a game runs. The question about a new
+version waits until nothing else is open and no game runs, and asks again every second whether that is so.
+
+The page (`src/citra_qt/whats_new.*`) has a card for each thing that is new, newest version first. "Show me"
+and the other buttons open the settings, the window about Azahar or the first steps over it, and afterwards
+the page is there again. "All changes" opens the list of versions in the browser.
 
 | Player at the first start of 0.3.0 | `setup_seen`, `news_seen` | What opens | Afterwards |
 | --- | --- | --- | --- |
@@ -343,6 +353,16 @@ The pages themselves are not built yet, so for now nothing opens.
   not add that key.
 - A value that is missing or damaged is decided anew, so nobody gets the first steps twice for it. A value
   from a newer version stays. `src/tests/fusion/news.cpp` has 16 cases with what opens for each.
+- Looking at the page from the menu changes nothing in the settings, unless it was due anyway. Somebody new
+  who does so before the first steps have opened still gets those.
+- `Start:` in the log says what opened: `first steps`, `news` or `nothing to show`. There is no such line if
+  a game was started or the program was closed before.
+- `fusion_start_preview` (`-DENABLE_LAUNCHER_PREVIEW=ON`, source in `tools/start-preview`) starts the program
+  as each of the players in the table and some more, 46 starts in all. It checks what opens, what is stored
+  then, every button of the page at three sizes, that a controller gets to everything, and when the question
+  about a new version comes. With `--pictures`, it saves the page in every theme.
+- Not tried yet: a real Mac, where the game to start with is named only after the program is there, a real
+  controller, and the question about a new version with a real release.
 - On Android `NewsSeen` is beside `FirstApplicationLaunch`, which has the part of `setup_seen`.
 - The texts for the computer and for Android are in `dist/whats_new`, one file for each release.
   `tools/whats_new.py` makes `src/fusion/news/entries.cpp`, `whats_new.xml` and `WhatsNewEntries.kt` from
@@ -354,20 +374,28 @@ The pages themselves are not built yet, so for now nothing opens.
 
 ### Original and Enhanced
 
-`src/fusion/presets/presets.*` has two sets of picture settings for the computer. Nothing offers them yet.
+`src/fusion/presets/presets.*` has two sets of picture settings for the computer. Two buttons at the top of
+Settings > Graphics > Enhancements choose one. They only change what is selected below them, so nothing is
+kept before "OK", and each setting can still be changed on its own. Neither is there for a single game, and
+Enhanced is off with the Software renderer.
+
 Original is what a new player has: 1x, and Smooth Motion, Smooth Models, Ambient Occlusion, Rim Light and
 Sun Shadows off. Enhanced turns the five on, the last three with Normal, and raises the resolution to what
 fits the screen: 2x at least and, by the kind of graphics card, 6x at most. It never lowers the resolution
 that is set, "Auto" stays, and hardware anti-aliasing goes off, because the light and shadow effects do not
-work with it. A game with settings of its own keeps them. The limits of the resolution are guesses. Only an
-RTX 4070 Ti was measured, at 3x and 4x.
+work with it, which the page then says. A game with settings of its own keeps them. The limits of the
+resolution are guesses. Only an RTX 4070 Ti was measured, at 3x and 4x.
+
+The kind of card comes from Vulkan, also with OpenGL, whose name for the card is looked for among those that
+Vulkan lists (`CardOf`). If it is not there, the limit is 3x. The log has a line with the result, such as
+`Enhanced: 4x for 2560x1440 on "NVIDIA GeForce RTX 4070 Ti"`.
 
 `slow_game.*` beside it finds out that a game stays slow, for the computer and Android alike. It takes the
 sums of ten seconds that the log has as "Speed". Three in a row below 90 % of the speed limit are a slow
 game, after a first minute that does not count. The time that a game waits for graphics pipelines is taken
 off, but only Vulkan can tell it. With a limit above 100 %, a game that reaches 90 % of normal speed is not
-slow. It cannot tell whether the effects are to blame. Nothing asks it yet, and `watch_speed` in
-`qt-config.ini`, which decides whether to ask, stays false.
+slow. It cannot tell whether the effects are to blame. Nothing asks it yet. `watch_speed` in
+`qt-config.ini`, which decides whether to ask, is true once Enhanced was chosen last.
 
 ## Pictures between the game's pictures
 

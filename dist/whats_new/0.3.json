@@ -4,13 +4,13 @@
     {
       "id": "enhanced",
       "title": "Original or Enhanced",
-      "needs": "Original and Enhanced",
       "computer": {
         "open": "enhanced",
         "button": "Choose...",
         "text": "Enhanced turns on a higher resolution, Smooth Motion, Smooth Models, Ambient Occlusion, Rim Light and Sun Shadows with one click. Original sets all of them back to normal. Nothing changes until you choose."
       },
       "android": {
+        "needs": "Original and Enhanced",
         "open": "enhanced",
         "button": "Choose...",
         "text": "Enhanced turns on a higher resolution, Smooth Motion, Smooth Models, Ambient Occlusion, Rim Light and Sun Shadows with one tap. Original sets all of them back to normal. Nothing changes until you choose."
@@ -19,7 +19,6 @@
     {
       "id": "first_steps",
       "title": "First steps",
-      "needs": "first steps",
       "computer": {
         "open": "first_steps",
         "button": "Open",

@@ -5,8 +5,10 @@
 #pragma once
 
 #include <memory>
+#include <optional>
 #include <QWidget>
 #include "common/common_types.h"
+#include "fusion/presets/presets.h"
 
 namespace Settings {
 enum class GraphicsAPI;
@@ -38,6 +40,9 @@ public:
 
     void SetupPerGameUI();
 
+    /// Fusion3DS: the resolution that the button "Enhanced" sets.
+    void SetEnhancedScale(u32 scale);
+
     /// Shows the list of shaders with the only renderer that uses them.
     void UpdateShaderVisibility(Settings::GraphicsAPI graphics_api);
 
@@ -50,6 +55,14 @@ private:
     void DescribeScreenLook();
     void AdjustScreenLook();
     bool screen_look_chosen = false; ///< Also if it is the one that was selected before
+
+    /// Fusion3DS: Original or Enhanced. Only changes the controls, so that OK and Cancel mean what
+    /// they always do.
+    void ChoosePreset(Fusion::Presets::Choice choice);
+    void DescribePresets();
+    void ShowPresetNote(const QString& text);
+    u32 enhanced_scale = 2;
+    std::optional<Fusion::Presets::Choice> chosen_preset; ///< The button that was pressed last
 
     std::unique_ptr<Ui::ConfigureEnhancements> ui;
     ConfigurationShared::CheckState linear_filter;

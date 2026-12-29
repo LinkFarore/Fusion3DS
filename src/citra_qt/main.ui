@@ -245,6 +245,8 @@
     <property name="title">
      <string>Help</string>
     </property>
+    <addaction name="action_First_Steps"/>
+    <addaction name="action_Whats_New"/>
     <addaction name="separator"/>
     <addaction name="action_Report_Compatibility"/>
     <addaction name="separator"/>
@@ -365,6 +367,16 @@
    </property>
    <property name="text">
     <string>Load</string>
+   </property>
+  </action>
+  <action name="action_First_Steps">
+   <property name="text">
+    <string>First steps...</string>
+   </property>
+  </action>
+  <action name="action_Whats_New">
+   <property name="text">
+    <string>What's new...</string>
    </property>
   </action>
   <action name="action_FAQ">

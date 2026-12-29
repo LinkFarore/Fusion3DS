@@ -11,6 +11,7 @@
 #endif
 
 #ifdef ENABLE_VULKAN
+#include <string_view>
 #include "video_core/renderer_vulkan/vk_instance.h"
 #endif
 
@@ -31,15 +32,32 @@ QString GetOpenGLRenderer() {
 #endif
 
 #ifdef ENABLE_VULKAN
-std::vector<QString> GetVulkanPhysicalDevices() {
-    std::vector<QString> result;
+static Fusion::Presets::Card KindOf(const vk::PhysicalDeviceProperties& properties) {
+    using enum Fusion::Presets::Card;
+    if (std::string_view{properties.deviceName.data()}.starts_with("Apple")) {
+        return Apple;
+    }
+    switch (properties.deviceType) {
+    case vk::PhysicalDeviceType::eDiscreteGpu:
+        return Dedicated;
+    case vk::PhysicalDeviceType::eIntegratedGpu:
+        return Integrated;
+    case vk::PhysicalDeviceType::eCpu:
+        return Software;
+    default:
+        return Unknown;
+    }
+}
+
+std::vector<Fusion::Presets::Device> GetVulkanPhysicalDevices() {
+    std::vector<Fusion::Presets::Device> result;
     try {
         Vulkan::Instance instance{};
         const auto physical_devices = instance.GetPhysicalDevices();
 
         for (const vk::PhysicalDevice physical_device : physical_devices) {
-            const QString name = QString::fromUtf8(physical_device.getProperties().deviceName, -1);
-            result.push_back(name);
+            const vk::PhysicalDeviceProperties properties = physical_device.getProperties();
+            result.push_back({std::string{properties.deviceName.data()}, KindOf(properties)});
         }
     } catch (const std::runtime_error& err) {
         LOG_ERROR(Frontend, "Error occured while querying for physical devices: {}", err.what());

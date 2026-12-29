@@ -33,7 +33,9 @@ X
 clang -dynamiclib -fobjc-arc -framework AppKit -o noicons.dylib noicons.m
 run() { (MVK_CONFIG_USE_METAL_ARGUMENT_BUFFERS=0 MVK_CONFIG_USE_MTLHEAP=0 DYLD_INSERT_LIBRARIES="$PWD/noicons.dylib" "$app/Contents/MacOS/fusion3ds" "$@" > out.txt 2>&1 &) }
 mkdir -p "$HOME/Library/Application Support/Fusion3DS/config"
-printf '[Miscellaneous]\ncheck_for_update_on_start\\default=false\ncheck_for_update_on_start=false\n' \
+# Without the pages that open at the first start, they would cover the home screen
+printf '%s\n' '[Miscellaneous]' 'check_for_update_on_start\default=false' \
+    'check_for_update_on_start=false' '[UI]' 'setup_seen=true' 'news_seen=99.0' \
     > "$HOME/Library/Application Support/Fusion3DS/config/qt-config.ini"
 # GitHub's virtual graphics chip lacks argument buffers and gives heaps a size of 0
 run
