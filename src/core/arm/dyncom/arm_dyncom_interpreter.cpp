@@ -1645,6 +1645,10 @@ DISPATCH: {
     else
         cpu->Reg[15] &= 0xfffffffc;
 
+    // Fusion3DS: a single step that was a jump ends here. There may be no code at its target
+    if (num_instrs >= cpu->NumInstrsToExecute)
+        goto END;
+
     // Find the cached instruction cream, otherwise translate it...
     auto itr = cpu->instruction_cache.find(cpu->Reg[15]);
     if (itr != cpu->instruction_cache.end()) {
