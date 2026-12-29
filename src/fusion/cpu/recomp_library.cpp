@@ -44,6 +44,22 @@ Library::~Library() {
     }
 }
 
+void Library::Unit::FindOwners() {
+    owners.assign(origins->owners, origins->owners + count);
+    std::unordered_map<u32, u32> functions;
+    for (u32 i = 0; i < origins->count; ++i) {
+        functions.emplace(origins->functions[i].start, i);
+    }
+    for (u32 i = 0; i < count; ++i) {
+        // Code that runs instead of a function, such as our own division, belongs to that function.
+        // It hands back the same address when that function changed, so it must not be found then.
+        if (owners[i] == NoOrigin) {
+            const auto found = functions.find(entries[i].address & ~1u);
+            owners[i] = found == functions.end() ? NoOrigin : found->second;
+        }
+    }
+}
+
 void Library::Unit::BuildTables() {
     const auto offset_of = [this](const Entry& entry) { return entry.address - bias; };
     u32 last = 0;
@@ -53,11 +69,11 @@ void Library::Unit::BuildTables() {
     span = count == 0 ? 0 : (last | 3) + 1;
     arm.assign(span / 4, nullptr);
     thumb.assign(span / 2, nullptr);
+    changed_natives = false;
     for (u32 i = 0; i < count; ++i) {
         const u32 offset = offset_of(entries[i]);
-        const bool stale =
-            origins && origins->owners[i] != NoOrigin && origins->stale[origins->owners[i]] != 0;
-        if (stale) {
+        if (owners[i] != NoOrigin && origins->stale[owners[i]] != 0) {
+            changed_natives |= origins->owners[i] == NoOrigin;
             continue;
         }
         if (offset & 1) {
@@ -96,6 +112,18 @@ u32 Library::Unit::UpdateFunctions() {
     return stale;
 }
 
+u32 Library::Update(Unit& unit) {
+    const u32 stale = unit.UpdateFunctions();
+    if (natives) {
+        // The library's own code calls them without looking them up here.
+        const bool changed = main.changed_natives ||
+                             std::any_of(placed.begin(), placed.end(),
+                                         [](const Unit* other) { return other->changed_natives; });
+        *natives = changed || unit.changed_natives ? 0 : 1;
+    }
+    return stale;
+}
+
 std::shared_ptr<Library> Library::Open(const std::string& path, std::string& error) {
     auto handle = std::make_unique<Common::DynamicLibrary>();
     if (!handle->Load(path)) {
@@ -123,6 +151,7 @@ std::shared_ptr<Library> Library::Open(const std::string& path, std::string& err
     }
 
     std::shared_ptr<Library> library{new Library};
+    library->natives = handle->GetSymbol<u8*>("recomp_natives");
     library->handle = std::move(handle);
 
     Unit& main = library->main;
@@ -132,6 +161,7 @@ std::shared_ptr<Library> Library::Open(const std::string& path, std::string& err
     main.bias = main.base = entries[0].address & ~0xFFFu;
     main.origins = &origins[0];
     main.piece_changed.assign(origins[0].piece_count, 0);
+    main.FindOwners();
 
     library->modules.resize(*module_count);
     for (u32 i = 0; i < *module_count; ++i) {
@@ -143,6 +173,7 @@ std::shared_ptr<Library> Library::Open(const std::string& path, std::string& err
         unit.count = module_list[i].count;
         unit.origins = &origins[i + 1];
         unit.piece_changed.assign(origins[i + 1].piece_count, 0);
+        unit.FindOwners();
         *unit.host_base = 0;
         library->module_index.emplace(unit.name, i);
     }
@@ -156,7 +187,7 @@ u32 Library::FunctionCount() const {
 u32 Library::CheckExecutable(const GuestReader& read) {
     needs_check = false;
     main.CheckPieces(0, main.origins->piece_count, read);
-    return main.UpdateFunctions();
+    return Update(main);
 }
 
 u32 Library::CountStale(std::span<const u8> code) {
@@ -170,7 +201,7 @@ u32 Library::CountStale(std::span<const u8> code) {
             std::memcpy(out, code.data() + offset, size);
             return true;
         });
-    return main.UpdateFunctions();
+    return Update(main);
 }
 
 void Library::Remove(Unit& unit) {
@@ -215,7 +246,7 @@ bool Library::Place(u32 address, const GuestReader& read) {
     Remove(unit);
     unit.base = address;
     unit.CheckPieces(0, unit.origins->piece_count, read);
-    const u32 stale = unit.UpdateFunctions();
+    const u32 stale = Update(unit);
     *unit.host_base = address;
     placed.push_back(&unit);
     LOG_INFO(Core_ARM11, "Recompiled module \"{}\" placed at {:08X}, {} of {} functions changed",
@@ -242,7 +273,7 @@ void Library::OnCodeChanged(u32 start, std::size_t size, const GuestReader& read
         const std::vector<u8> before = unit.piece_changed;
         unit.CheckPieces(first - pieces, last - pieces, read);
         if (before != unit.piece_changed) {
-            const u32 stale = unit.UpdateFunctions();
+            const u32 stale = Update(unit);
             LOG_INFO(Core_ARM11, "Code changed in \"{}\", {} functions are now emulated", unit.name,
                      stale);
         }

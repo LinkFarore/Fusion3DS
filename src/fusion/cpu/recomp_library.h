@@ -95,7 +95,10 @@ private:
         std::vector<Code> arm;   ///< Indexed by offset / 4
         std::vector<Code> thumb; ///< Indexed by offset / 2
         std::vector<u8> piece_changed;
+        std::vector<u32> owners;      ///< Per entry, the function whose guest code it stands for
+        bool changed_natives = false; ///< Whether one that runs natively has changed
 
+        void FindOwners();
         Code Find(u32 offset) const {
             return (offset & 1) ? thumb[offset >> 1] : (offset & 2) ? nullptr : arm[offset >> 2];
         }
@@ -106,6 +109,8 @@ private:
 
     Library();
 
+    u32 Update(Unit& unit);
+
     bool Place(u32 address, const GuestReader& read);
     void Remove(Unit& unit);
 
@@ -114,6 +119,7 @@ private:
     std::vector<Unit> modules;
     std::unordered_map<std::string, std::size_t> module_index;
     std::vector<Unit*> placed;
+    u8* natives = nullptr; ///< Whether the library may run functions of its own, or nullptr
     bool needs_check = true;
 };
 

@@ -2,9 +2,11 @@
 // Licensed under GPLv3 or any later version
 // Refer to the LICENSE.txt file included.
 
+#include <algorithm>
 #include <cstdlib>
 #include <cstring>
 #include <filesystem>
+#include <iterator>
 #include <map>
 #include <memory>
 #include <string>
@@ -13,6 +15,7 @@
 #include <dynarmic/interface/A32/a32.h>
 #include <dynarmic/interface/exclusive_monitor.h>
 #include <fmt/format.h>
+#include "common/dynamic_library.h"
 #include "common/file_util.h"
 #include "common/scope_exit.h"
 #include "core/core.h"
@@ -126,19 +129,30 @@ std::vector<Piece> MakePieces(Generator& generator, u32 of_each, u32 blocks) {
     }
     // Calculations on few registers, so that one goes on with what another made. A compiler joins
     // such instructions, and may round in another order then.
+    std::vector<Pattern> real_numbers;
+    std::copy_if(std::begin(Arm), std::end(Arm), std::back_inserter(real_numbers),
+                 [](const Pattern& pattern) { return pattern.name.starts_with('V'); });
+    const auto any_condition = [&generator](u32 instruction) {
+        return (instruction & 0x0FFFFFFF) | generator.Random(14) << 28;
+    };
     for (u32 i = 0; i < blocks; i++) {
         Piece piece{"VFP chain", {}, false, true};
-        const u32 length = 2 + generator.Random(5);
+        const u32 length = 2 + generator.Random(7);
         while (piece.program.size() < length) {
-            if (generator.Random(4) == 0) {
-                // A number that a compiler knows: MOV of an immediate, and VMOV to s0 to s3
+            if (generator.Random(6) == 0) {
+                // A number that a compiler knows: MOV of an immediate, sometimes of another one on
+                // a condition, and VMOV to s0 to s3
                 const u32 core = generator.Random(8);
                 const u32 to = generator.Random(4);
                 piece.program.push_back(0xE3A00000 | core << 12 | generator.Random(0x1000));
+                if (generator.Random(2)) {
+                    piece.program.push_back(
+                        any_condition(0x03A00000 | core << 12 | generator.Random(0x1000)));
+                }
                 piece.program.push_back(0xEE000A10 | core << 12 | to >> 1 << 16 | (to & 1) << 7);
                 continue;
             }
-            const Pattern& pattern = pick(Arm);
+            const Pattern& pattern = pick(real_numbers);
             u32 instruction = generator.Instruction(pattern);
             instruction = (instruction & 0x0FFFFFFF) | Always;
             if ((instruction & 0x0F000E10) != 0x0E000A00) {
@@ -147,8 +161,15 @@ std::vector<Piece> MakePieces(Generator& generator, u32 of_each, u32 blocks) {
             // With one operand, a part of the kind is where the first register would be
             const bool has_two = (instruction & 0x00B00000) != 0x00B00000;
             instruction &= has_two ? ~0x000EE00Eu : ~0x0000E00Eu;
-            if (usable(pattern, instruction, false)) {
-                piece.program.push_back(instruction);
+            if (!usable(pattern, instruction, false)) {
+                continue;
+            }
+            if (generator.Random(4) == 0) {
+                instruction = any_condition(instruction);
+            }
+            piece.program.push_back(instruction);
+            if (pattern.name.starts_with("VCMP")) {
+                piece.program.push_back(0xEEF1FA10); // VMRS APSR_nzcv, for the conditions
             }
         }
         pieces.push_back(std::move(piece));
@@ -202,6 +223,31 @@ std::vector<u8> MakeCode(std::vector<Piece>& pieces, std::vector<u8>& kinds) {
     std::memcpy(code.data(), words.data(), code.size());
     return code;
 }
+
+/// The signed division of the C library that every game brings. The recompiler knows it, and the
+/// computer divides instead.
+constexpr u32 SignedDivision[] = {
+    0xE1903001, 0x4A00004D, 0xE07130A0, 0x3A000044, 0xE3B02000, 0xE0713220, 0x3A000034, 0xE0713420,
+    0x3A000026, 0xE0713620, 0x3A000017, 0xE0713820, 0x3A000009, 0xE1A01401, 0xE0713820, 0xE38224FF,
+    0x238228FF, 0x21A01401, 0xE0713620, 0x3A00000E, 0xE2713000, 0x2A000070, 0x21A01421, 0xE07137A0,
+    0x20400781, 0xE0B22002, 0xE0713720, 0x20400701, 0xE0B22002, 0xE07136A0, 0x20400681, 0xE0B22002,
+    0xE0713620, 0x20400601, 0xE0B22002, 0xE07135A0, 0x20400581, 0xE0B22002, 0xE0713520, 0x20400501,
+    0xE0B22002, 0xE07134A0, 0x20400481, 0xE0B22002, 0xE0713420, 0x20400401, 0xE0B22002, 0x2AFFFFE5,
+    0xE07133A0, 0x20400381, 0xE0B22002, 0xE0713320, 0x20400301, 0xE0B22002, 0xE07132A0, 0x20400281,
+    0xE0B22002, 0xE0713220, 0x20400201, 0xE0B22002, 0xE07131A0, 0x20400181, 0xE0B22002, 0xE0713120,
+    0x20400101, 0xE0B22002, 0xE07130A0, 0x20400081, 0xE0B22002, 0xE0501001, 0x31A01000, 0xE0A20002,
+    0xE12FFF1E, 0xE0501001, 0x3A000001, 0xE3B00001, 0xE12FFF1E, 0xE1A01000, 0xE3B00000, 0xE12FFF1E,
+    0xE2112102, 0x42611000, 0xE032C040, 0x22600000, 0xE0713220, 0x3A00001D, 0xE0713420, 0x3A00000F,
+    0xE1A01301, 0xE0713420, 0xE382233F, 0x3A00000B, 0xE1A01301, 0xE0713420, 0xE382263F, 0x3A000007,
+    0xE1A01301, 0xE0713420, 0xE382293F, 0x21A01301, 0x23822C3F, 0xE2713000, 0x2A00001D, 0x21A01321,
+    0xE07133A0, 0x20400381, 0xE0B22002, 0xE0713320, 0x20400301, 0xE0B22002, 0xE07132A0, 0x20400281,
+    0xE0B22002, 0xE0713220, 0x20400201, 0xE0B22002, 0xE07131A0, 0x20400181, 0xE0B22002, 0xE0713120,
+    0x20400101, 0xE0B22002, 0x2AFFFFEB, 0xE07130A0, 0x20400081, 0xE0B22002, 0xE0501001, 0x31A01000,
+    0xE0A20002, 0xE1B0CFCC, 0x42600000, 0x22611000, 0xE12FFF1E, 0xE1B0CFCC, 0x42600000, 0xE92D4001,
+    0xE3B00000, 0xEBFFFFFE, 0xE8BD8002,
+};
+/// Its call of what a game does about a division by zero
+constexpr u32 DivisionByZero = 548 / 4;
 
 constexpr u64 ProgramId = 0x0004'0000'00F1'5300;
 
@@ -271,6 +317,14 @@ public:
         config.global_monitor = &monitor;
         config.processor_id = 0;
         jit = std::make_unique<Dynarmic::A32::Jit>(config);
+    }
+
+    /// Changes an instruction of the code, as an update of a game or a mod does
+    void Change(u32 address, u32 word) {
+        std::memcpy(&text[address - Code], &word, sizeof(word));
+        std::memcpy(code->GetPtr() + (address - Code), &word, sizeof(word));
+        jit->ClearCache();
+        recompiled->InvalidateCacheRange(address, sizeof(word));
     }
 
     enum class Result { Same, Different, SaysNothing, NoCode };
@@ -507,6 +561,72 @@ TEST_CASE("Recompiled code runs like the JIT", "[.recompiled]") {
     CHECK(no_code * 100 < same);
 }
 
+TEST_CASE("A division that an update changes comes to an end", "[.recompiled]") {
+    Recompiler();
+    const std::filesystem::path folder =
+        std::filesystem::temp_directory_path() / "fusion3ds-recompiled-division";
+    std::filesystem::remove_all(folder);
+    SCOPE_EXIT({ std::filesystem::remove_all(folder); });
+
+    // Behind the division is what it calls when somebody divides by zero: BX lr
+    std::vector<u32> division{std::begin(SignedDivision), std::end(SignedDivision)};
+    const u32 distance = static_cast<u32>(division.size()) - DivisionByZero - 2;
+    division[DivisionByZero] = 0xEB000000 | distance;
+    division.push_back(0xE12FFF1E);
+    // The calls: BL, then MOV r2, r3 and r12 and CMP, because the computer's own division leaves
+    // behind only the result. Before the second is MOV r1, #0, which it leaves to the game's code.
+    const std::vector<u32> calls{0xEBFFFFFE, 0xE3A02000, 0xE3A03000, 0xE3A0C000, 0xE1500001};
+    std::vector<u32> calls_with_zero = calls;
+    calls_with_zero.insert(calls_with_zero.begin(), 0xE3A01000);
+    std::vector<Piece> pieces{{"Division", division, false, false},
+                              {"Division", calls, false, false},
+                              {"Division by zero", calls_with_zero, false, false}};
+    std::vector<u8> kinds;
+    std::vector<u8> code = MakeCode(pieces, kinds);
+    for (const u32 from : {pieces[1].address, pieces[2].address + 4}) {
+        const u32 call = 0xEB000000 | (((pieces[0].address - from - 8) >> 2) & 0xFFFFFF);
+        std::memcpy(&code[from - Code], &call, sizeof(call));
+    }
+
+    const std::string path = Recompile(folder, code);
+    std::string error;
+    const auto library = Fusion::Recomp::Library::Open(path, error);
+    INFO(error);
+    REQUIRE(library);
+    Common::DynamicLibrary opened;
+    REQUIRE(opened.Load(path));
+    const u8* natives = opened.GetSymbol<const u8*>("recomp_natives");
+    REQUIRE(natives);
+
+    Comparison comparison(6, code, kinds, library);
+    const auto run = [&] {
+        int same = 0;
+        for (int i = 0; i < 400; i++) {
+            std::string difference;
+            const auto result = comparison.Run(pieces[1 + i % 2], 0x03000000, true, difference);
+            INFO(difference);
+            REQUIRE(result != Comparison::Result::Different);
+            REQUIRE(result != Comparison::Result::NoCode);
+            same += result == Comparison::Result::Same;
+        }
+        CHECK(same > 300); // In the others sp leads to the code, for example.
+    };
+    run();
+    CHECK(library->Lookup(pieces[0].address));
+    CHECK(*natives == 1);
+
+    // The first instruction, which looks at the signs, becomes one that does the same.
+    comparison.Change(pieces[0].address, 0xE1913000); // ORRS r3, r1, r0 instead of r0, r1
+    run();
+    CHECK_FALSE(library->Lookup(pieces[0].address));
+    CHECK(*natives == 0);
+
+    comparison.Change(pieces[0].address, SignedDivision[0]);
+    run();
+    CHECK(library->Lookup(pieces[0].address));
+    CHECK(*natives == 1);
+}
+
 TEST_CASE("A game that a mod changes much runs without recompiled code", "[.recompiled]") {
     using Fusion::Recomp::Refusal;
     using Fusion::Recomp::ShouldRun;
@@ -571,4 +691,13 @@ TEST_CASE("A game that a mod changes much runs without recompiled code", "[.reco
     write("code.ips", {'P', 'A', 'T', 'C', 'H', 0, 0x10, 0, 0, 4, 1, 2, 3, 4, 'E', 'O', 'F'});
     CHECK(runs());
     CHECK(WhyRefused(ProgramId) == Refusal::None);
+
+    // The same one, but the game got other code since it was recompiled. Recompiling helps then.
+    std::vector<u8> other_code = code;
+    for (std::size_t at = 0; at < other_code.size(); at += 2) {
+        other_code[at] ^= 0x5A;
+    }
+    WriteGame((folder / "random.cxi").string(), other_code);
+    CHECK_FALSE(runs());
+    CHECK(WhyRefused(ProgramId) == Refusal::DoesNotFit);
 }

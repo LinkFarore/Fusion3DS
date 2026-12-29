@@ -81,6 +81,13 @@ FileType GuessFromExtension(const std::string& extension);
  */
 const char* GetFileTypeString(FileType type, bool is_compressed = false, bool is_bundle = false);
 
+/// Fusion3DS: how much of an application's code is a mod of the player
+enum class ModdedCode {
+    None,
+    Patched, ///< The game's code with a patch
+    Whole,   ///< All of it is from a file of the player
+};
+
 /// Interface for loading an application
 class AppLoader : NonCopyable {
 public:
@@ -193,10 +200,10 @@ public:
     /**
      * Fusion3DS: puts the player's patch into code that ReadCode gave, as loading the application
      * does.
-     * @return Whether the code is from a mod, as a whole or in part
+     * @return How much of the code is from a mod
      */
-    virtual bool PatchCode([[maybe_unused]] std::vector<u8>& code) {
-        return false;
+    virtual ModdedCode PatchCode([[maybe_unused]] std::vector<u8>& code) {
+        return ModdedCode::None;
     }
 
     /**

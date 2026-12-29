@@ -5,6 +5,7 @@
 #include <atomic>
 #include <cstdlib>
 #include <filesystem>
+#include <memory>
 #include <mutex>
 #include <set>
 #include <sstream>
@@ -71,9 +72,9 @@ void DeleteReplaced(const std::string& path) {
     }
 }
 
-/// The code an installed update runs, or nothing when the title has no update. `is_modded` tells
-/// whether a mod of the player changes it.
-std::vector<u8> ReadUpdateCode(u64 title_id, bool& is_modded) {
+/// The code an installed update runs, or nothing when the title has no update. It is without the
+/// player's patch, which `container` can put in.
+std::vector<u8> ReadUpdateCode(u64 title_id, std::unique_ptr<FileSys::NCCHContainer>& container) {
     constexpr u64 ApplicationHigh = 0x00040000;
     constexpr u64 UpdateHigh = 0x0004000E;
     std::vector<u8> code;
@@ -85,11 +86,9 @@ std::vector<u8> ReadUpdateCode(u64 title_id, bool& is_modded) {
     if (!FileUtil::Exists(path)) {
         return code;
     }
-    FileSys::NCCHContainer container{path};
-    if (container.LoadSectionExeFS(".code", code) != Loader::ResultStatus::Success) {
+    container = std::make_unique<FileSys::NCCHContainer>(path);
+    if (container->LoadSectionExeFS(".code", code) != Loader::ResultStatus::Success) {
         code.clear();
-    } else {
-        is_modded = container.PatchCode(code);
     }
     return code;
 }
@@ -221,25 +220,31 @@ bool ShouldRun(u64 title_id, Loader::AppLoader& loader) {
         NoteStart(title_id, Refusal::DoesNotFit);
         return false;
     }
-    bool is_modded = false;
-    std::vector<u8> code = ReadUpdateCode(title_id, is_modded);
-    if (code.empty()) {
-        if (loader.ReadCode(code) != Loader::ResultStatus::Success) {
-            // The check while the game runs still finds what does not match.
-            NoteStart(title_id, Refusal::None);
-            return true;
-        }
-        is_modded = loader.PatchCode(code);
+    std::unique_ptr<FileSys::NCCHContainer> update;
+    std::vector<u8> code = ReadUpdateCode(title_id, update);
+    const bool is_updated = !code.empty();
+    if (!is_updated && loader.ReadCode(code) != Loader::ResultStatus::Success) {
+        // The check while the game runs still finds what does not match.
+        NoteStart(title_id, Refusal::None);
+        return true;
     }
+    const std::vector<u8> own_code = code;
+    const Loader::ModdedCode modded = is_updated ? update->PatchCode(code) : loader.PatchCode(code);
+    const auto fits = [&library](u32 stale) { return stale <= library->FunctionCount() / 4; };
     const u32 stale = library->CountStale(code);
-    if (stale > library->FunctionCount() / 4) {
+    if (!fits(stale)) {
+        // A small patch is not the reason when the code does not fit without it either, because
+        // the game got an update since it was recompiled.
+        const bool is_mod =
+            modded == Loader::ModdedCode::Whole ||
+            (modded == Loader::ModdedCode::Patched && fits(library->CountStale(own_code)));
         LOG_WARNING(
             Core_ARM11,
             "{} of {} recompiled functions of {:016X} do not match the game's code{}. It runs "
             "without them{}",
-            stale, library->FunctionCount(), title_id, is_modded ? ", which a mod changes" : "",
-            is_modded ? "" : " until it is recompiled");
-        NoteStart(title_id, is_modded ? Refusal::Mod : Refusal::DoesNotFit);
+            stale, library->FunctionCount(), title_id, is_mod ? ", which a mod changes" : "",
+            is_mod ? "" : " until it is recompiled");
+        NoteStart(title_id, is_mod ? Refusal::Mod : Refusal::DoesNotFit);
         return false;
     }
     NoteStart(title_id, Refusal::None);

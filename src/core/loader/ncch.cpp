@@ -381,7 +381,7 @@ ResultStatus AppLoader_NCCH::ReadCode(std::vector<u8>& buffer) {
     return overlay_ncch->LoadSectionExeFS(".code", buffer);
 }
 
-bool AppLoader_NCCH::PatchCode(std::vector<u8>& code) {
+ModdedCode AppLoader_NCCH::PatchCode(std::vector<u8>& code) {
     return overlay_ncch->PatchCode(code);
 }
 

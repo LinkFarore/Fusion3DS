@@ -160,9 +160,9 @@ gives another last digit or another small number, so they are kept from seeing i
 
 `src/tests/fusion/recompiled_code.cpp` makes a "game" of random instructions, lets the recompiler build it
 like any other, and runs each piece in both: each of the 238 kinds of instructions of `arm11_instructions.inc`
-alone, 2,400 pieces of two to nine instructions, and 2,400 chains of calculations with real numbers that go on
-with each other's results, with seven modes for calculations with real numbers and
-also with too little time to finish. Registers, flags, memory and time have to be the same at the end. It
+alone, 2,400 pieces of two to nine instructions, and 2,400 chains of calculations with real numbers on few
+registers, some of them on a condition or with constants, with seven modes for calculations with real numbers
+and also with too little time to finish. Registers, flags, memory and time have to be the same at the end. It
 takes minutes, so it only runs when it is asked for:
 
     FUSION3DS_RECOMPILER=.../3dsrecomp tests "[.recompiled]"
@@ -186,6 +186,19 @@ game got less of the console's processor than it should. Now a block that is lef
 did not run. FastInterp took the full price for skipped instructions and takes one tick now. This is in the
 recompiled code itself, so **a game that was recompiled with an older version has to be recompiled once** to
 get it. It goes on working as it is.
+
+### A game that changes after it was recompiled
+
+A library knows the code that each of its functions was made from. A function that an update or a mod
+changed hands its address back, and the interpreter runs it. The divisions of the C library have a second
+entry, our own code that lets the computer divide (`natives.rs`), and up to 0.2.0 nothing checked that one:
+it called the changed function, which handed back the address that led to it again, so the game stood still
+with a black picture. This needed an update of the game that was installed after recompiling, changed less
+than a quarter of its functions, and changed a division. Now such an entry belongs to the function that it
+stands for (`Library::Unit::FindOwners`), and while one is changed, all divisions are the game's own.
+
+When a mod with a patch meets a library that does not fit even without the patch, the page of the game says
+to recompile it, and no longer that the mod is the reason (`ShouldRun`).
 
 Counted on a PC over 600 to 1,200 refreshes: Luigi's Mansion: Dark Moon, recompiled with 0.2.0, sent only 723
 draw calls per refresh in its first scene, and the JIT 885. Now both send 885, which costs 16 % more work there.
