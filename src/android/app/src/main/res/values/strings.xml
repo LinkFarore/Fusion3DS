@@ -1144,6 +1144,11 @@
     <string name="picture_choice_apply">Apply</string>
     <string name="picture_choice_done">%1$s is set for all games.</string>
     <string name="settings_not_saved">The settings could not be saved. Is there enough free storage?</string>
+    <string name="whats_new">What\'s New</string>
+    <string name="whats_new_description">What was added or moved in each version.</string>
+    <string name="whats_new_in">New in %1$s</string>
+    <string name="whats_new_show">Show Me</string>
+    <string name="whats_new_all">All Changes</string>
     <string name="home_theme">Home Screen Theme</string>
     <string name="home_theme_description">Choose the look and sound of the app. Two fingers change the size of the tiles.</string>
     <string name="home_themes_colors">Colors</string>

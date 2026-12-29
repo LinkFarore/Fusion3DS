@@ -21,6 +21,7 @@ import androidx.fragment.app.activityViewModels
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
+import androidx.navigation.findNavController
 import androidx.preference.PreferenceManager
 import com.google.android.material.color.MaterialColors
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
@@ -40,8 +41,10 @@ import org.citra.citra_emu.features.settings.model.CitraSettings
 import org.citra.citra_emu.features.updatechecker.UpdateChecker
 import org.citra.citra_emu.fusion.HomeScreen
 import org.citra.citra_emu.fusion.HomeTheme
+import org.citra.citra_emu.fusion.News
 import org.citra.citra_emu.model.Game
 import org.citra.citra_emu.utils.BuildUtil
+import org.citra.citra_emu.utils.DirectoryInitialization
 import org.citra.citra_emu.viewmodel.CompressProgressDialogViewModel
 import org.citra.citra_emu.viewmodel.GamesViewModel
 import org.citra.citra_emu.viewmodel.HomeViewModel
@@ -255,6 +258,11 @@ class GamesFragment : Fragment() {
     override fun onResume() {
         super.onResume()
 
+        // Fusion3DS: the question about an update comes when the player is back from the news
+        if (openNews()) {
+            return
+        }
+
         // Perform update check
         @Suppress("SimplifyBooleanWithConstants", "RedundantSuppression")
         if (!BuildConfig.DEBUG &&
@@ -274,6 +282,25 @@ class GamesFragment : Fragment() {
             }
             homeViewModel.updatePromptShown = true
         }
+    }
+
+    /** Fusion3DS: opens the page "What's New" once after an update. */
+    private fun openNews(): Boolean {
+        if (!News.hasUnseen(requireContext()) ||
+            !DirectoryInitialization.areCitraDirectoriesReady()
+        ) {
+            return false
+        }
+        view?.post {
+            val controller = _binding?.root?.findNavController()
+            if (isResumed && controller?.currentDestination?.id == R.id.gamesFragment) {
+                val directions = GamesFragmentDirections.actionGamesFragmentToWhatsNewFragment(
+                    News.seen(requireContext())
+                )
+                controller.navigate(directions)
+            }
+        }
+        return true
     }
 
     override fun onDestroyView() {

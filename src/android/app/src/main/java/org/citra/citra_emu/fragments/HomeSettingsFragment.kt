@@ -203,6 +203,16 @@ class HomeSettingsFragment : Fragment() {
                 { ThemePicker.show(mainActivity) { addThemes.launch(arrayOf("*/*")) } }
             ),
             HomeSetting(
+                R.string.whats_new,
+                R.string.whats_new_description,
+                R.drawable.ic_whats_new,
+                {
+                    exitTransition = MaterialSharedAxis(MaterialSharedAxis.X, true)
+                    parentFragmentManager.primaryNavigationFragment?.findNavController()
+                        ?.navigate(R.id.action_homeSettingsFragment_to_whatsNewFragment)
+                }
+            ),
+            HomeSetting(
                 R.string.about,
                 R.string.about_description,
                 R.drawable.ic_info_outline,
