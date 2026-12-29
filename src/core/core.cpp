@@ -519,6 +519,7 @@ System::ResultStatus System::Load(Frontend::EmuWindow& emu_window, const std::st
     const Loader::ResultStatus load_result{app_loader->Load(process)};
     if (Loader::ResultStatus::Success != load_result) {
         LOG_CRITICAL(Core, "Failed to load ROM (Error {})!", load_result);
+        process.reset(); // It uses the memory of the console until it ends
         System::Shutdown();
 
         switch (load_result) {

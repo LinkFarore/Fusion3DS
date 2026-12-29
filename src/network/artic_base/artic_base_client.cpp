@@ -44,6 +44,11 @@
 #define closesocket(x) close(x)
 #endif
 
+// Without this, Linux ends a program that writes to a connection that the other side has closed.
+#ifndef MSG_NOSIGNAL
+#define MSG_NOSIGNAL 0
+#endif
+
 namespace Network::ArticBase {
 
 using namespace std::chrono_literals;
@@ -592,6 +597,12 @@ bool Client::SetNonBlock(SocketHolder sockFD, bool nonBlocking) {
         return false;
     }
 #endif
+#ifdef SO_NOSIGPIPE
+    // The way of a Mac for MSG_NOSIGNAL
+    const int no_signal = 1;
+    static_cast<void>(
+        ::setsockopt(sockFD, SOL_SOCKET, SO_NOSIGPIPE, &no_signal, sizeof(no_signal)));
+#endif
     return true;
 }
 
@@ -612,6 +623,10 @@ bool Client::Read(SocketHolder sockFD, void* buffer, size_t size,
             read_bytes = 0;
             break;
         }
+        if (new_read == 0) {
+            // The other side has closed the connection. Nothing comes anymore.
+            return false;
+        }
         if (report_traffic_callback && new_read) {
             report_traffic_callback(new_read);
         }
@@ -626,7 +641,7 @@ bool Client::Write(SocketHolder sockFD, const void* buffer, size_t size,
     auto before = std::chrono::steady_clock::now();
     while (write_bytes != size) {
         int new_written = ::send(sockFD, (const char*)((uintptr_t)buffer + write_bytes),
-                                 (int)(size - write_bytes), 0);
+                                 (int)(size - write_bytes), MSG_NOSIGNAL);
         if (new_written < 0) {
             if (GET_ERRNO == ERRNO(EWOULDBLOCK) &&
                 (timeout == std::chrono::nanoseconds(0) ||
