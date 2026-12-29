@@ -7,10 +7,12 @@
 | [Azahar RF](https://github.com/rfandango/azahar-rf) | The idea and a part of the code for columns in `src/video_core/rasterizer_cache/rasterizer_cache.h` (`FindWholePicture`, `LoadGaps`, `InvalidateRows`) | `097eb75` | GPLv3 or later |
 | [Nunito](https://github.com/googlefonts/nunito), a font | `dist/launcher_themes/fonts`: three weights made from the variable font | `google/fonts`, 2026-12 | SIL Open Font License 1.1, see `OFL.txt` there |
 | [Handheld Color Space Project](https://github.com/Brankale/Handheld-Color-Space-Project) | No code. `tools/look-colors/from_readings.py` worked out the colors of two screens in `src/fusion/gfx/screen_look.cpp` from readings that are there, by pica200, December 21, 2024 | `4099caa` | None is named there. The readings themselves are not in this repository |
+| [libctru](https://github.com/devkitPro/libctru), [citro3d](https://github.com/devkitPro/citro3d), [newlib](https://sourceware.org/newlib/) as devkitPro builds it, the start code of devkitARM ([devkitarm-crtls](https://github.com/devkitPro/devkitarm-crtls)) and GCC's libgcc | No code. Parts of them are in `tools/lantern-isle/lantern-isle.3dsx`, the finished program of our own test scene, which no download has | libctru 2.7.0, citro3d 1.7.1, newlib 4.6.0, devkitarm-crtls 1.2.6, devkitARM r68-1 | zlib (libctru, citro3d), BSD and similar (newlib), MPL 2.0 (devkitarm-crtls), see `tools/lantern-isle/licenses`; GPLv3 with the runtime library exception (libgcc) |
 | Libraries Azahar uses | `externals` | See `.gitmodules` | Each folder has its own |
 
 The pictures and sounds of the launcher's own themes were made for Fusion3DS by the programs in
 `tools/launcher-art` and `src/fusion/launcher/synth.cpp`. Nothing in them comes from another product.
+The pictures in `dist/choice` show our own scene, `tools/lantern-isle`, as Fusion3DS draws it.
 
 Not in this repository, but part of the Windows download:
 

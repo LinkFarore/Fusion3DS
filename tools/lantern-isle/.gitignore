@@ -1,0 +1,8 @@
+!lantern-isle.3dsx
+/build/
+/data/
+/gfx/*.png
+/icon.png
+/source/isle_names.h
+/lantern-isle.elf
+/lantern-isle.smdh

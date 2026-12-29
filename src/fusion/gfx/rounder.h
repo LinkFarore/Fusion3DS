@@ -38,6 +38,11 @@ public:
     /// Called at each refresh of the 3DS's screens, to keep the time in bounds
     void OnRefresh();
 
+    /// The time for each refresh of the screen, in ms. When it takes longer, only longer edges are
+    /// split. Tests change it while no game runs, so that all machines draw the same. Nothing else
+    /// does.
+    static inline float most_time = 4.0f;
+
 private:
     using Point3 = std::array<float, 3>;
     /// Three corners in `vertices`

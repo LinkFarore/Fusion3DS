@@ -6,6 +6,7 @@
 #include <array>
 #include <atomic>
 #include <fstream>
+#include <istream>
 #include <sstream>
 #include <tuple>
 #include <vector>
@@ -105,9 +106,13 @@ int FindButton(std::string name) {
 } // namespace
 
 void ScriptedInput::Install() {
-    Input::RegisterFactory<Input::ButtonDevice>("fusion", std::make_shared<ButtonFactory>());
-    Input::RegisterFactory<Input::AnalogDevice>("fusion", std::make_shared<StickFactory>());
-    Input::RegisterFactory<Input::TouchDevice>("fusion", std::make_shared<TouchFactory>());
+    static const bool registered = [] {
+        Input::RegisterFactory<Input::ButtonDevice>("fusion", std::make_shared<ButtonFactory>());
+        Input::RegisterFactory<Input::AnalogDevice>("fusion", std::make_shared<StickFactory>());
+        Input::RegisterFactory<Input::TouchDevice>("fusion", std::make_shared<TouchFactory>());
+        return true;
+    }();
+    static_cast<void>(registered);
     auto& profile = Settings::values.current_input_profile;
     for (int i = 0; i < Settings::NativeButton::NumButtons; ++i) {
         profile.buttons[i] = fmt::format("engine:fusion,index:{}", i);
@@ -121,9 +126,13 @@ std::string ScriptedInput::Load(const std::string& path) {
     if (!file) {
         return "the script could not be opened";
     }
+    return Read(file);
+}
+
+std::string ScriptedInput::Read(std::istream& script) {
     actions.clear();
     std::string line;
-    for (int number = 1; std::getline(file, line); ++number) {
+    for (int number = 1; std::getline(script, line); ++number) {
         std::istringstream words{line};
         std::string kind;
         u64 frame;

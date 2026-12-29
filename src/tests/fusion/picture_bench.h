@@ -20,7 +20,8 @@ class System;
 
 /// Draws a made-up picture through the real renderers, without a game and without a window on a
 /// screen, and gives back what they drew. The console runs a few words of code of our own that
-/// only wait. Needs a driver for Vulkan or OpenGL, which may be one that draws on the processor.
+/// only wait, or it plays a program that is given to it. Needs a driver for Vulkan or OpenGL, which
+/// may be one that draws on the processor.
 ///
 /// Two ways to get a picture:
 /// - Capture asks for a screenshot. It is drawn by the same functions as a window's picture
@@ -70,13 +71,22 @@ using Drawing = std::vector<Triangle>;
 /// pixels, a disc. width is that of the screen, shift moves some of it like the other eye sees it.
 Drawing MakeDrawing(u32 width, float shift = 0.0f);
 
-/// One console with one renderer. Only one can be there at a time.
+/// A program that the console plays, and the buttons that are pressed meanwhile, as a script (see
+/// Fusion::Headless::ScriptedInput). Each time it is played the same way.
+struct PlayedProgram {
+    std::string path;
+    std::string buttons;
+};
+
+/// One console with one renderer. Only one can be there at a time. All settings that it changes,
+/// and those that ResetSettings names, are again as they were once it is gone.
 class Bench {
 public:
     /// Gives nothing and the reason if there is no driver for it. As long as present_thread is off,
-    /// Vulkan has every picture in the window when a refresh is over. Players have it on.
-    static std::unique_ptr<Bench> Create(Api api, std::string& problem,
-                                         bool present_thread = false);
+    /// Vulkan has every picture in the window when a refresh is over. Players have it on. With a
+    /// program to play, nothing is drawn by hand. Throws std::runtime_error if it does not start.
+    static std::unique_ptr<Bench> Create(Api api, std::string& problem, bool present_thread = false,
+                                         const PlayedProgram* played = nullptr);
     ~Bench();
 
     [[nodiscard]] Core::System& System();
@@ -84,7 +94,7 @@ public:
     /// Lets the renderer notice settings that changed, like the program does after its window
     /// for the settings closed.
     void ApplySettings();
-    /// Gives all settings about the layout, the colors and the look their defaults.
+    /// Gives all settings about the layout, the colors, the look and the effects their defaults.
     void ResetSettings();
 
     /// Has the graphics card draw the pictures of the left eye, the right eye and the lower
@@ -106,8 +116,13 @@ public:
     /// Shows a cross where the stylus points, or none.
     void SetCursor(bool visible, float x = 0.0f, float y = 0.0f);
 
-    /// Has the renderer show a picture, as at the end of each of the console's refreshes.
+    /// Has the renderer show a picture, as at the end of each of the console's refreshes. A program
+    /// plays on until then. Throws std::runtime_error if it stops.
     void Refresh();
+    /// How many refreshes there were since the start
+    [[nodiscard]] u64 Refreshes() const;
+    /// Refreshes until there were so many. PlayTo(239) and Capture give the picture of refresh 240.
+    void PlayTo(u64 refresh);
 
     /// Refreshes and gives back a screenshot with that layout.
     Picture Capture(const Layout::FramebufferLayout& layout);

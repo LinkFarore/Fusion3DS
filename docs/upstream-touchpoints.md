@@ -191,6 +191,7 @@ new Azahar release can be merged by going through this list.
 | `src/citra_qt/CMakeLists.txt` | Builds `tools/look-preview/driver.*` (new) with `fusion_look_preview` | The coming programs that try the first steps and the start need the same |
 | `src/android`: `fusion/WhatsNewEntries.kt` and `res/values/whats_new.xml` (new, made by `tools/whats_new.py`), `fusion/News.kt` | What is new for Android. `News.kt` takes the newest release from there | The same |
 | `tools/README.md` | The checklist for a release names `dist/whats_new` | A release without its texts, or with texts about what is not in it |
+| `src/tests/CMakeLists.txt` | Builds `src/tests/fusion/test_scene.cpp` and the script of buttons of `fusion_headless`, and tells the tests where `tools/lantern-isle` is | Tests of the effects without a game |
 
 Nothing from here is to be submitted to Azahar. Its policy does not accept larger contributions
 written with AI, and parts of Fusion3DS are.
