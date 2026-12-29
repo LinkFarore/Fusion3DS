@@ -16,4 +16,7 @@
     <dimen name="spacing_fab">24dp</dimen>
 
     <dimen name="dialog_margin">20dp</dimen>
+
+    <!-- Fusion3DS: the buttons of the setup lie on its pages where they are wide -->
+    <dimen name="picture_choice_bottom">0dp</dimen>
 </resources>

@@ -1126,6 +1126,24 @@
     <string name="update_check_channel_prerelease">Prerelease</string>
 
     <!-- Fusion3DS -->
+    <string name="picture_choice">Original or Enhanced</string>
+    <string name="picture_choice_description">Games as on a 3DS, or sharper and with extra effects.</string>
+    <string name="picture_choice_question">Original or Enhanced?</string>
+    <string name="picture_original">Original</string>
+    <string name="picture_original_text">Games look as on a 3DS.</string>
+    <string name="picture_original_seen">A house and a fox, with coarse pixels and angular shapes</string>
+    <string name="picture_enhanced">Enhanced</string>
+    <string name="picture_enhanced_text">A higher resolution, smoother motion and models, extra light and shadow. This is more work for the device, and some games may run slower.</string>
+    <string name="picture_enhanced_seen">The same picture, sharp and with shadows</string>
+    <string name="picture_keep">Keep My Settings</string>
+    <string name="picture_keep_text">Your folder already has picture settings. They stay as they are.</string>
+    <string name="picture_choice_new">The effects are new and can be turned off at any time: Options > Original or Enhanced.</string>
+    <string name="picture_choice_pictures">Fusion3DS drew both pictures from a small scene of our own. You only see the smoother motion while you play.</string>
+    <string name="picture_choice_own">You have your own picture settings now. Original or Enhanced replaces them.</string>
+    <string name="picture_choice_games">Games with their own settings keep them.</string>
+    <string name="picture_choice_apply">Apply</string>
+    <string name="picture_choice_done">%1$s is set for all games.</string>
+    <string name="settings_not_saved">The settings could not be saved. Is there enough free storage?</string>
     <string name="home_theme">Home Screen Theme</string>
     <string name="home_theme_description">Choose the look and sound of the app. Two fingers change the size of the tiles.</string>
     <string name="home_themes_colors">Colors</string>

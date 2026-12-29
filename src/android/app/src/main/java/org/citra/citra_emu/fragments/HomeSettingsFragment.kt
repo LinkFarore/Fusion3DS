@@ -36,6 +36,7 @@ import org.citra.citra_emu.features.settings.SettingKeys
 import org.citra.citra_emu.features.settings.ui.SettingsActivity
 import org.citra.citra_emu.features.settings.utils.SettingsFile
 import org.citra.citra_emu.fusion.CrashReport
+import org.citra.citra_emu.fusion.PictureChoiceSheet
 import org.citra.citra_emu.fusion.ThemePicker
 import org.citra.citra_emu.model.Game
 import org.citra.citra_emu.model.HomeSetting
@@ -188,6 +189,12 @@ class HomeSettingsFragment : Fragment() {
                 R.drawable.ic_add,
                 { getGamesDirectory.launch(Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).data) },
                 details = homeViewModel.gamesDir
+            ),
+            HomeSetting(
+                R.string.picture_choice,
+                R.string.picture_choice_description,
+                R.drawable.ic_picture_choice,
+                { PictureChoiceSheet.show(childFragmentManager) }
             ),
             HomeSetting(
                 R.string.home_theme,

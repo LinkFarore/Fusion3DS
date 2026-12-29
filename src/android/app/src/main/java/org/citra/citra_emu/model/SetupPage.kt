@@ -4,6 +4,8 @@
 
 package org.citra.citra_emu.model
 
+import org.citra.citra_emu.databinding.PageSetupChoiceBinding
+
 data class SetupPage(
     val iconId: Int,
     val titleId: Int,
@@ -12,6 +14,8 @@ data class SetupPage(
     val leftAlignedIcon: Boolean,
     val buttonTextId: Int,
     val pageButtons: List<PageButton>? = null,
+    /** Fusion3DS: fills the page with the cards Original and Enhanced, which looks another way */
+    val showChoice: ((PageSetupChoiceBinding) -> Unit)? = null,
     val pageSteps: () -> PageState = { PageState.PAGE_STEPS_UNDEFINED }
 )
 
