@@ -620,7 +620,7 @@
     <string name="abort_button">Avortar</string>
     <string name="continue_button">Continuar</string>
     <string name="system_archive_not_found">El fitxer del sistema no s\'ha trobat</string>
-    <string name="system_archive_not_found_message">Falta %s . Per favor, bolca els teus arxius de sistema.\nSeguir amb l\'emulació podria resultar en diversos problemes i penges.</string>
+    <string name="system_archive_not_found_message">Falta %s.\nSeguir amb l\'emulació podria resultar en diversos problemes i penges.</string>
     <string name="cia_file_not_found">Va fallar la instal·lació. No es va trobar el fitxer CIA.</string>
     <string name="system_archive_general">Un fitxer del sistema</string>
     <string name="save_load_error">Error de guardat/càrrega</string>

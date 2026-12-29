@@ -490,7 +490,7 @@
     <string name="abort_button">中止</string>
     <string name="continue_button">继续</string>
     <string name="system_archive_not_found">未找到系统档案</string>
-    <string name="system_archive_not_found_message">%s 丢失。请转储您的系统档案。\n继续模拟可能会导致错误和崩溃。</string>
+    <string name="system_archive_not_found_message">%s 丢失。\n继续模拟可能会导致错误和崩溃。</string>
     <string name="cia_file_not_found">安装失败。未找到 CIA 文件。</string>
     <string name="system_archive_general">系统档案</string>
     <string name="save_load_error">保存/读取出现错误</string>

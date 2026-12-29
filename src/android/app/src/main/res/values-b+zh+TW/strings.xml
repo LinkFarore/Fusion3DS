@@ -628,7 +628,7 @@
     <string name="abort_button">中止</string>
     <string name="continue_button">繼續</string>
     <string name="system_archive_not_found">未找到系統檔案</string>
-    <string name="system_archive_not_found_message">%s 遺失。請傾印您的系統檔案。\n繼續模擬可能會導致錯誤與當機。</string>
+    <string name="system_archive_not_found_message">%s 遺失。\n繼續模擬可能會導致錯誤與當機。</string>
     <string name="cia_file_not_found">安裝失敗。未找到 CIA 檔案。</string>
     <string name="system_archive_general">系統檔案</string>
     <string name="save_load_error">儲存/讀取出現錯誤</string>

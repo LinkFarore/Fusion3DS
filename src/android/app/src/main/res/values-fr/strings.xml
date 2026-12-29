@@ -620,7 +620,7 @@
     <string name="abort_button">Abandonner</string>
     <string name="continue_button">Continuer</string>
     <string name="system_archive_not_found">Archive système introuvable</string>
-    <string name="system_archive_not_found_message">%s est manquant. Veuillez extraire vos archives système.\nPoursuivre l\'émulation peut entraîner des plantages et des bugs.</string>
+    <string name="system_archive_not_found_message">%s est manquant.\nPoursuivre l\'émulation peut entraîner des plantages et des bugs.</string>
     <string name="cia_file_not_found">Échec de l\'installation. Fichier CIA introuvable.</string>
     <string name="system_archive_general">Une archive système</string>
     <string name="save_load_error">Erreur de sauvegarde/chargement</string>

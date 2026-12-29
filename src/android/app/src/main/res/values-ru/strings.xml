@@ -322,7 +322,7 @@
     <string name="abort_button">Отмена</string>
     <string name="continue_button">Продолжить</string>
     <string name="system_archive_not_found">Системный архив не найден</string>
-    <string name="system_archive_not_found_message">%s отсутствует. Пожалуйста, сделайте копии ваших системных архивов.\nВозобновление эмуляции может привести к сбоям и вылетам.</string>
+    <string name="system_archive_not_found_message">%s отсутствует.\nВозобновление эмуляции может привести к сбоям и вылетам.</string>
     <string name="cia_file_not_found">Ошибка установки. Файл CIA не найден.</string>
     <string name="system_archive_general">Системный архив</string>
     <string name="save_load_error">Ошибка сохранения/загрузки</string>

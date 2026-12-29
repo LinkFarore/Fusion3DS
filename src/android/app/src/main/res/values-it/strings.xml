@@ -616,7 +616,7 @@
     <string name="abort_button">Annulla</string>
     <string name="continue_button">Continua</string>
     <string name="system_archive_not_found">Archivio di Sistema Non Trovato</string>
-    <string name="system_archive_not_found_message">%s è mancante. Fai il dump del tuo archivio di sistema.\nProseguire con l\'emulazione potrebbe causare crash e bug.</string>
+    <string name="system_archive_not_found_message">%s è mancante.\nProseguire con l\'emulazione potrebbe causare crash e bug.</string>
     <string name="cia_file_not_found">Installazione Fallita. File CIA non trovato</string>
     <string name="system_archive_general">Archivio di Sistema</string>
     <string name="save_load_error">Errore nel salvataggio/caricamento</string>

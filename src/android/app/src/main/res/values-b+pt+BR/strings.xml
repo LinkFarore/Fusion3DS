@@ -588,7 +588,7 @@
     <string name="abort_button">Parar</string>
     <string name="continue_button">Continuar</string>
     <string name="system_archive_not_found">Arquivo de Sistema Não Encontrado</string>
-    <string name="system_archive_not_found_message">%sestá faltando. Por favor, descarregue os arquivos do seu sistema.\nContinuar a emulação pode resultar em falhas e bugs.</string>
+    <string name="system_archive_not_found_message">%s está faltando.\nContinuar a emulação pode resultar em falhas e bugs.</string>
     <string name="cia_file_not_found">A Instalação Falhou. O arquivo CIA não foi encontrado.</string>
     <string name="system_archive_general">Um arquivo de sistema</string>
     <string name="save_load_error">Erro ao Salvar/Carregar</string>

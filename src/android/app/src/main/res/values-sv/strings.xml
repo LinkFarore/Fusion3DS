@@ -620,7 +620,7 @@
     <string name="abort_button">Avbryt</string>
     <string name="continue_button">Fortsätt</string>
     <string name="system_archive_not_found">Systemarkiv hittades inte</string>
-    <string name="system_archive_not_found_message">%s saknas. Dumpa dina systemarkiv.\nFortsatt emulering kan resultera i krascher och buggar.</string>
+    <string name="system_archive_not_found_message">%s saknas.\nFortsatt emulering kan resultera i krascher och buggar.</string>
     <string name="cia_file_not_found">Installationen misslyckades. Filen CIA hittades inte.</string>
     <string name="system_archive_general">Ett systemarkiv</string>
     <string name="save_load_error">Spara/läs in-fel</string>

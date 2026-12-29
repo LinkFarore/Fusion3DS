@@ -620,7 +620,7 @@
     <string name="abort_button">Abortar</string>
     <string name="continue_button">Continuar</string>
     <string name="system_archive_not_found">Archivo del sistema no encontrado</string>
-    <string name="system_archive_not_found_message">Falta %s. Por favor, vuelca tus archivos del sistema.\nContinuar con la emulación puede causar cierres inesperados y errores.</string>
+    <string name="system_archive_not_found_message">Falta %s.\nContinuar con la emulación puede causar cierres inesperados y errores.</string>
     <string name="cia_file_not_found">Error de instalación. No se encontró el archivo CIA.</string>
     <string name="system_archive_general">Un archivo del sistema</string>
     <string name="save_load_error">Error al guardar/cargar</string>

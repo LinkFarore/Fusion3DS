@@ -473,7 +473,7 @@
     <string name="abort_button">Abbrechen</string>
     <string name="continue_button">Fortfahren</string>
     <string name="system_archive_not_found">Systemarchiv nicht gefunden</string>
-    <string name="system_archive_not_found_message">%s fehlt. Bitte dumpe dein Systemarchiv.\nDas Fortfahren könnte zu ungewollten Abstürzen oder Problemen führen.</string>
+    <string name="system_archive_not_found_message">%s fehlt.\nDas Fortfahren könnte zu ungewollten Abstürzen oder Problemen führen.</string>
     <string name="cia_file_not_found">Installation fehlgeschlagen. CIA-Datei wurde nicht gefunden.</string>
     <string name="system_archive_general">Ein Systemarchiv</string>
     <string name="save_load_error">Fehler beim Speichern/Laden</string>

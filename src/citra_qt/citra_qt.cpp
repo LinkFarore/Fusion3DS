@@ -4982,8 +4982,9 @@ void GMainWindow::OnCoreError(Core::System::ResultStatus result, std::string det
     bool can_continue = true;
     if (result == Core::System::ResultStatus::ErrorSystemFiles) {
         const QString common_message =
-            tr("%1 is missing. Please <a href='%2'>dump your system archives</a>.<br/>Continuing "
-               "emulation may result in crashes and bugs.")
+            tr("%1 is missing.<br/>If you continue, the game may stop or show faults, so save "
+               "often."
+               "<br/><br/><a href='%2'>More about system files</a>")
                 .replace(QStringLiteral("%2"), QStringLiteral(FUSION3DS_LINK_SYSTEM_FILES));
 
         if (!details.empty()) {

@@ -551,7 +551,7 @@
     <string name="abort_button">Afbryd</string>
     <string name="continue_button">Fortsæt</string>
     <string name="system_archive_not_found">Systemarkiv blev ikke fundet</string>
-    <string name="system_archive_not_found_message">%s mangler. Du skal dumpe dine systemarkiver.\nFortsat emulering kan resultere i nedbrud og fejl.</string>
+    <string name="system_archive_not_found_message">%s mangler.\nFortsat emulering kan resultere i nedbrud og fejl.</string>
     <string name="cia_file_not_found">Installation mislykkedes. CIA-fil blev ikke fundet.</string>
     <string name="system_archive_general">Et systemarkiv</string>
     <string name="save_load_error">Gem/indlæs fejl</string>

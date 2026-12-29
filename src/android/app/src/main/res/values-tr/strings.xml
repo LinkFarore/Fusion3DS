@@ -454,7 +454,7 @@
     <string name="abort_button">İptal et</string>
     <string name="continue_button">Devam et</string>
     <string name="system_archive_not_found">Sistem Arşivi Bulunamadı</string>
-    <string name="system_archive_not_found_message">%seksik. Lütfen sistem arşivlerinizi indirin.\nEmülasyona devam etmek çökmelere ve hatalara neden olabilir.</string>
+    <string name="system_archive_not_found_message">%s eksik.\nEmülasyona devam etmek çökmelere ve hatalara neden olabilir.</string>
     <string name="cia_file_not_found">Kurulum Başarısız. CIA dosyası bulunamadı.</string>
     <string name="system_archive_general">Bir sistem arşivi</string>
     <string name="save_load_error">Kaydetme/yükleme Hatası</string>
