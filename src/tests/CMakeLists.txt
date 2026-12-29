@@ -25,6 +25,7 @@ add_executable(tests
     fusion/picture_bench_gl.cpp
     fusion/picture_bench_vk.cpp
     fusion/picture_bench_window.h
+    fusion/pipeline_queue.cpp
     fusion/screen_look.cpp
     fusion/screen_look_drawing.cpp
     ../fusion/launcher/arrangement.cpp

@@ -40,8 +40,9 @@ public:
 
     GraphicsPipeline* GetPipeline(const PipelineInfo& info);
 
-    /// Waits until the pipelines queued while loading the cache are built
-    void WaitLoadCachedPipelines();
+    /// Fusion3DS: queues the pipelines from the disk that are not built or queued, as after
+    /// CancelAll. Returns how many are not built yet.
+    std::size_t QueueKnownPipelines();
 
     u64 GetProgramID() const {
         return title_id;
@@ -360,6 +361,7 @@ private:
     tsl::robin_map<u64, std::unique_ptr<GraphicsPipeline>, Common::IdentityHash<u64>>
         graphics_pipelines;
     std::unordered_set<u64> known_graphic_pipelines;
+    /// Those from the disk that had to be queued, in the order in which the game needed them first
     std::vector<GraphicsPipeline*> loaded_cached_pipelines;
 };
 

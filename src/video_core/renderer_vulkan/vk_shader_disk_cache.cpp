@@ -251,8 +251,8 @@ GraphicsPipeline* ShaderDiskCache::GetPipeline(const PipelineInfo& info) {
             parent.UseTrivialGeometryShader();
         }
         it.value() = std::make_unique<GraphicsPipeline>(
-            parent.instance, parent.renderpass_cache, info, *parent.driver_pipeline_cache,
-            *parent.pipeline_layout, parent.current_shaders, &parent.pipeline_workers);
+            parent.instance, parent.renderpass_cache, info, parent.driver_pipeline_cache,
+            *parent.pipeline_layout, parent.current_shaders, parent.pipeline_queue, this);
     }
 
     if (known_graphic_pipelines.emplace(hash).second) {
@@ -269,11 +269,13 @@ GraphicsPipeline* ShaderDiskCache::GetPipeline(const PipelineInfo& info) {
     return it.value().get();
 }
 
-void ShaderDiskCache::WaitLoadCachedPipelines() {
+std::size_t ShaderDiskCache::QueueKnownPipelines() {
+    std::erase_if(loaded_cached_pipelines,
+                  [](const GraphicsPipeline* pipeline) { return pipeline->IsDone(); });
     for (GraphicsPipeline* const pipeline : loaded_cached_pipelines) {
-        pipeline->WaitDone();
+        parent.pipeline_queue.Queue(*pipeline, Common::BuildPriority::Later);
     }
-    loaded_cached_pipelines.clear();
+    return loaded_cached_pipelines.size();
 }
 
 ShaderDiskCache::SourceFileCacheVersionHash ShaderDiskCache::GetSourceFileCacheVersionHash() {
@@ -1335,8 +1337,12 @@ bool ShaderDiskCache::InitPLCache(const std::atomic_bool& stop_loading,
                                   const VideoCore::DiskResourceLoadCallback& callback) {
 
     auto cleanup_on_error = [&]() {
+        // Fusion3DS: some of them may be built right now. Without the last line, the ones that were
+        // read before a damaged place would be missing in the new list.
+        parent.pipeline_queue.CancelGroup(this);
         graphics_pipelines.clear();
         loaded_cached_pipelines.clear();
+        known_graphic_pipelines.clear();
     };
 
     LOG_INFO(Render_Vulkan, "Loading PL disk shader cache for title {:016X}", title_id);
@@ -1469,11 +1475,11 @@ bool ShaderDiskCache::InitPLCache(const std::atomic_bool& stop_loading,
 
             auto [it_pl, _] = graphics_pipelines.try_emplace(pl_hash_opt);
             it_pl.value() = std::make_unique<GraphicsPipeline>(
-                parent.instance, parent.renderpass_cache, info, *parent.driver_pipeline_cache,
-                *parent.pipeline_layout, shaders, &parent.pipeline_workers);
+                parent.instance, parent.renderpass_cache, info, parent.driver_pipeline_cache,
+                *parent.pipeline_layout, shaders, parent.pipeline_queue, this);
 
             // The cached shaders are compiled above, so a pipeline that is not built yet was queued
-            if (!it_pl.value()->TryBuild(false)) {
+            if (!it_pl.value()->TryBuild(Common::BuildPriority::Later)) {
                 loaded_cached_pipelines.push_back(it_pl.value().get());
             }
 

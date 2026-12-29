@@ -4,8 +4,8 @@
 
 #pragma once
 
+#include "common/build_queue.h"
 #include "common/hash.h"
-#include "common/thread_worker.h"
 #include "video_core/pica/regs_pipeline.h"
 #include "video_core/pica/regs_rasterizer.h"
 #include "video_core/rasterizer_cache/pixel_format.h"
@@ -21,7 +21,8 @@ public:
     AsyncHandle(bool is_done_ = false) : is_done{is_done_} {}
 
     [[nodiscard]] bool IsDone() noexcept {
-        return is_done.load(std::memory_order::relaxed);
+        // Fusion3DS: with relaxed, a phone may see this before it sees the shader.
+        return is_done.load(std::memory_order::acquire);
     }
 
     void WaitDone() noexcept {
@@ -314,34 +315,44 @@ struct Shader : public Common::AsyncHandle {
     std::string program;
 };
 
-class GraphicsPipeline : public Common::AsyncHandle {
+/// Fusion3DS: a job of a BuildQueue. The driver's cache is read when the build begins, because
+/// another one takes its place when the title changes. The group is the list that it belongs to.
+class GraphicsPipeline final : public Common::BuildJob {
 public:
     explicit GraphicsPipeline(const Instance& instance, RenderManager& renderpass_cache,
-                              const PipelineInfo& info, vk::PipelineCache pipeline_cache,
+                              const PipelineInfo& info,
+                              const vk::UniquePipelineCache& pipeline_cache,
                               vk::PipelineLayout layout, std::array<Shader*, 3> stages,
-                              Common::ThreadWorker* worker);
-    ~GraphicsPipeline();
+                              Common::BuildQueue& queue, const void* group);
+    ~GraphicsPipeline() override;
 
-    bool TryBuild(bool wait_built);
+    /// Has the pipeline built. Returns true if it is done, or if the priority says that the caller
+    /// waits for it with WaitDone.
+    bool TryBuild(Common::BuildPriority priority);
 
-    bool Build(bool fail_on_compile_required = false);
+    /// Returns when it is done. Builds it here if no worker has begun with it.
+    void WaitDone() {
+        queue.WaitFor(*this);
+    }
 
     [[nodiscard]] vk::Pipeline Handle() const noexcept {
         return *pipeline;
     }
 
 private:
+    void Run() override;
+    bool Build(bool fail_on_compile_required);
+
     const Instance& instance;
     RenderManager& renderpass_cache;
-    Common::ThreadWorker* worker;
+    Common::BuildQueue& queue;
 
     vk::UniquePipeline pipeline;
     vk::PipelineLayout pipeline_layout;
-    vk::PipelineCache pipeline_cache;
+    const vk::UniquePipelineCache& pipeline_cache;
 
     PipelineInfo info;
     std::array<Shader*, 3> stages;
-    bool is_pending{};
 };
 
 } // namespace Vulkan

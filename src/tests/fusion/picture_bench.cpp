@@ -286,6 +286,15 @@ void Bench::ApplySettings() {
     impl->system.ApplySettings();
 }
 
+void Bench::RecreateRenderer() {
+    const auto layout = WindowLayout();
+    // It has functions of the driver, which is loaded anew.
+    impl->window->StopWatching();
+    impl->system.GPU().RecreateRenderer(*impl->window, nullptr);
+    impl->window->Watch(impl->system);
+    Resize(layout.width, layout.height);
+}
+
 void Bench::ResetSettings() {
     auto& values = Settings::values;
     const auto reset = [](auto&... settings) { ((settings = settings.GetDefault()), ...); };
