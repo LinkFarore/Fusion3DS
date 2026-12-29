@@ -37,6 +37,8 @@ import org.citra.citra_emu.R
 import org.citra.citra_emu.adapters.SetupAdapter
 import org.citra.citra_emu.databinding.FragmentSetupBinding
 import org.citra.citra_emu.features.settings.model.CitraSettings
+import org.citra.citra_emu.fusion.PictureCards
+import org.citra.citra_emu.fusion.PictureChoice
 import org.citra.citra_emu.model.ButtonState
 import org.citra.citra_emu.model.PageButton
 import org.citra.citra_emu.model.PageState
@@ -66,6 +68,9 @@ class SetupFragment : Fragment() {
 
     private val preferences: SharedPreferences
         get() = PreferenceManager.getDefaultSharedPreferences(CitraApplication.appContext)
+
+    // Fusion3DS: the cards Original and Enhanced
+    private var pictureCards: PictureCards? = null
 
     companion object {
         const val KEY_NEXT_VISIBILITY = "NextButtonVisibility"
@@ -412,6 +417,23 @@ class SetupFragment : Fragment() {
                 }
             )
 
+            // Fusion3DS
+            add(
+                SetupPage(
+                    0,
+                    R.string.picture_choice_question,
+                    0,
+                    0,
+                    false,
+                    0,
+                    showChoice = { page ->
+                        padForCutouts(page.root)
+                        pictureCards = PictureCards(page.choice) { homeViewModel.pictureChoice = it }
+                        showPictureChoice()
+                    }
+                )
+            )
+
             add(
                 SetupPage(
                     R.drawable.ic_check,
@@ -450,6 +472,9 @@ class SetupFragment : Fragment() {
             override fun onPageSelected(position: Int) {
                 super.onPageSelected(position)
                 updateNavigationButtons(position)
+                if (pages[position].showChoice != null) {
+                    showPictureChoice()
+                }
             }
         })
 
@@ -544,7 +569,31 @@ class SetupFragment : Fragment() {
 
     override fun onDestroyView() {
         super.onDestroyView()
+        pictureCards = null
         _binding = null
+    }
+
+    /**
+     * Fusion3DS: the folder can be one from before, with settings of its own. They stay as they are
+     * if the player does not touch a card.
+     */
+    private fun showPictureChoice() {
+        val now = PictureChoice.inFolder() ?: PictureChoice.ORIGINAL
+        val canKeep = now != PictureChoice.ORIGINAL
+        val chosen = homeViewModel.pictureChoice?.takeIf { canKeep || it != PictureChoice.OWN }
+        pictureCards?.show(chosen ?: if (canKeep) PictureChoice.OWN else now, canKeep)
+    }
+
+    /** Fusion3DS: the pages reach below a camera at the side of the screen. */
+    private fun padForCutouts(page: View) {
+        if (resources.getBoolean(R.bool.small_layout)) {
+            return
+        }
+        val insets = ViewCompat.getRootWindowInsets(binding.root)?.getInsets(
+            WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
+        ) ?: return
+        val side = maxOf(insets.left, insets.right)
+        page.updatePadding(left = side, right = side)
     }
 
     private lateinit var pageButtonCallback: SetupCallback

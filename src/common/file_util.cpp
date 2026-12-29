@@ -64,6 +64,7 @@ typedef struct stat file_stat_t;
 #include <cstdlib>
 #include <cstring>
 #include <dirent.h>
+#include <fcntl.h>
 #include <pwd.h>
 #include <unistd.h>
 typedef struct stat file_stat_t;
@@ -500,6 +501,13 @@ bool ReplaceWhole(const std::string& path, std::initializer_list<std::span<const
     written = written && _commit(file.GetFd()) == 0;
 #else
     written = written && fsync(file.GetFd()) == 0;
+#endif
+#ifdef ANDROID
+    // The shared storage of Android cuts a file off when it is full, and says that all went well.
+    // Until these pages are dropped, reading the file back gives what was to be written.
+    if (written) {
+        posix_fadvise(file.GetFd(), 0, 0, POSIX_FADV_DONTNEED);
+    }
 #endif
     written = file.Close() && written;
     if (!written) {

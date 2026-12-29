@@ -17,6 +17,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import org.citra.citra_emu.CitraApplication
 import org.citra.citra_emu.R
 import org.citra.citra_emu.fragments.CitraDirectoryDialogFragment
+import org.citra.citra_emu.fusion.PictureChoice
 import org.citra.citra_emu.utils.GameHelper
 import org.citra.citra_emu.utils.PermissionsHandler
 
@@ -65,6 +66,9 @@ class HomeViewModel : ViewModel() {
     var navigatedToSetup = false
 
     var setupCurrentPage = 0
+
+    /** Fusion3DS: what the player chose in the setup, which uses it at its end. Null: nothing. */
+    var pictureChoice: PictureChoice? = null
 
     private val _selectedCitraDirectory = MutableLiveData<Uri?>()
     val selectedCitraDirectoryLiveData: LiveData<Uri?> = _selectedCitraDirectory

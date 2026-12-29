@@ -15,6 +15,7 @@ import androidx.recyclerview.widget.RecyclerView
 import com.google.android.material.button.MaterialButton
 import org.citra.citra_emu.R
 import org.citra.citra_emu.databinding.PageSetupBinding
+import org.citra.citra_emu.databinding.PageSetupChoiceBinding
 import org.citra.citra_emu.model.ButtonState
 import org.citra.citra_emu.model.PageState
 import org.citra.citra_emu.model.SetupCallback
@@ -22,16 +23,29 @@ import org.citra.citra_emu.model.SetupPage
 import org.citra.citra_emu.utils.ViewUtils
 
 class SetupAdapter(val activity: AppCompatActivity, val pages: List<SetupPage>) :
-    RecyclerView.Adapter<SetupAdapter.SetupPageViewHolder>() {
-    override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): SetupPageViewHolder {
-        val binding = PageSetupBinding.inflate(LayoutInflater.from(parent.context), parent, false)
+    RecyclerView.Adapter<RecyclerView.ViewHolder>() {
+    // Fusion3DS: one page has cards with pictures
+    override fun getItemViewType(position: Int): Int =
+        if (pages[position].showChoice != null) R.layout.page_setup_choice else R.layout.page_setup
+
+    override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): RecyclerView.ViewHolder {
+        val inflater = LayoutInflater.from(parent.context)
+        if (viewType == R.layout.page_setup_choice) {
+            return ChoicePageViewHolder(PageSetupChoiceBinding.inflate(inflater, parent, false))
+        }
+        val binding = PageSetupBinding.inflate(inflater, parent, false)
         return SetupPageViewHolder(binding)
     }
 
     override fun getItemCount(): Int = pages.size
 
-    override fun onBindViewHolder(holder: SetupPageViewHolder, position: Int) =
-        holder.bind(pages[position])
+    override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int) = when (holder) {
+        is ChoicePageViewHolder -> pages[position].showChoice!!.invoke(holder.binding)
+        else -> (holder as SetupPageViewHolder).bind(pages[position])
+    }
+
+    class ChoicePageViewHolder(val binding: PageSetupChoiceBinding) :
+        RecyclerView.ViewHolder(binding.root)
 
     inner class SetupPageViewHolder(val binding: PageSetupBinding) :
         RecyclerView.ViewHolder(binding.root),

@@ -8,6 +8,7 @@ import android.content.Context
 import android.net.Uri
 import androidx.documentfile.provider.DocumentFile
 import java.io.BufferedReader
+import java.io.ByteArrayOutputStream
 import java.io.FileNotFoundException
 import java.io.IOException
 import java.io.InputStreamReader
@@ -34,6 +35,7 @@ import org.ini4j.Wini
 object SettingsFile {
     const val FILE_NAME_CONFIG = "config"
     const val CUSTOM_DIR_NAME_CONFIG = "custom"
+    private const val GLOBAL_FILE = "$FILE_NAME_CONFIG.ini"
 
     private val allSettings: List<AbstractSetting<*>> by lazy {
         BooleanSetting.values().toList() +
@@ -159,12 +161,9 @@ object SettingsFile {
                 writeSettingToWini(writer, setting, value)
             }
 
-            val outputStream = context.contentResolver.openOutputStream(ini.uri, "wt")
-            writer.store(outputStream)
-            outputStream!!.flush()
-            outputStream.close()
+            store(writer, GLOBAL_FILE)
         } catch (e: Exception) {
-            Log.error("[SettingsFile] File not found: $FILE_NAME_CONFIG.ini: ${e.message}")
+            Log.error("[SettingsFile] Error saving $GLOBAL_FILE: ${e.message}")
             view?.showToastMessage(
                 CitraApplication.appContext
                     .getString(R.string.error_saving, FILE_NAME_CONFIG, e.message),
@@ -194,20 +193,18 @@ object SettingsFile {
     }
 
     /**
-     * Save the per-game overrides to a per-game config file
+     * Save the per-game overrides to a per-game config file. Fusion3DS: returns whether it worked.
      */
 
-    fun saveCustomFile(settings: CitraSettings, view: SettingsActivityView? = null) {
+    fun saveCustomFile(settings: CitraSettings, view: SettingsActivityView? = null): Boolean {
         if (!settings.isPerApp()) {
-            return
+            return false
         }
         if (settings.getAllOverrides().isEmpty()) {
             deletePerAppFile(settings.gameId)
-            return
+            return true
         }
-        val ini = getOrCreatePerAppSettingsFile(settings.gameId!!)
         try {
-            val context: Context = CitraApplication.appContext
             val writer = Wini()
 
             val overrides = settings.getAllOverrides()
@@ -216,49 +213,83 @@ object SettingsFile {
                 writeSettingToWini(writer, descriptor, value)
             }
 
-            val outputStream = context.contentResolver.openOutputStream(ini.uri, "wt")
-            writer.store(outputStream)
-            outputStream?.flush()
-            outputStream?.close()
+            store(writer, customFile(settings.gameId!!))
+            return true
         } catch (e: Exception) {
             Log.error(
                 "[SettingsFile] Error saving custom file for ${settings.gameId}: ${e.message}"
             )
-            view?.onSettingsFileNotFound()
+            view?.showToastMessage(
+                CitraApplication.appContext
+                    .getString(R.string.error_saving, settings.gameId, e.message),
+                false
+            )
+            return false
         }
     }
 
     fun <T> saveSetting(setting: AbstractSetting<T>, settings: CitraSettings) {
         if (settings.hasOverride(setting)) {
             // Currently a per-game setting, keep it that way
-            val ini = getOrCreatePerAppSettingsFile(settings.gameId!!)
-            writeSingleSettingToFile(ini, setting, settings.get(setting))
+            val gameId = settings.gameId!!
+            writeSettingsToFile(
+                findPerAppSettingsFile(gameId),
+                customFile(gameId),
+                mapOf(setting to settings.get(setting))
+            )
         } else {
             // Currently global, save to global file
-            val ini = getSettingsFile(FILE_NAME_CONFIG)
-            writeSingleSettingToFile(ini, setting, settings.getGlobalOrNull(setting))
+            saveGlobalSettings(listOf(setting), settings)
         }
     }
 
-    private fun <T> writeSingleSettingToFile(
-        ini: DocumentFile,
-        setting: AbstractSetting<T>,
-        value: T?
-    ) {
-        try {
-            val context = CitraApplication.appContext
-            val inputStream = context.contentResolver.openInputStream(ini.uri)
-            val writer = if (inputStream != null) Wini(inputStream) else Wini()
-            inputStream?.close()
-            writeSettingToWini(writer, setting, value as Any?)
-            val outputStream = context.contentResolver.openOutputStream(ini.uri, "wt")
-            writer.store(outputStream)
-            outputStream!!.flush()
-            outputStream.close()
-        } catch (e: Exception) {
-            Log.error("[SettingsFile] Error saving setting ${setting.key}: ${e.message}")
+    /**
+     * Fusion3DS: writes the global values of these settings and leaves the rest of the file as it
+     * is. All of them are written or none. Returns whether it worked.
+     */
+    fun saveGlobalSettings(which: List<AbstractSetting<*>>, settings: CitraSettings): Boolean =
+        writeSettingsToFile(
+            getSettingsFile(FILE_NAME_CONFIG),
+            GLOBAL_FILE,
+            which.associateWith { settings.getGlobalOrNull(it) }
+        )
+
+    /** `name` is the file for [store], and `ini` the same one if it is there. */
+    private fun writeSettingsToFile(
+        ini: DocumentFile?,
+        name: String,
+        values: Map<AbstractSetting<*>, Any?>
+    ): Boolean = try {
+        val writer = if (ini == null) {
+            Wini()
+        } else {
+            CitraApplication.appContext.contentResolver.openInputStream(ini.uri).use { Wini(it) }
+        }
+        values.forEach { (setting, value) -> writeSettingToWini(writer, setting, value) }
+        store(writer, name)
+        true
+    } catch (e: Exception) {
+        val keys = values.keys.joinToString { it.key }
+        Log.error("[SettingsFile] Error saving $keys in $name: ${e.message}")
+        false
+    }
+
+    private fun customFile(gameId: String) = "$CUSTOM_DIR_NAME_CONFIG/$gameId.ini"
+
+    /**
+     * Fusion3DS: a full storage must not leave half a file, which would be read as settings that
+     * are not set. So the whole text is made first, and the file is replaced or stays as it is.
+     */
+    private fun store(writer: Wini, name: String) {
+        val text = ByteArrayOutputStream()
+        writer.store(text)
+        if (!replace(name, text.toByteArray())) {
+            throw IOException("could not be written")
         }
     }
+
+    /** `name` is seen from the folder of the settings. */
+    private external fun replace(name: String, data: ByteArray): Boolean
 
     @Suppress("UNCHECKED_CAST")
     private fun <T> writeSettingToWini(writer: Wini, descriptor: AbstractSetting<T>, value: Any?) {
@@ -292,16 +323,6 @@ object SettingsFile {
         val configDir = root?.findFile(FILE_NAME_CONFIG) ?: return null
         val customDir = configDir.findFile(CUSTOM_DIR_NAME_CONFIG) ?: return null
         return customDir.findFile("$gameId.ini")
-    }
-
-    private fun getOrCreatePerAppSettingsFile(gameId: String): DocumentFile {
-        val root = DocumentFile.fromTreeUri(CitraApplication.appContext, Uri.parse(userDirectory))!!
-        val configDir = root.findFile(FILE_NAME_CONFIG) ?: root.createDirectory(FILE_NAME_CONFIG)!!
-        val customDir =
-            configDir.findFile(CUSTOM_DIR_NAME_CONFIG)
-                ?: configDir.createDirectory(CUSTOM_DIR_NAME_CONFIG)!!
-        return customDir.findFile("$gameId.ini")
-            ?: customDir.createFile("*/*", "$gameId.ini")!!
     }
 
     fun deletePerAppFile(gameId: String?) {

@@ -188,7 +188,7 @@
     <string name="setup_system_files">System Files</string>
     <string name="setup_system_files_description">Perform system file operations such as installing system files or booting the Home Menu</string>
     <string name="setup_tool_connect">Connect to Artic Setup Tool</string>
-    <string name="setup_system_files_preamble"><![CDATA[Fusion3DS needs console unique data and firmware files from a real console to be able to use some of its features. Such files and data can be set up with the <a href=https://github.com/azahar-emu/ArticSetupTool>Artic Setup Tool</a>.<br>Notes:<ul><li><b>This operation will install console unique data to Fusion3DS, do not share your user or nand folders after performing the setup process!</b></li><li>While doing the setup process, Fusion3DS will link to the console running the setup tool. You can unlink the console later from the System Files tab in the emulator options menu.</li><li>Do not go online with both Fusion3DS and your 3DS console at the same time after setting up system files, as this could cause issues.</li><li>Old 3DS setup is needed for the New 3DS setup to work (setting up both is recommended).</li><li>Both setup modes will work regardless of the model of the console running the setup tool.</li></ul>]]></string>
+    <string name="setup_system_files_preamble"><![CDATA[Most games run without any files from a console. A few games and the HOME Menu need some of the system files of a 3DS. Fusion3DS comes with none of them.<br><br>In this version they cannot be set up from your console. That needs keys which Fusion3DS does not have, so the Artic Setup Tool does not work with it. The button below only tells what is missing and changes nothing.<br><br><a href=https://github.com/LinkFarore/Fusion3DS/blob/HEAD/docs/system-files.md>More about system files</a><br>]]></string>
     <string name="setup_system_files_detect">Fetching current system files status, please wait...</string>
     <string name="delete_system_files">Unlink Console Unique Data</string>
     <string name="delete_system_files_description"><![CDATA[This action will unlink your real console from Fusion3DS, with the following consequences:<br><ul><li>Your OTP, SecureInfo and LocalFriendCodeSeed will be removed from Fusion3DS.</li><li>Your friend list will reset and you will be logged out of your NNID/PNID account.</li><li>System files and eshop titles obtained through Fusion3DS will become inaccessible until the same console is linked again using the setup tool (save data will not be lost).</li></ul><br>Continue?]]></string>
@@ -1126,6 +1126,32 @@
     <string name="update_check_channel_prerelease">Prerelease</string>
 
     <!-- Fusion3DS -->
+    <string name="picture_choice">Original or Enhanced</string>
+    <string name="picture_choice_description">Games as on a 3DS, or sharper and with extra effects.</string>
+    <string name="picture_choice_question">Original or Enhanced?</string>
+    <string name="picture_original">Original</string>
+    <string name="picture_original_text">Games look as on a 3DS.</string>
+    <string name="picture_original_seen">A house and a fox, with coarse pixels and angular shapes</string>
+    <string name="picture_enhanced">Enhanced</string>
+    <string name="picture_enhanced_text">A higher resolution, smoother motion and models, extra light and shadow. This is more work for the device, and some games may run slower.</string>
+    <string name="picture_enhanced_seen">The same picture, sharp and with shadows</string>
+    <string name="picture_keep">Keep My Settings</string>
+    <string name="picture_keep_text">Your folder already has picture settings. They stay as they are.</string>
+    <string name="picture_choice_new">The effects are new and can be turned off at any time: Options > Original or Enhanced.</string>
+    <string name="picture_choice_pictures">Fusion3DS drew both pictures from a small scene of our own. You only see the smoother motion while you play.</string>
+    <string name="picture_choice_own">You have your own picture settings now. Original or Enhanced replaces them.</string>
+    <string name="picture_choice_games">Games with their own settings keep them.</string>
+    <string name="picture_choice_apply">Apply</string>
+    <string name="picture_choice_done">%1$s is set for all games.</string>
+    <string name="settings_not_saved">The settings could not be saved. Is there enough free storage?</string>
+    <string name="slow_game">This game runs slowly, at about %1$d%% of its speed. The effects of Enhanced may be the reason.</string>
+    <string name="slow_game_turn_off">Turn Off for This Game</string>
+    <string name="slow_game_done">The effects are off for this game.</string>
+    <string name="whats_new">What\'s New</string>
+    <string name="whats_new_description">What was added or moved in each version.</string>
+    <string name="whats_new_in">New in %1$s</string>
+    <string name="whats_new_show">Show Me</string>
+    <string name="whats_new_all">All Changes</string>
     <string name="home_theme">Home Screen Theme</string>
     <string name="home_theme_description">Choose the look and sound of the app. Two fingers change the size of the tiles.</string>
     <string name="home_themes_colors">Colors</string>

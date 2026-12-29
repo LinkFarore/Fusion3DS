@@ -25,6 +25,7 @@ val abiFilter = listOf("arm64-v8a", "x86_64")
 
 val downloadedJniLibsPath = "${layout.buildDirectory.get().asFile.path}/downloadedJniLibs"
 val launcherAssets = layout.buildDirectory.dir("launcherAssets")
+val choicePictures = layout.buildDirectory.dir("choicePictures")
 
 android {
     namespace = "org.citra.citra_emu"
@@ -196,6 +197,7 @@ android {
             // Set up path for downloaded native libraries
             jniLibs.srcDir(downloadedJniLibsPath)
             assets.srcDir(launcherAssets)
+            res.srcDir(choicePictures)
         }
     }
 }
@@ -258,8 +260,18 @@ val copyLauncherThemes = tasks.register<Sync>("copyLauncherThemes") {
     into(launcherAssets.map { it.dir("launcher_themes") })
 }
 
+// Fusion3DS: the pictures on the cards "Original" and "Enhanced"
+val copyChoicePictures = tasks.register<Sync>("copyChoicePictures") {
+    from("../../../dist/choice") {
+        include("original.jpg", "enhanced_android.jpg")
+        rename { "choice_$it" }
+    }
+    into(choicePictures.map { it.dir("drawable-nodpi") })
+}
+
 tasks.named("preBuild") {
     dependsOn(copyLauncherThemes)
+    dependsOn(copyChoicePictures)
     dependsOn(unzipVulkanValidationLayers)
 }
 

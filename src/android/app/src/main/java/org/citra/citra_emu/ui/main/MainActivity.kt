@@ -55,6 +55,7 @@ import org.citra.citra_emu.fragments.GrantMissingFilesystemPermissionFragment
 import org.citra.citra_emu.fragments.GrantMissingLanPermissionFragment
 import org.citra.citra_emu.fragments.SelectUserDirectoryDialogFragment
 import org.citra.citra_emu.fusion.HomeScreen
+import org.citra.citra_emu.fusion.PictureChoice
 import org.citra.citra_emu.utils.BuildUtil
 import org.citra.citra_emu.utils.CiaInstallWorker
 import org.citra.citra_emu.utils.CitraDirectoryHelper
@@ -79,6 +80,7 @@ class MainActivity :
 
     companion object {
         const val KEY_SETUP_CURRENT_PAGE = "SetupCurrentPage"
+        const val KEY_PICTURE_CHOICE = "PictureChoice"
 
         /** Fusion3DS: the page of the navigation bar to open first */
         const val EXTRA_PAGE = "Page"
@@ -195,6 +197,7 @@ class MainActivity :
     override fun onSaveInstanceState(outState: Bundle) {
         // Save the user's current game state.
         outState.putInt(KEY_SETUP_CURRENT_PAGE, homeViewModel.setupCurrentPage)
+        outState.putString(KEY_PICTURE_CHOICE, homeViewModel.pictureChoice?.name)
 
         // Always call the superclass so it can save the view hierarchy state.
         super.onSaveInstanceState(outState)
@@ -304,6 +307,8 @@ class MainActivity :
         (binding.navigationView as NavigationBarView).setupWithNavController(navController)
         SettingsFile.loadGlobalSettings(CitraSettings.activeSettings)
         GamepadHelper.migrateGamepadSharedPrefsToActiveSettings()
+        // Fusion3DS
+        homeViewModel.pictureChoice?.let { PictureChoice.apply(this, it) }
     }
 
     private fun setUpNavigation(savedInstanceState: Bundle?, navController: NavController) {
@@ -315,6 +320,8 @@ class MainActivity :
 
         if (firstTimeSetup && !homeViewModel.navigatedToSetup) {
             homeViewModel.setupCurrentPage = savedInstanceState?.getInt(KEY_SETUP_CURRENT_PAGE) ?: 0
+            homeViewModel.pictureChoice = savedInstanceState?.getString(KEY_PICTURE_CHOICE)
+                ?.let { PictureChoice.valueOf(it) }
             navController.navigate(R.id.firstTimeSetupFragment)
             homeViewModel.navigatedToSetup = true
         } else {

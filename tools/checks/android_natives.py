@@ -24,6 +24,7 @@ types = {
     "Float": "jfloat",
     "Double": "jdouble",
     "String": "jstring",
+    "ByteArray": "jbyteArray",
     "ShortArray": "jshortArray",
     "IntArray": "jintArray",
     "LongArray": "jlongArray",

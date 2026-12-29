@@ -167,7 +167,6 @@
     <string name="setup_system_files">系統檔案</string>
     <string name="setup_system_files_description">執行系統檔案操作，如安裝系統檔案或啟動 HOME 選單</string>
     <string name="setup_tool_connect">連線到 Artic 設定工具</string>
-    <string name="setup_system_files_preamble"><![CDATA[Fusion3DS 需要來自真實掌機的獨有資料和韌體檔案才能使用其部分功能。此類檔案和資料可透過 <a href=https://github.com/azahar-emu/ArticSetupTool>Artic 設定工具</a>進行設定。<br>注意：<ul><li><b>此操作會將掌機獨有資料安裝到 Fusion3DS，執行設定過程後請勿共享您的使用者或 nand 資料夾！</b></li><li>在執行設定過程時，Fusion3DS 將關聯到執行設定工具的掌機。您可以隨時從模擬器配置選單的“系統檔案”分頁標籤中取消關聯掌機。</li><li>設定系統檔案後，請勿同時使用 Fusion3DS 和 3DS 掌機連線上網，因為這可能會導致問題。</li><li>New 3DS 設定需要先進行舊版 3DS 設定才能運作（建議兩種設定模式都執行）。</li><li>無論執行設定工具的掌機型號如何，兩種設定模式均可運作。</li></ul>]]></string>
     <string name="setup_system_files_detect">正在獲取當前系統檔案狀態，請稍候...</string>
     <string name="delete_system_files">取消關聯掌機獨有資料</string>
     <string name="delete_system_files_description"><![CDATA[此操作將取消您真實掌機與 Fusion3DS 的關聯，並產生以下後果：<br><ul><li>您的 OTP、SecureInfo 和 LocalFriendCodeSeed 檔案將從 Fusion3DS 中刪除。</li><li>您的好友清單將被重設，並且登出 NNID/PNID 帳戶。</li><li>透過 Fusion3DS 獲得的系統檔案和 eshop 數位版遊戲軟體將無法存取，直到再次關聯同一掌機（儲存的資料不會遺失）。</ul><br>是否繼續？</li>]]></string>
