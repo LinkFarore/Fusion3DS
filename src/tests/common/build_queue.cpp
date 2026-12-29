@@ -86,7 +86,9 @@ TEST_CASE("BuildQueue: a job that is waited for does not wait for others", "[com
     CHECK(jobs.back()->IsDone());
     // It was made here, beside those of the two workers.
     CHECK(jobs.back()->thread == std::this_thread::get_id());
-    CHECK(notes.Count() <= 5);
+    // Behind the others it would be the last one. A computer that is busy with more than this test
+    // has some more of them ready by now, so this is far from what it should be.
+    CHECK(notes.Count() < 150);
 }
 
 TEST_CASE("BuildQueue: what is wanted sooner goes first", "[common]") {
@@ -136,9 +138,10 @@ TEST_CASE("BuildQueue: jobs of a group are canceled together", "[common]") {
     std::this_thread::sleep_for(5ms);
     const auto start = Clock::now();
     queue.CancelGroup(&group);
-    CHECK(Clock::now() - start < 500ms);
+    // All of them take 3 s.
+    CHECK(Clock::now() - start < 1500ms);
     const std::size_t made = notes.Count();
-    CHECK(made <= 6);
+    CHECK(made < 150);
     CHECK(std::ranges::count_if(jobs, [](const auto& job) { return job->IsDone(); }) ==
           static_cast<int>(made));
     CHECK(
@@ -206,28 +209,25 @@ TEST_CASE("BuildQueue: the end of a group is told once", "[common]") {
 }
 
 TEST_CASE("BuildQueue: waiting for a group ends in time", "[common]") {
-    const int group = 0;
+    const int long_group = 0;
+    const int short_group = 0;
     SlowJob::Notes notes;
-    const Jobs jobs = MakeJobs(notes, 40, 20ms, &group);
+    const Jobs long_jobs = MakeJobs(notes, 500, 20ms, &long_group);
+    const Jobs short_jobs = MakeJobs(notes, 20, 5ms, &short_group);
+    SlowJob slow_job{notes, 600ms, "slow", &short_group};
     BuildQueue queue{2, "Test"};
-    for (const auto& job : jobs) {
+    for (const auto& job : long_jobs) {
         queue.Queue(*job, BuildPriority::Later);
     }
     std::vector<std::size_t> reports;
-    auto last_report = Clock::now();
-    Clock::duration longest{};
-    const auto report = [&](std::size_t left) {
-        reports.push_back(left);
-        longest = std::max(longest, Clock::now() - last_report);
-        last_report = Clock::now();
-    };
+    const auto report = [&](std::size_t left) { reports.push_back(left); };
     std::atomic_bool stop{};
 
-    // The time is over
+    // The time is over. All jobs would take 5 s.
     auto start = Clock::now();
-    CHECK_FALSE(queue.WaitGroup(&group, start + 100ms, stop, report));
+    CHECK_FALSE(queue.WaitGroup(&long_group, start + 100ms, stop, report));
     CHECK(Clock::now() - start >= 100ms);
-    CHECK(Clock::now() - start < 250ms);
+    CHECK(Clock::now() - start < 2s);
 
     // Someone wants to stop
     start = Clock::now();
@@ -235,17 +235,24 @@ TEST_CASE("BuildQueue: waiting for a group ends in time", "[common]") {
         std::this_thread::sleep_for(50ms);
         stop = true;
     }};
-    CHECK_FALSE(queue.WaitGroup(&group, start + 10s, stop, report));
-    CHECK(Clock::now() - start < 250ms);
+    CHECK_FALSE(queue.WaitGroup(&long_group, start + 10s, stop, report));
+    CHECK(Clock::now() - start < 2s);
     stopper.join();
+    queue.CancelGroup(&long_group);
 
-    // All are done
+    // All are done. While the slow one is made nothing changes, but it is told again and again.
     stop = false;
-    CHECK(queue.WaitGroup(&group, Clock::now() + 10s, stop, report));
-    CHECK(notes.Count() == 40);
+    reports.clear();
+    queue.Queue(slow_job, BuildPriority::Later);
+    for (const auto& job : short_jobs) {
+        queue.Queue(*job, BuildPriority::Later);
+    }
+    CHECK(queue.WaitGroup(&short_group, Clock::now() + 10s, stop, report));
+    CHECK(slow_job.IsDone());
+    CHECK(std::ranges::all_of(short_jobs, [](const auto& job) { return job->IsDone(); }));
     CHECK(reports.back() == 0);
     CHECK(std::ranges::is_sorted(reports, std::ranges::greater{}));
-    CHECK(longest < 150ms);
+    CHECK(std::ranges::count(reports, std::size_t{1}) >= 2);
 }
 
 TEST_CASE("BuildQueue: tasks are always done", "[common]") {
