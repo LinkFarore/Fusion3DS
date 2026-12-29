@@ -6,30 +6,23 @@ package org.citra.citra_emu.applets
 
 import androidx.annotation.Keep
 import java.io.Serializable
-import org.citra.citra_emu.NativeLibrary
+import org.citra.citra_emu.activities.EmulationActivity
 import org.citra.citra_emu.fragments.MiiSelectorDialogFragment
+import org.citra.citra_emu.fusion.Question
 
 @Keep
 object MiiSelector {
     lateinit var data: MiiSelectorData
-    val finishLock = Object()
 
-    private fun executeImpl(config: MiiSelectorConfig) {
-        val emulationActivity = NativeLibrary.sEmulationActivity.get()
-        data = MiiSelectorData(0, 0)
+    private fun executeImpl(emulationActivity: EmulationActivity, config: MiiSelectorConfig) {
         val fragment = MiiSelectorDialogFragment.newInstance(config)
-        fragment.show(emulationActivity!!.supportFragmentManager, "mii_selector")
+        fragment.show(emulationActivity.supportFragmentManager, "mii_selector")
     }
 
     @JvmStatic
     fun execute(config: MiiSelectorConfig): MiiSelectorData {
-        NativeLibrary.sEmulationActivity.get()!!.runOnUiThread { executeImpl(config) }
-        synchronized(finishLock) {
-            try {
-                finishLock.wait()
-            } catch (ignored: Exception) {
-            }
-        }
+        data = MiiSelectorData(0, 0)
+        Question.ask { executeImpl(it, config) }
         return data
     }
 

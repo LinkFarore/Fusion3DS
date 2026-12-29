@@ -163,16 +163,19 @@ class GamepadEventHandler(
             Hotkey.TURBO_HOLD.button -> TurboHelper.setTurboEnabled(true, false)
 
             Hotkey.QUICKSAVE.button -> {
-                NativeLibrary.saveState(NativeLibrary.QUICKSAVE_SLOT)
+                val isTaken = NativeLibrary.saveState(NativeLibrary.QUICKSAVE_SLOT)
                 Toast.makeText(
                     context,
-                    context.getString(R.string.saving),
+                    context.getString(if (isTaken) R.string.saving else R.string.save_load_error),
                     Toast.LENGTH_SHORT
                 ).show()
             }
 
             Hotkey.QUICKLOAD.button -> {
                 val wasLoaded = NativeLibrary.loadStateIfAvailable(NativeLibrary.QUICKSAVE_SLOT)
+                if (wasLoaded) {
+                    EmulationLifecycleUtil.onLoadState?.run()
+                }
                 val stringRes = if (wasLoaded) {
                     R.string.loading
                 } else {

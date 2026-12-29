@@ -11,20 +11,19 @@ import java.io.Serializable
 import org.citra.citra_emu.CitraApplication.Companion.appContext
 import org.citra.citra_emu.NativeLibrary
 import org.citra.citra_emu.R
+import org.citra.citra_emu.activities.EmulationActivity
 import org.citra.citra_emu.fragments.KeyboardDialogFragment
 import org.citra.citra_emu.fragments.MessageDialogFragment
+import org.citra.citra_emu.fusion.Question
 import org.citra.citra_emu.utils.Log
 
 @Keep
 object SoftwareKeyboard {
     lateinit var data: KeyboardData
-    val finishLock = Object()
 
-    private fun executeImpl(config: KeyboardConfig) {
-        val emulationActivity = NativeLibrary.sEmulationActivity.get()
-        data = KeyboardData(0, "")
+    private fun executeImpl(emulationActivity: EmulationActivity, config: KeyboardConfig) {
         KeyboardDialogFragment.newInstance(config)
-            .show(emulationActivity!!.supportFragmentManager, KeyboardDialogFragment.TAG)
+            .show(emulationActivity.supportFragmentManager, KeyboardDialogFragment.TAG)
     }
 
     fun handleValidationError(config: KeyboardConfig, error: ValidationError) {
@@ -59,13 +58,8 @@ object SoftwareKeyboard {
             Log.error("Unexpected button config None")
             return KeyboardData(0, "")
         }
-        NativeLibrary.sEmulationActivity.get()!!.runOnUiThread { executeImpl(config) }
-        synchronized(finishLock) {
-            try {
-                finishLock.wait()
-            } catch (ignored: Exception) {
-            }
-        }
+        data = KeyboardData(0, "")
+        Question.ask { executeImpl(it, config) }
         return data
     }
 

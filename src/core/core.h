@@ -172,6 +172,14 @@ public:
         return current_signal != Signal::None;
     }
 
+    /// Fusion3DS: Whether a save state was asked for that is not written yet. RunLoop writes it, or
+    /// gives up after five seconds. Only for the emulation thread, as the second value has no lock.
+    [[nodiscard]] bool IsSaveWaiting() {
+        std::scoped_lock lock{signal_mutex};
+        return current_signal == Signal::Save ||
+               save_state_request_status == SaveStateStatus::SAVING;
+    }
+
     /// Request reset of the system
     void RequestReset(const std::string& chainload = "", std::optional<u8> mem_mode = {}) {
         m_chainloadpath = chainload;

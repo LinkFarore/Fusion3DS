@@ -5,6 +5,8 @@
 #include <algorithm>
 #include <chrono>
 #include <codecvt>
+#include <functional>
+#include <optional>
 #include <thread>
 #include <utility>
 #include <dlfcn.h>
@@ -56,6 +58,8 @@
 #include "jni/camera/ndk_camera.h"
 #include "jni/camera/still_image_camera.h"
 #include "jni/config.h"
+#include "jni/game_loop.h"
+#include "jni/game_runs.h"
 #include "network/announce_multiplayer_session.h"
 
 #ifdef ENABLE_OPENGL
@@ -104,16 +108,17 @@ std::mutex window_mutex;
 std::unique_ptr<PlayTime::PlayTimeManager> play_time_manager;
 jlong ptm_current_title_id = std::numeric_limits<jlong>::max(); // Arbitrary default value
 
-std::atomic<bool> stop_run{true};
-std::atomic<bool> pause_emulation{false};
+// Fusion3DS: which start of a game the app means, and the loop of its thread. The two flags are
+// only read here.
+GameRuns runs;
+GameLoop game_loop{runs};
+const std::atomic<bool>& stop_run = runs.stop;
+const std::atomic<bool>& pause_emulation = runs.pause;
 
-std::mutex paused_mutex;
 std::mutex running_mutex;
-std::condition_variable running_cv;
 
-// Fusion3DS: a menu chose another look while the game is paused. Guarded by paused_mutex.
-bool look_is_new = false;
-// Fusion3DS: the same, but there was nothing to draw on. Guarded by surface_mutex.
+// Fusion3DS: a menu chose another look while the game is paused, but there was nothing to draw on.
+// Guarded by surface_mutex.
 bool look_waits_for_surface = false;
 // Fusion3DS: present_thread has to show a picture although the game is paused.
 std::atomic<bool> present_paused{false};
@@ -200,11 +205,35 @@ static void SetWindow(std::unique_ptr<EmuWindow_Android>& where,
     where.swap(new_window);
 }
 
-/// Fusion3DS: wakes up the emulation thread after stop_run or pause_emulation has changed. With the
-/// lock, it cannot be between its look at them and its sleep.
-static void WakePaused() {
-    { std::scoped_lock lock{paused_mutex}; }
-    running_cv.notify_all();
+/// Fusion3DS: ends a game, or a start of one. Only that one, so it may come late. Its thread writes
+/// the save state that was asked for last and shuts the console down, while the app goes on.
+/// Returns false if the game was not meant, or had not begun. Must not wait for surface_mutex,
+/// which the thread of a game holds as long as it loads.
+static bool StopRun(int run) {
+    const bool had_begun = runs.Stop(run);
+    surface_cv.notify_all();
+    if (!had_begun) {
+        return false;
+    }
+    {
+        std::scoped_lock lock{window_mutex};
+        if (window) {
+            window->StopPresenting();
+        }
+        if (secondary_window) {
+            secondary_window->StopPresenting();
+        }
+    }
+    // The game may stand still, because the app has no window for its pictures any more. If the
+    // lock is taken, it does not.
+    if (std::unique_lock lock{surface_mutex, std::try_to_lock}) {
+        auto& system = Core::System::GetInstance();
+        if (const auto powered_on = system.KeepPoweredOn()) {
+            system.GPU().Renderer().WaitForSurface(false);
+        }
+    }
+    game_loop.Wake();
+    return true;
 }
 
 static void PresentLoop(std::stop_token stop_token) {
@@ -230,11 +259,7 @@ static void PresentLoop(std::stop_token stop_token) {
 
 /// Fusion3DS: wakes up the emulation thread of a paused game, so that it calls RedrawPaused.
 static void WakeForLook() {
-    {
-        std::scoped_lock lock{paused_mutex};
-        look_is_new = true;
-    }
-    running_cv.notify_all();
+    game_loop.WakeForLook();
 }
 
 /// Fusion3DS: shows the picture of a paused game again if a menu chose another look. Only for the
@@ -293,19 +318,38 @@ static bool CheckMicPermission() {
                                                                IDCache::GetRequestMicPermission());
 }
 
-static void WaitForEmulationSurfaces(std::unique_lock<std::recursive_mutex>& surface_lock) {
-    const auto has_surface = [] { return s_surface != nullptr; };
-    surface_cv.wait(surface_lock, has_surface);
+/// Returns false if `goes_on` says so before there is a surface.
+static bool WaitForEmulationSurfaces(std::unique_lock<std::recursive_mutex>& surface_lock,
+                                     const std::function<bool()>& goes_on) {
     // Fusion3DS: when the app comes back to the front, both are on their way. The first one may go
     // again meanwhile. Without the second one the game starts all the same.
-    surface_cv.wait_for(surface_lock, std::chrono::seconds(2),
-                        [] { return s_secondary_surface != nullptr; });
-    surface_cv.wait(surface_lock, has_surface);
+    constexpr auto check_interval = std::chrono::milliseconds(100);
+    std::optional<std::chrono::steady_clock::time_point> first_came;
+    while (goes_on()) {
+        if (!s_surface) {
+            first_came.reset();
+        } else {
+            const auto now = std::chrono::steady_clock::now();
+            if (!first_came) {
+                first_came = now;
+            }
+            if (s_secondary_surface || now - *first_came >= std::chrono::seconds(2)) {
+                return true;
+            }
+        }
+        surface_cv.wait_for(surface_lock, check_interval);
+    }
+    return false;
 }
 
-static Core::System::ResultStatus RunCitra(const std::string& filepath) {
+static Core::System::ResultStatus RunCitra(const std::string& filepath, int run) {
     // Citra core only supports a single running instance
     std::scoped_lock lock(running_mutex);
+
+    // Fusion3DS: the game before may have taken a while to end
+    if (!runs.IsWanted(run)) {
+        return Core::System::ResultStatus::Success;
+    }
 
     LOG_INFO(Frontend, "Fusion3DS starting...");
 
@@ -318,17 +362,21 @@ static Core::System::ResultStatus RunCitra(const std::string& filepath) {
 
     Core::System& system{Core::System::GetInstance()};
 
-    if (!inserted_cartridge.empty()) {
-        system.InsertCartridge(inserted_cartridge);
-    }
-
     // Acquired for the whole window/renderer construction below (and released again once
     // system.Load() has finished setting up the renderer), so that a concurrent
     // surfaceChanged/surfaceDestroyed callback from the UI thread cannot release or replace
     // s_surface/s_secondary_surface while they're still being used.
     std::unique_lock<std::recursive_mutex> surface_lock(surface_mutex);
 
-    WaitForEmulationSurfaces(surface_lock);
+    // Fusion3DS: the player may leave before there is one, and open another game. This one must not
+    // take the windows of that.
+    if (!WaitForEmulationSurfaces(surface_lock, [run] { return runs.IsWanted(run); })) {
+        return Core::System::ResultStatus::Success;
+    }
+
+    if (!inserted_cartridge.empty()) {
+        system.InsertCartridge(inserted_cartridge);
+    }
 
     // We also need to lock the surface mutex when System::Init() is called.
     // This is because save state saving and loading may call System::Init
@@ -349,7 +397,9 @@ static Core::System::ResultStatus RunCitra(const std::string& filepath) {
             // when the player leaves the app. stop_run is still set during the initial boot.
             if (!s_surface || (!s_secondary_surface && !stop_run)) {
                 std::unique_lock<std::recursive_mutex> wait_lock(surface_mutex, std::adopt_lock);
-                WaitForEmulationSurfaces(wait_lock);
+                // It cannot give up, as the renderer would be made without a window. A game that
+                // was stopped meanwhile gets the windows of the next one, and ends then.
+                WaitForEmulationSurfaces(wait_lock, [] { return true; });
                 wait_lock.release();
             }
         } else {
@@ -450,8 +500,19 @@ static Core::System::ResultStatus RunCitra(const std::string& filepath) {
         return load_result;
     }
 
-    stop_run = false;
-    pause_emulation = false;
+    if (!runs.Begin(run)) {
+        TryShutdown();
+        return Core::System::ResultStatus::Success;
+    }
+
+    // Fusion3DS: the player may have left the app meanwhile. The check afterwards is for one who
+    // comes back just now.
+    if (auto* handler = InputManager::NDKMotionHandler(); handler && pause_emulation) {
+        handler->DisableSensors();
+        if (!pause_emulation) {
+            handler->EnableSensors();
+        }
+    }
 
     LoadDiskCacheProgress(VideoCore::LoadCallbackStage::Prepare, 0, 0, "");
 
@@ -461,7 +522,9 @@ static Core::System::ResultStatus RunCitra(const std::string& filepath) {
     system.GPU().Renderer().Rasterizer()->LoadDefaultDiskResources(stop_run,
                                                                    &LoadDiskCacheProgress);
 
-    LoadDiskCacheProgress(VideoCore::LoadCallbackStage::Complete, 0, 0, "");
+    if (!stop_run) {
+        LoadDiskCacheProgress(VideoCore::LoadCallbackStage::Complete, 0, 0, "");
+    }
 
     SCOPE_EXIT({ TryShutdown(); });
 
@@ -473,53 +536,31 @@ static Core::System::ResultStatus RunCitra(const std::string& filepath) {
 
     Fusion::Look::OnShow(&WakeForLook);
 
-    // Start running emulation
-    while (!stop_run) {
-        if (!pause_emulation) {
-            const auto result = system.RunLoop();
-            if (result == Core::System::ResultStatus::Success) {
-                continue;
-            }
-            if (result == Core::System::ResultStatus::ShutdownRequested) {
-                return result; // This also exits the emulation activity
-            } else {
-                auto* handler = InputManager::NDKMotionHandler();
-                if (handler) {
-                    handler->DisableSensors();
-                }
-                if (!HandleCoreError(result, system.GetStatusDetails())) {
-                    // Frontend requests us to abort, return a shutdown request.
-                    return Core::System::ResultStatus::ShutdownRequested;
-                }
-                handler = InputManager::NDKMotionHandler();
-                if (handler) {
-                    handler->EnableSensors();
-                }
-            }
-        } else {
-            // Ensure no audio bleeds out while game is paused
-            const float volume = Settings::values.volume.GetValue();
-            SCOPE_EXIT({ Settings::values.volume = volume; });
-            Settings::values.volume = 0;
-
-            std::unique_lock pause_lock{paused_mutex};
-            const auto goes_on = [] { return !pause_emulation || stop_run; };
-            running_cv.wait(pause_lock, [&] { return goes_on() || look_is_new; });
-            while (!goes_on()) {
-                look_is_new = false;
-                pause_lock.unlock();
-                RedrawPaused();
-                pause_lock.lock();
-                running_cv.wait(pause_lock, [&] { return goes_on() || look_is_new; });
-            }
-            // Fusion3DS: PollEvents takes surface_mutex. surfaceChanged holds that one first.
-            pause_lock.unlock();
-            present_paused = false;
-            window->PollEvents();
+    const auto show_error = [&system](Core::System::ResultStatus result) {
+        auto* handler = InputManager::NDKMotionHandler();
+        if (handler) {
+            handler->DisableSensors();
         }
-    }
+        // False: the player wants the game to end
+        const bool goes_on = HandleCoreError(result, system.GetStatusDetails());
+        handler = InputManager::NDKMotionHandler();
+        if (goes_on && handler && !pause_emulation) {
+            handler->EnableSensors();
+        }
+        return goes_on;
+    };
+    const auto after_pause = [] {
+        present_paused = false;
+        window->PollEvents();
+    };
+    const auto wait_for_window = [&system](bool wait) {
+        if (system.IsPoweredOn()) {
+            system.GPU().Renderer().WaitForSurface(wait);
+        }
+    };
 
-    return Core::System::ResultStatus::Success;
+    // Start running emulation. ShutdownRequested also exits the emulation activity.
+    return game_loop.Run(system, {show_error, &RedrawPaused, after_pause, wait_for_window});
 }
 
 void InitializeGpuDriver(const std::string& hook_lib_dir, const std::string& custom_driver_dir,
@@ -941,9 +982,13 @@ jboolean JNICALL Java_org_citra_citra_1emu_utils_GpuDriverHelper_isAdrenoGpu(JNI
 
 // TODO(xperia64): ensure these cannot be called in an invalid state (e.g. after StopEmulation)
 void Java_org_citra_citra_1emu_NativeLibrary_unPauseEmulation([[maybe_unused]] JNIEnv* env,
-                                                              [[maybe_unused]] jobject obj) {
-    pause_emulation = false;
-    WakePaused();
+                                                              [[maybe_unused]] jobject obj,
+                                                              jint run) {
+    if (!runs.SetPaused(run, false) || stop_run) {
+        // Another game has begun meanwhile, or this one is still loading.
+        return;
+    }
+    game_loop.Wake();
     auto* handler = InputManager::NDKMotionHandler();
     if (handler) {
         handler->EnableSensors();
@@ -951,31 +996,33 @@ void Java_org_citra_citra_1emu_NativeLibrary_unPauseEmulation([[maybe_unused]] J
 }
 
 void Java_org_citra_citra_1emu_NativeLibrary_pauseEmulation([[maybe_unused]] JNIEnv* env,
-                                                            [[maybe_unused]] jobject obj) {
-    pause_emulation = true;
+                                                            [[maybe_unused]] jobject obj,
+                                                            jint run) {
+    if (!runs.SetPaused(run, true) || stop_run) {
+        return;
+    }
     auto* handler = InputManager::NDKMotionHandler();
     if (handler) {
         handler->DisableSensors();
     }
 }
 
-void Java_org_citra_citra_1emu_NativeLibrary_stopEmulation([[maybe_unused]] JNIEnv* env,
-                                                           [[maybe_unused]] jobject obj) {
-    if (stop_run.exchange(true)) {
-        // stop_run was already true
-        return;
-    }
-    pause_emulation = false;
-    {
-        std::scoped_lock lock{window_mutex};
-        if (window) {
-            window->StopPresenting();
-        }
-        if (secondary_window) {
-            secondary_window->StopPresenting();
-        }
-    }
-    WakePaused();
+jint Java_org_citra_citra_1emu_NativeLibrary_prepareRun([[maybe_unused]] JNIEnv* env,
+                                                        [[maybe_unused]] jobject obj) {
+    StopRun(GameRuns::Any);
+    return runs.Prepare();
+}
+
+jboolean Java_org_citra_citra_1emu_NativeLibrary_stopEmulation([[maybe_unused]] JNIEnv* env,
+                                                               [[maybe_unused]] jobject obj,
+                                                               jint run) {
+    return static_cast<jboolean>(StopRun(run));
+}
+
+jboolean Java_org_citra_citra_1emu_NativeLibrary_isRunWanted([[maybe_unused]] JNIEnv* env,
+                                                             [[maybe_unused]] jobject obj,
+                                                             jint run) {
+    return static_cast<jboolean>(runs.IsWanted(run));
 }
 
 jboolean Java_org_citra_citra_1emu_NativeLibrary_isRunning([[maybe_unused]] JNIEnv* env,
@@ -1167,20 +1214,16 @@ jdoubleArray Java_org_citra_citra_1emu_NativeLibrary_getPerfStats(JNIEnv* env,
     return j_stats;
 }
 
-void Java_org_citra_citra_1emu_NativeLibrary_run__Ljava_lang_String_2(JNIEnv* env,
-                                                                      [[maybe_unused]] jobject obj,
-                                                                      jstring j_path) {
+void Java_org_citra_citra_1emu_NativeLibrary_run(JNIEnv* env, [[maybe_unused]] jobject obj,
+                                                 jstring j_path, jint run) {
     const std::string path = GetJString(env, j_path);
 
-    if (!stop_run) {
-        stop_run = true;
-        WakePaused();
-    }
-
-    const Core::System::ResultStatus result{RunCitra(path)};
-    if (result != Core::System::ResultStatus::Success) {
+    const Core::System::ResultStatus result{RunCitra(path, run)};
+    // Fusion3DS: the page of a game that the player has closed is gone, or shows the next game.
+    if (runs.End(run) && result != Core::System::ResultStatus::Success) {
         env->CallStaticVoidMethod(IDCache::GetNativeLibraryClass(),
-                                  IDCache::GetExitEmulationActivity(), static_cast<int>(result));
+                                  IDCache::GetExitEmulationActivity(), run,
+                                  static_cast<jint>(result));
     }
 }
 
@@ -1350,9 +1393,12 @@ jobjectArray Java_org_citra_citra_1emu_NativeLibrary_getSavestateInfo(
     return array;
 }
 
-void Java_org_citra_citra_1emu_NativeLibrary_saveState([[maybe_unused]] JNIEnv* env,
-                                                       [[maybe_unused]] jobject obj, jint slot) {
-    Core::System::GetInstance().SendSignal(Core::System::Signal::Save, slot);
+jboolean Java_org_citra_citra_1emu_NativeLibrary_saveState([[maybe_unused]] JNIEnv* env,
+                                                           [[maybe_unused]] jobject obj,
+                                                           jint slot) {
+    const bool is_taken = Core::System::GetInstance().SendSignal(Core::System::Signal::Save, slot);
+    game_loop.Wake();
+    return static_cast<jboolean>(is_taken);
 }
 
 void Java_org_citra_citra_1emu_NativeLibrary_loadState([[maybe_unused]] JNIEnv* env,

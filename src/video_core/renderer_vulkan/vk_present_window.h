@@ -59,8 +59,9 @@ public:
     /// being loaded. Nobody is told then.
     void TakeNewSurface();
 
-    /// Fusion3DS: for a renderer that ends. Frames that wait for another surface are left out.
-    void StopWaitingForSurface();
+    /// Fusion3DS: whether frames wait for the next surface if there is none. If not, they are left
+    /// out, for a renderer that ends or a game that must not stand still.
+    void WaitForSurface(bool wait);
 
     [[nodiscard]] vk::RenderPass Renderpass() const noexcept {
         return present_renderpass;
@@ -109,7 +110,7 @@ private:
     bool blit_supported;
     bool use_present_thread{true};
     std::atomic<void*> last_render_surface{};
-    bool is_last_surface{}; // Guarded by recreate_surface_mutex
+    bool waits_for_surface{true}; // Guarded by recreate_surface_mutex
 };
 
 } // namespace Vulkan

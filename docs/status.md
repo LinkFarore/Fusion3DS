@@ -1086,6 +1086,45 @@ Back from the cheats goes to the home screen.
 
 Not tested: heat, controllers, other phones and tablets.
 
+### The page of a game, from start to end
+
+Read through in the code for 0.3.0, step by step. Every start of a game has a number
+(`jni/game_runs.h`). Pausing and closing name it, so that a page that comes late cannot hit the next
+game. The app's own thread must not wait for long, as the whole app stands still then.
+
+| What happens | The app's thread | The thread of the game |
+| --- | --- | --- |
+| Start | Once the page is in front and has a surface: gives out the number, closes the game before, hands over the surface and starts the thread. Only the surface may have to wait, for a game or a save state that is just being loaded | Waits until the game before has ended, then for the surface, without a limit. It looks ten times a second whether it is still wanted. Then up to 2 s for the second surface |
+| Home before there is a surface | Starts nothing. If the thread is there already, it goes on waiting | Waits until the player comes back, or closes the game |
+| Home while the game loads | Marks the game as paused. Taking the surface away waits for the end of the load, but not for the shaders | Loads to the end and begins paused, without sound |
+| Home while a save state loads | The same | Waits for the next surface, without a limit |
+| Home or another app while the game runs | Pauses it, takes the surface away | Sleeps. If it had a question or an error to show, that waits for the page |
+| Turning the device | The same as Home and coming back, on a new page with the same fragment. The screen cannot turn before the game has loaded | Sleeps until the new page is in front |
+| Back | Opens and closes the menu. While the game loads: nothing | Goes on |
+| Android destroys the page, but not the app ("Don't keep activities") | The new page knows the number from the old one, and takes over the game, its menu and a question that is open | Sleeps until then, without a limit |
+| Android ends the app | The game is gone, with all that was not saved. The page starts it again, or the second one if two were opened on it | |
+| Another game is opened from outside while one runs, loads or ends | The same as at every start. On the same page, or on a new one if something else was on top or another app opened it. The old page closes when the player comes back to it | The old one ends as after Close Game. If it is loading, it does that to the end first, as nothing can interrupt it. The new one waits for that |
+| The same game is opened again | Goes on with it. If it is over by now, because of another game or an error, it starts again | Goes on |
+| Close Game | Marks it as closed, wakes its thread and closes the page. Taking the surface away waits for a load that is under way | Writes a save state that was asked for, then shuts the console down |
+| Close Game while a save state waits for a file that the game reads or writes | The same | Lets the game go on for that, without sound or pictures, for 5 s at the most. If it fails, a short message says so |
+| Quick save, or Save State, while paused | Wakes the thread | Writes it and sleeps again. If it has to wait for a file, the game goes on for that long, without sound |
+| Quick load, or Load State, while paused | Ends the pause | Loads it and goes on |
+| The game ends by itself, or with an error | Closes the page or shows the error, at the latest when the page is in front again | Shuts the console down first |
+
+`src/tests/core/savestate.cpp` and `src/tests/fusion/game_runs.cpp` run the thread's loop and the numbers.
+The rest is only read and compiled, not tried on a phone or in BlueStacks yet.
+
+- What was wrong in 0.2.0: a save state asked for in a pause was written when the game went on, and never
+  if it was closed instead. Close Game right after Save State could lose it. After "Don't keep activities"
+  the menu had no game, and a page that Android destroyed late closed the next one. A game that
+  was closed or left while it loaded began all the same. A question that nobody could answer any more
+  held up every game after it.
+- Known limit: a save state after Close Game is written while the app already shows its list. If the app is
+  ended hard in that moment, it is lost.
+- Known limit: a game that the player had paused goes on after turning the device or coming back.
+- `tools/checks/android_natives.py` compares the native functions in Kotlin with those in C++. The app builds
+  without a word if they differ, and stops at the first call.
+
 ## Overlay layout
 
 View > Screen Layout > **Overlay** fills the window with one screen and shows the other small on top of

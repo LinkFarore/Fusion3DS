@@ -17,6 +17,7 @@ add_executable(tests
     core/savestate.cpp
     core/test_console.h
     fusion/console_setup.cpp
+    fusion/game_runs.cpp
     fusion/import_folder.cpp
     fusion/launcher_arrangement.cpp
     fusion/launcher_files.cpp
@@ -52,6 +53,9 @@ add_executable(tests
     ../fusion/news/news.h
     ../fusion/presets/presets.cpp
     ../fusion/presets/presets.h
+    ../android/app/src/main/jni/game_loop.cpp
+    ../android/app/src/main/jni/game_loop.h
+    ../android/app/src/main/jni/game_runs.h
     precompiled_headers.h
     audio_core/hle/hle.cpp
     audio_core/hle/source.cpp
@@ -106,6 +110,8 @@ endif()
 target_link_libraries(tests PRIVATE citra_common citra_core video_core audio_core fusion_import)
 target_link_libraries(tests PRIVATE ${PLATFORM_LIBRARIES} catch2 cryptopp json-headers lodepng nihstro-headers Threads::Threads)
 target_include_directories(tests PRIVATE $<TARGET_PROPERTY:video_core,BINARY_DIR>/host_shaders/include)
+# The parts of the Android app that know nothing about Android
+target_include_directories(tests PRIVATE ../android/app/src/main)
 
 if (ENABLE_VULKAN)
     target_link_libraries(tests PRIVATE glslang glslang-default-resource-limits vulkan-headers vma)

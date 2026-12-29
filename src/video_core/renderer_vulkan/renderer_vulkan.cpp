@@ -139,10 +139,9 @@ RendererVulkan::RendererVulkan(Core::System& system, Pica::PicaCore& pica_,
 RendererVulkan::~RendererVulkan() {
     vk::Device device = instance.GetDevice();
     scheduler.Finish();
-    main_present_window.StopWaitingForSurface();
+    WaitForSurface(false);
     main_present_window.WaitPresent();
     if (secondary_present_window_ptr) {
-        secondary_present_window_ptr->StopWaitingForSurface();
         secondary_present_window_ptr->WaitPresent();
     }
     device.waitIdle();
@@ -1589,6 +1588,13 @@ void RendererVulkan::NotifySurfaceChanged(bool is_second_window) {
         }
     } else {
         main_present_window.NotifySurfaceChanged();
+    }
+}
+
+void RendererVulkan::WaitForSurface(bool wait) {
+    main_present_window.WaitForSurface(wait);
+    if (secondary_present_window_ptr) {
+        secondary_present_window_ptr->WaitForSurface(wait);
     }
 }
 

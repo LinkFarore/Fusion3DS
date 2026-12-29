@@ -12,6 +12,7 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.content.SharedPreferences
 import android.content.res.Configuration
+import android.net.Uri
 import android.os.BatteryManager
 import android.os.Build
 import android.os.Bundle
@@ -33,6 +34,7 @@ import android.widget.PopupMenu
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
+import androidx.appcompat.app.AlertDialog
 import androidx.coordinatorlayout.widget.CoordinatorLayout
 import androidx.core.content.res.ResourcesCompat
 import androidx.core.view.ViewCompat
@@ -71,9 +73,11 @@ import org.citra.citra_emu.features.settings.model.CitraSettings
 import org.citra.citra_emu.features.settings.model.IntSetting
 import org.citra.citra_emu.features.settings.ui.SettingsActivity
 import org.citra.citra_emu.features.settings.utils.SettingsFile
+import org.citra.citra_emu.fusion.Question
 import org.citra.citra_emu.model.Game
 import org.citra.citra_emu.utils.DirectoryInitialization
 import org.citra.citra_emu.utils.DirectoryInitialization.DirectoryInitializationState
+import org.citra.citra_emu.utils.DiskShaderCacheProgress
 import org.citra.citra_emu.utils.EmulationLifecycleUtil
 import org.citra.citra_emu.utils.EmulationMenuSettings
 import org.citra.citra_emu.utils.GameHelper
@@ -106,12 +110,32 @@ class EmulationFragment :
     private val emulationViewModel: EmulationViewModel by activityViewModels()
     private val activeSettings get() = CitraSettings.activeSettings
 
-    private val onPause = Runnable { togglePause() }
+    private val onPause = Runnable {
+        // Fusion3DS: there can be a second page behind this one
+        if (isResumed) {
+            togglePause()
+        }
+    }
     private val onShutdown = Runnable { emulationState.stop() }
     private val onFastForward = Runnable { showFastForward() }
 
-    // Only used if a game is passed through intent on google play variant
-    private var gameFd: Int? = null
+    // Fusion3DS: a paused game goes on after loading a save state. The player saw nothing of it.
+    private val onLoadState = Runnable {
+        if (emulationState.isPaused) {
+            togglePause()
+        }
+    }
+
+    /** Fusion3DS: the question whether to close the game */
+    private var exitDialog: AlertDialog? = null
+
+    /** Fusion3DS: which start of a game this page shows. 0: it did not start, or was closed. */
+    val run: Int
+        get() = if (!::emulationState.isInitialized || emulationState.isClosed) {
+            0
+        } else {
+            emulationState.run
+        }
 
     override fun onAttach(context: Context) {
         super.onAttach(context)
@@ -140,9 +164,12 @@ class EmulationFragment :
         game = resolvedGame
 
         // A cached fd:// path points at a descriptor the activity already closed, so open a live one
+        // Fusion3DS: a game that goes on has its own
+        val runToShow = emulationActivity.runToShow
+        val uri = GameHelper.getLaunchUri(requireActivity().intent)
         var launchPath = game.path
-        if (launchPath.startsWith("fd://")) {
-            val uri = GameHelper.getLaunchUri(requireActivity().intent)
+        var gameFd: Int? = null
+        if (runToShow == 0 && launchPath.startsWith("fd://")) {
             gameFd = uri?.let {
                 requireContext().contentResolver.openFileDescriptor(it, "r")?.detachFd()
             }
@@ -156,11 +183,13 @@ class EmulationFragment :
         val insertedCartridge = preferences.getString("insertedCartridge", "")
         NativeLibrary.setInsertedCartridge(insertedCartridge ?: "")
 
-        Log.info("[EmulationFragment] Starting application " + launchPath)
+        if (runToShow == 0) {
+            Log.info("[EmulationFragment] Starting application " + launchPath)
+        }
 
         // So this fragment doesn't restart on configuration changes; i.e. rotation.
         retainInstance = true
-        emulationState = EmulationState(launchPath)
+        emulationState = EmulationState(launchPath, gameFd, uri, runToShow)
         screenAdjustmentUtil =
             ScreenAdjustmentUtil(
                 requireContext(),
@@ -397,17 +426,25 @@ class EmulationFragment :
                 }
 
                 R.id.menu_exit -> {
-                    emulationState.pause()
-                    MaterialAlertDialogBuilder(requireContext())
+                    // Fusion3DS: if the player had paused the game, it stays paused after Cancel
+                    val wasPaused = emulationState.isPaused
+                    if (!wasPaused) {
+                        emulationState.pause()
+                    }
+                    exitDialog = MaterialAlertDialogBuilder(requireContext())
                         .setTitle(R.string.emulation_close_game)
                         .setMessage(R.string.emulation_close_game_message)
                         .setPositiveButton(android.R.string.ok) { _: DialogInterface?, _: Int ->
                             EmulationLifecycleUtil.closeGame()
                         }
-                        .setNegativeButton(android.R.string.cancel) { _: DialogInterface?, _: Int ->
-                            emulationState.unpause()
+                        .setNegativeButton(android.R.string.cancel) { d: DialogInterface, _: Int ->
+                            d.cancel()
                         }
-                        .setOnCancelListener { emulationState.unpause() }
+                        .setOnCancelListener {
+                            if (!wasPaused) {
+                                emulationState.unpause()
+                            }
+                        }
                         .show()
                     true
                 }
@@ -504,6 +541,13 @@ class EmulationFragment :
 
     fun isDrawerOpen(): Boolean = binding.drawerLayout.isOpen
 
+    /** Fusion3DS: the page is about to show another game. */
+    fun closeGame() {
+        if (::emulationState.isInitialized) {
+            emulationState.stop()
+        }
+    }
+
     private fun togglePause() {
         if (emulationState.isPaused) {
             emulationState.unpause()
@@ -554,8 +598,19 @@ class EmulationFragment :
     override fun onResume() {
         super.onResume()
         if (!::emulationState.isInitialized) return
-        if (NativeLibrary.isRunning()) {
-            emulationState.unpause()
+        NativeLibrary.setEmulationActivity(emulationActivity)
+        EmulationLifecycleUtil.onLoadState = onLoadState
+        if (!emulationState.isStopped) {
+            // Fusion3DS: also a game that is still loading. If it is over, this does nothing, and
+            // the activity closes the page.
+            emulationState.resume()
+
+            // Fusion3DS: it was through with loading while Android had taken the page away
+            if (emulationState.isRunning && DiskShaderCacheProgress.isComplete &&
+                !emulationViewModel.emulationStarted.value
+            ) {
+                emulationActivity.onEmulationStarted()
+            }
 
             // If the overlay is enabled, we need to update the position if changed
             val position = activeSettings.get(IntSetting.PERFORMANCE_OVERLAY_POSITION)
@@ -566,15 +621,15 @@ class EmulationFragment :
         }
 
         if (DirectoryInitialization.areCitraDirectoriesReady()) {
-            emulationState.run(emulationActivity.isActivityRecreated)
+            emulationState.resume()
         } else {
             setupCitraDirectoriesThenStartEmulation()
         }
     }
 
     override fun onPause() {
-        if (NativeLibrary.isRunning()) {
-            emulationState.pause()
+        if (::emulationState.isInitialized) {
+            emulationState.leave()
         }
         super.onPause()
     }
@@ -585,12 +640,15 @@ class EmulationFragment :
         if (TurboHelper.onChange === onFastForward) {
             TurboHelper.onChange = null
         }
+        // Fusion3DS: its OK would close the next game
+        exitDialog?.dismiss()
+        exitDialog = null
         super.onDestroyView()
     }
 
     override fun onDetach() {
         if (!isRemoving) {
-            NativeLibrary.clearEmulationActivity()
+            NativeLibrary.clearEmulationActivity(emulationActivity)
         }
         super.onDetach()
     }
@@ -601,9 +659,11 @@ class EmulationFragment :
         }
         EmulationLifecycleUtil.removeHook(onPause)
         EmulationLifecycleUtil.removeHook(onShutdown)
-        if (gameFd != null) {
-            ParcelFileDescriptor.adoptFd(gameFd!!).close()
-            gameFd = null
+        if (EmulationLifecycleUtil.onLoadState === onLoadState) {
+            EmulationLifecycleUtil.onLoadState = null
+        }
+        if (::emulationState.isInitialized) {
+            emulationState.closeUnusedFile()
         }
         super.onDestroy()
     }
@@ -613,7 +673,7 @@ class EmulationFragment :
         if (directoryInitializationState ===
             DirectoryInitializationState.CITRA_DIRECTORIES_INITIALIZED
         ) {
-            emulationState.run(emulationActivity.isActivityRecreated)
+            emulationState.resume()
         } else if (directoryInitializationState ===
             DirectoryInitializationState.EXTERNAL_STORAGE_PERMISSION_NEEDED
         ) {
@@ -677,14 +737,15 @@ class EmulationFragment :
 
                 add(text).setEnabled(enableClick).setOnMenuItemClickListener {
                     if (isSaving) {
-                        NativeLibrary.saveState(slot)
+                        val isTaken = NativeLibrary.saveState(slot)
                         Toast.makeText(
                             context,
-                            getString(R.string.saving),
+                            getString(if (isTaken) R.string.saving else R.string.save_load_error),
                             Toast.LENGTH_SHORT
                         ).show()
                     } else {
                         NativeLibrary.loadState(slot)
+                        onLoadState.run()
                         binding.drawerLayout.close()
                         Toast.makeText(
                             context,
@@ -1703,14 +1764,27 @@ class EmulationFragment :
         ViewCompat.setOnApplyWindowInsetsListener(binding.inGameMenu, applyCutoutInsets)
     }
 
-    private class EmulationState(private val gamePath: String) {
-        private var state: State
+    private class EmulationState(
+        private val gamePath: String,
+        /** Fusion3DS: the open file of an fd:// path. The thread of the game closes it. */
+        private var gameFd: Int?,
+        private val launchUri: Uri?,
+        run: Int
+    ) {
+        /** Fusion3DS: which start of a game it is, see NativeLibrary.prepareRun. 0: none yet */
+        @get:Synchronized
+        var run = run
+            private set
+
+        // Fusion3DS: a page that Android made anew takes over the game, which pauses meanwhile.
+        private var state = if (run == 0) State.STOPPED else State.PAUSED
         private var surface: Surface? = null
 
-        init {
-            // Starting state is stopped.
-            state = State.STOPPED
-        }
+        /**
+         * Fusion3DS: a game only starts or goes on while its page is in front. A surface can come
+         * when the player is just leaving.
+         */
+        private var isInFront = false
 
         @get:Synchronized
         val isStopped: Boolean
@@ -1725,58 +1799,74 @@ class EmulationFragment :
         val isRunning: Boolean
             get() = state == State.RUNNING
 
+        /** Fusion3DS: this page has closed its game. Nothing starts it again. */
+        @get:Synchronized
+        val isClosed: Boolean
+            get() = state == State.CLOSED
+
+        /** Fusion3DS: the same, or the game ended, or another page has started one. */
+        private val isOver: Boolean
+            get() = isClosed || (!isStopped && !NativeLibrary.isRunWanted(run))
+
         @Synchronized
         fun stop() {
-            if (state == State.STOPPED || !NativeLibrary.isRunning()) {
+            if (isOver) {
                 Log.warning("[EmulationFragment] Stop called while already stopped.")
             } else {
                 Log.debug("[EmulationFragment] Stopping emulation.")
             }
-            state = State.STOPPED
-            NativeLibrary.stopEmulation()
-            EmulationActivity.processGame = null
+            state = State.CLOSED
+            NativeLibrary.stopEmulation(run)
+            Question.giveUp()
         }
 
         // State changing methods
         @Synchronized
         fun pause() {
-            if (state != State.PAUSED) {
-                state = State.PAUSED
+            if (state != State.RUNNING) {
+                Log.warning("[EmulationFragment] Pause called while not running.")
+                return
+            }
+            state = State.PAUSED
+            if (!isOver) {
                 Log.debug("[EmulationFragment] Pausing emulation.")
 
-                NativeLibrary.pauseEmulation()
+                NativeLibrary.pauseEmulation(run)
                 NativeLibrary.playTimeManagerStop()
-            } else {
-                Log.warning("[EmulationFragment] Pause called while already paused.")
             }
         }
 
         @Synchronized
         fun unpause() {
-            if (state != State.RUNNING) {
-                state = State.RUNNING
-                Log.debug("[EmulationFragment] Unpausing emulation.")
+            if (state != State.PAUSED || isOver) {
+                Log.warning("[EmulationFragment] Unpause called while not paused.")
+                return
+            }
+            state = State.RUNNING
+            Log.debug("[EmulationFragment] Unpausing emulation.")
 
-                NativeLibrary.unPauseEmulation()
-                NativeLibrary.playTimeManagerStart(NativeLibrary.playTimeManagerGetCurrentTitleId())
+            NativeLibrary.unPauseEmulation(run)
+            NativeLibrary.playTimeManagerStart(NativeLibrary.playTimeManagerGetCurrentTitleId())
+        }
+
+        /** Fusion3DS: the page has come to the front. The game starts, or goes on. */
+        @Synchronized
+        fun resume() {
+            isInFront = true
+            if (isStopped) {
+                // If the surface is set, run now. Otherwise, wait for it to get set.
+                surface?.let(::start)
             } else {
-                Log.warning("[EmulationFragment] Unpause called while already running.")
+                unpause()
             }
         }
 
+        /** Fusion3DS: the player leaves the page. A game that is still loading begins paused. */
         @Synchronized
-        fun run(isActivityRecreated: Boolean) {
-            if (isActivityRecreated) {
-                if (NativeLibrary.isRunning()) {
-                    state = State.PAUSED
-                }
-            } else {
-                Log.debug("[EmulationFragment] activity resumed or fresh start")
-            }
-
-            // If the surface is set, run now. Otherwise, wait for it to get set.
-            if (surface != null) {
-                runWithValidSurface()
+        fun leave() {
+            isInFront = false
+            if (state == State.RUNNING) {
+                pause()
             }
         }
 
@@ -1784,9 +1874,20 @@ class EmulationFragment :
         @Synchronized
         fun newSurface(surface: Surface?) {
             this.surface = surface
-            if (this.surface != null) {
-                runWithValidSurface()
+            // Fusion3DS: only the game of this page may draw on it
+            if (surface == null || isOver) {
+                return
             }
+            if (!isStopped) {
+                handOver(surface)
+            } else if (isInFront) {
+                start(surface)
+            }
+        }
+
+        private fun handOver(surface: Surface) {
+            surfaceOwner = this
+            NativeLibrary.surfaceChanged(surface)
         }
 
         @Synchronized
@@ -1802,52 +1903,49 @@ class EmulationFragment :
                     surfaceOwner = null
                     NativeLibrary.surfaceDestroyed()
                 }
-                when (state) {
-                    State.RUNNING -> {
-                        state = State.PAUSED
-                    }
-
-                    State.PAUSED -> {
-                        Log.warning("[EmulationFragment] Surface cleared while emulation paused.")
-                    }
-
-                    else -> {
-                        Log.warning("[EmulationFragment] Surface cleared while emulation stopped.")
-                    }
-                }
             }
         }
 
-        private fun runWithValidSurface() {
-            surfaceOwner = this
-            NativeLibrary.surfaceChanged(surface!!)
-            when (state) {
-                State.STOPPED -> {
-                    TurboHelper.setTurboEnabled(false, false)
-                    Thread({
-                        Log.debug("[EmulationFragment] Starting emulation thread.")
-                        NativeLibrary.run(gamePath)
-                    }, "NativeEmulation").start()
-                }
-
-                State.PAUSED -> {
-                    Log.debug(
-                        "[EmulationFragment] Surface restored while paused. Waiting for resume.."
-                    )
-                    unpause()
-                }
-
-                else -> {
-                    Log.debug("[EmulationFragment] Bug, run called while already running.")
-                }
-            }
+        private fun start(surface: Surface) {
             state = State.RUNNING
+            TurboHelper.setTurboEnabled(false, false)
+            DiskShaderCacheProgress.isComplete = false
+
+            // Fusion3DS: this closes the game before, which may be waiting for an answer
+            run = NativeLibrary.prepareRun()
+            Question.giveUp()
+            EmulationActivity.lastStart = EmulationActivity.Start(run, launchUri)
+            handOver(surface)
+
+            val run = this.run
+            val fd = gameFd
+            gameFd = null
+            Thread({
+                Log.debug("[EmulationFragment] Starting emulation thread.")
+                Question.runOfThread.set(run)
+                NativeLibrary.run(gamePath, run)
+                closeFile(fd)
+            }, "NativeEmulation").start()
+        }
+
+        /** Fusion3DS: if the game never started */
+        @Synchronized
+        fun closeUnusedFile() {
+            closeFile(gameFd)
+            gameFd = null
+        }
+
+        private fun closeFile(fd: Int?) {
+            if (fd != null) {
+                ParcelFileDescriptor.adoptFd(fd).close()
+            }
         }
 
         private enum class State {
-            STOPPED,
+            STOPPED, // Fusion3DS: not started yet
             RUNNING,
-            PAUSED
+            PAUSED,
+            CLOSED
         }
 
         companion object {

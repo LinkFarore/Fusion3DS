@@ -8,6 +8,9 @@ object EmulationLifecycleUtil {
     private var shutdownHooks: MutableList<Runnable> = ArrayList()
     private var pauseResumeHooks: MutableList<Runnable> = ArrayList()
 
+    /** Fusion3DS: the player loads a save state, and a paused game goes on with it. */
+    var onLoadState: Runnable? = null
+
     fun closeGame() {
         shutdownHooks.forEach(Runnable::run)
     }

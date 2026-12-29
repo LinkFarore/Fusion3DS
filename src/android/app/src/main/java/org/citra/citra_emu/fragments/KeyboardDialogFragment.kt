@@ -13,6 +13,7 @@ import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import org.citra.citra_emu.R
 import org.citra.citra_emu.applets.SoftwareKeyboard
 import org.citra.citra_emu.databinding.DialogSoftwareKeyboardBinding
+import org.citra.citra_emu.fusion.Question
 import org.citra.citra_emu.utils.SerializableHelper.serializable
 
 class KeyboardDialogFragment : DialogFragment() {
@@ -78,27 +79,21 @@ class KeyboardDialogFragment : DialogFragment() {
                     return@setOnClickListener
                 }
                 dismiss()
-                synchronized(SoftwareKeyboard.finishLock) {
-                    SoftwareKeyboard.finishLock.notifyAll()
-                }
+                Question.answer()
             }
         }
         if (alertDialog.getButton(DialogInterface.BUTTON_NEUTRAL) != null) {
             alertDialog.getButton(DialogInterface.BUTTON_NEUTRAL).setOnClickListener {
                 SoftwareKeyboard.data.button = 1
                 dismiss()
-                synchronized(SoftwareKeyboard.finishLock) {
-                    SoftwareKeyboard.finishLock.notifyAll()
-                }
+                Question.answer()
             }
         }
         if (alertDialog.getButton(DialogInterface.BUTTON_NEGATIVE) != null) {
             alertDialog.getButton(DialogInterface.BUTTON_NEGATIVE).setOnClickListener {
                 SoftwareKeyboard.data.button = 0
                 dismiss()
-                synchronized(SoftwareKeyboard.finishLock) {
-                    SoftwareKeyboard.finishLock.notifyAll()
-                }
+                Question.answer()
             }
         }
 

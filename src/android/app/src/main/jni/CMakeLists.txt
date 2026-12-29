@@ -23,6 +23,9 @@ add_library(citra-android SHARED
     fusion_screen_look.cpp
     fusion_themes.cpp
     game_info.cpp
+    game_loop.cpp
+    game_loop.h
+    game_runs.h
     id_cache.cpp
     id_cache.h
     jni_setting_keys.cpp

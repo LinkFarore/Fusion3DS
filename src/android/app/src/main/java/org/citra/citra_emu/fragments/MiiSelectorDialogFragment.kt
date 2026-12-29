@@ -11,6 +11,7 @@ import androidx.fragment.app.DialogFragment
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import org.citra.citra_emu.R
 import org.citra.citra_emu.applets.MiiSelector
+import org.citra.citra_emu.fusion.Question
 import org.citra.citra_emu.utils.SerializableHelper.serializable
 
 class MiiSelectorDialogFragment : DialogFragment() {
@@ -43,12 +44,12 @@ class MiiSelectorDialogFragment : DialogFragment() {
             }
             .setPositiveButton(android.R.string.ok) { _: DialogInterface?, _: Int ->
                 MiiSelector.data.returnCode = 0
-                synchronized(MiiSelector.finishLock) { MiiSelector.finishLock.notifyAll() }
+                Question.answer()
             }
         if (config.enableCancelButton) {
             builder.setNegativeButton(android.R.string.cancel) { _: DialogInterface?, _: Int ->
                 MiiSelector.data.returnCode = 1
-                synchronized(MiiSelector.finishLock) { MiiSelector.finishLock.notifyAll() }
+                Question.answer()
             }
         }
         isCancelable = false
