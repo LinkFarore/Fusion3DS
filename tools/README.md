@@ -10,6 +10,10 @@ Most of the scripts in this directory assume that your current working directory
 - [ ] Update translations if either of the following apply:
     - This is a major release (e.g. 2125.x --> 2126.0)
     - This is a minor release, but the release branch hasn't yet diverged from master
+- [ ] What is new, for the page "What's new" (Fusion3DS):
+    - Write `dist/whats_new/X.Y.json`, raise `Newest` in `src/fusion/news/news.h` and run `python tools/whats_new.py`. A release X.Y.Z with only repairs needs neither
+    - Read all of the newest file once more and press every button on the page
+    - `python tools/checks/whats_new.py --release X.Y.Z` has to pass. The scripts that pack the versions for computers run it by themselves, but nothing does for Android
 
 ## Post-release checklist
 

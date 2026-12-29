@@ -222,24 +222,36 @@ Not tested yet: a game controller (only a virtual one), a real encrypted theme (
 with a message that says so), a dump of the console's own theme data (`BodyCache.bin`), and themes
 with several background pictures from other sources than these 27.
 
-### What is remembered for later versions
+### What a player has been shown
 
-0.2.0 shows neither first steps nor news, but it writes down what a player has seen, because that cannot
-be found out later. `src/fusion/news` decides it while the settings are read, `src/tests/fusion/news.cpp`
-has a table of cases.
+0.2.0 showed neither first steps nor news, but it wrote down what a player had seen, because that cannot
+be found out later. From 0.3 on, `src/fusion/news` also decides what opens by itself when the program
+starts without a game (`AtStart`), and what is remembered once it was closed (`Shown`). Never both open.
+The pages themselves are not built yet, so for now nothing opens.
 
-| Player | `setup_seen` | `news_seen` | What 0.3.0 can show |
+| Player at the first start of 0.3.0 | `setup_seen`, `news_seen` | What opens | Afterwards |
 | --- | --- | --- | --- |
-| New with 0.2.0, also with settings from Azahar | false | 0.2 | The news of 0.3, with an offer of the first steps |
-| Began with a beta, with 0.2.0 in between or not | true | 0.1 | The news of 0.2 and 0.3 |
-| New with 0.3.0 | nothing stored | nothing stored | The first steps |
+| New, also with settings from Azahar | nothing stored | The first steps | true, 0.3 |
+| New with 0.2.0 | false, 0.2 | The news of 0.3, which offer the first steps | true, 0.3 |
+| Began with a beta, then 0.2.0 | true, 0.1 | The news of 0.3 and 0.2 | true, 0.3 |
+| Began with a beta, without 0.2.0 | nothing, but the setting of the home screen | The news of 0.3 and 0.2 | true, 0.3 |
+| Back from a later version | true, 0.4 | Nothing | true, 0.4 |
+| Damaged value | true, 0.x | The news of 0.3 and 0.2 | true, 0.3 |
+| 0.3.1 after 0.3.0 | true, 0.3 | Nothing | true, 0.3 |
 
 - Both are in the section `UI` of `qt-config.ini`. A player from a beta is known by the setting of the home
   screen, which every beta wrote and Azahar never does. Whoever brings settings over from Azahar must
   not add that key.
 - A value that is missing or damaged is decided anew, so nobody gets the first steps twice for it. A value
-  from a newer version stays.
+  from a newer version stays. `src/tests/fusion/news.cpp` has 16 cases with what opens for each.
 - On Android `NewsSeen` is beside `FirstApplicationLaunch`, which has the part of `setup_seen`.
+- The texts for the computer and for Android are in `dist/whats_new`, one file for each release.
+  `tools/whats_new.py` makes `src/fusion/news/entries.cpp`, `whats_new.xml` and `WhatsNewEntries.kt` from
+  them, which are in the repository, so no build needs Python for it. The texts are in English in every
+  language for now.
+- An entry with `needs` is about something that is not finished. It is left out, and
+  `tools/checks/whats_new.py --release` lets no download for computers be packed while there is one, or
+  while the release has no file of its own. Nothing asks for it when the Android app is built.
 
 ### Original and Enhanced
 

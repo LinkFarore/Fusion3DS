@@ -17,6 +17,7 @@ import hashlib
 import os
 import re
 import shutil
+import subprocess
 import sys
 import zipfile
 
@@ -107,6 +108,13 @@ def copy_licences(target):
                 file.write("\n" + MIT)
 
 
+def check_news(version):
+    """Stops if the program would tell nothing about this release, or something that is not in it."""
+    check = os.path.join(ROOT, "tools", "checks", "whats_new.py")
+    if subprocess.run([sys.executable, check, "--release", version]).returncode != 0:
+        sys.exit("The texts about what is new are not ready for {}.".format(version))
+
+
 def main():
     parser = argparse.ArgumentParser()
     for name in ("build", "compiler", "runtime", "version", "out"):
@@ -123,6 +131,7 @@ def main():
         if options.version.encode() not in file.read():
             sys.exit("The build does not have the version {}. Set FUSION3DS_VERSION."
                      .format(options.version))
+    check_news(options.version)
 
     for file in APP_FILES:
         copy(os.path.join(built, file), os.path.join(target, file))

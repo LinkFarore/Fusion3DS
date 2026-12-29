@@ -34,6 +34,8 @@ add_executable(tests
     ../fusion/launcher/theme_file.h
     ../fusion/launcher/wave_file.cpp
     ../fusion/launcher/wave_file.h
+    ../fusion/news/entries.cpp
+    ../fusion/news/entries.h
     ../fusion/news/news.cpp
     ../fusion/news/news.h
     ../fusion/presets/presets.cpp

@@ -47,6 +47,7 @@ def main():
         if options.version.encode() not in file.read():
             sys.exit("The build does not have the version {}. Set FUSION3DS_VERSION."
                      .format(options.version))
+    WINDOWS.check_news(options.version)
 
     recompiler = os.path.join(contents, "Resources", "recompiler")
     if not os.path.exists(os.path.join(recompiler, "3dsrecomp")):

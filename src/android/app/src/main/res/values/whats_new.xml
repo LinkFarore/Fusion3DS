@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Made by tools/whats_new.py from dist/whats_new. Do not change it here. -->
+<resources>
+    <string name="news_0_3_news_title">This page</string>
+    <string name="news_0_3_news_text">It opens once after a big update and shows what was added or moved. Later you find it under Options > What\'s New.</string>
+    <string name="news_0_2_looks_title">Screen looks</string>
+    <string name="news_0_2_looks_text">Show your games with an LCD grid, like a real 3DS panel, in the colors of a 3DS, like an old TV, with sharp pixels, with stronger colors, or in black and white. Choose one in the graphics settings, under Fusion3DS Effects.</string>
+    <string name="news_0_2_fast_forward_title">Turbo is now called Fast forward</string>
+    <string name="news_0_2_fast_forward_text">It is in the menu of a running game, and the sound keeps its pitch. Its speed is in the settings under General.</string>
+</resources>

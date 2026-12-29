@@ -1,0 +1,38 @@
+{
+  "release": "0.2",
+  "entries": [
+    {
+      "id": "looks",
+      "title": "Screen looks",
+      "computer": {
+        "open": "looks",
+        "text": "Show your games with an LCD grid, like a real 3DS panel, in the colors of a 3DS, like an old TV, with sharp pixels, with stronger colors, or in black and white. While a game runs, View > Screen look... has sliders for them."
+      },
+      "android": {
+        "open": "graphics",
+        "text": "Show your games with an LCD grid, like a real 3DS panel, in the colors of a 3DS, like an old TV, with sharp pixels, with stronger colors, or in black and white. Choose one in the graphics settings, under Fusion3DS Effects."
+      }
+    },
+    {
+      "id": "azahar",
+      "title": "Bring your things over from Azahar",
+      "computer": {
+        "open": "azahar",
+        "button": "Open",
+        "text": "Saves, installed games, texture packs, mods, cheats, controls and settings from Azahar, Citra or Lime3DS. You tick what you want, and the old folder is only read. It is under File > Bring over from Azahar..."
+      }
+    },
+    {
+      "id": "fast_forward",
+      "title": "Turbo is now called Fast forward",
+      "computer": {
+        "open": "hotkeys",
+        "text": "Hold Tab while a game runs, or switch it on under Emulation > Fast forward. The sound keeps its pitch. If Tab does something else for you, choose another key."
+      },
+      "android": {
+        "open": "general",
+        "text": "It is in the menu of a running game, and the sound keeps its pitch. Its speed is in the settings under General."
+      }
+    }
+  ]
+}

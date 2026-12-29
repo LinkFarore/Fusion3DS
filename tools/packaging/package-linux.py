@@ -88,6 +88,7 @@ def main():
         if options.version.encode() not in file.read():
             sys.exit("The build does not have the version {}. Set FUSION3DS_VERSION."
                      .format(options.version))
+    WINDOWS.check_news(options.version)
 
     libraries = os.path.join(options.environment, "lib")
     sources = [os.path.join(built, "fusion3ds")]

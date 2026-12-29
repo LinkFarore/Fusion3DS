@@ -1,0 +1,49 @@
+// Copyright 2026 Fusion3DS Project
+// Licensed under GPLv3 or any later version
+// Refer to the LICENSE.txt file included.
+
+// Made by tools/whats_new.py from dist/whats_new. Do not change it here.
+
+// clang-format off
+
+#include "fusion/news/entries.h"
+
+// This folder does without Qt. lupdate finds the texts by this name.
+#ifndef QT_TRANSLATE_NOOP
+#define QT_TRANSLATE_NOOP(context, text) text
+#endif
+
+namespace Fusion::News {
+
+namespace {
+
+constexpr Entry Entries_0_3[]{
+    {QT_TRANSLATE_NOOP("WhatsNew", "This page"),
+     QT_TRANSLATE_NOOP("WhatsNew", "It opens once after a big update and shows what was added or moved. Later you find it under Help > What's new..."),
+     nullptr, Target::None},
+};
+
+constexpr Entry Entries_0_2[]{
+    {QT_TRANSLATE_NOOP("WhatsNew", "Screen looks"),
+     QT_TRANSLATE_NOOP("WhatsNew", "Show your games with an LCD grid, like a real 3DS panel, in the colors of a 3DS, like an old TV, with sharp pixels, with stronger colors, or in black and white. While a game runs, View > Screen look... has sliders for them."),
+     nullptr, Target::Looks},
+    {QT_TRANSLATE_NOOP("WhatsNew", "Bring your things over from Azahar"),
+     QT_TRANSLATE_NOOP("WhatsNew", "Saves, installed games, texture packs, mods, cheats, controls and settings from Azahar, Citra or Lime3DS. You tick what you want, and the old folder is only read. It is under File > Bring over from Azahar..."),
+     QT_TRANSLATE_NOOP("WhatsNew", "Open"), Target::Azahar},
+    {QT_TRANSLATE_NOOP("WhatsNew", "Turbo is now called Fast forward"),
+     QT_TRANSLATE_NOOP("WhatsNew", "Hold Tab while a game runs, or switch it on under Emulation > Fast forward. The sound keeps its pitch. If Tab does something else for you, choose another key."),
+     nullptr, Target::Hotkeys},
+};
+
+constexpr Release Releases[]{
+    {"0.3", Entries_0_3},
+    {"0.2", Entries_0_2},
+};
+
+} // Anonymous namespace
+
+std::span<const Release> All() {
+    return Releases;
+}
+
+} // namespace Fusion::News
