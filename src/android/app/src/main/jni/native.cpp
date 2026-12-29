@@ -629,8 +629,7 @@ void Java_org_citra_citra_1emu_NativeLibrary_surfaceChanged(JNIEnv* env,
     if (const auto powered_on = system.KeepPoweredOn(); notify && powered_on) {
         system.GPU().Renderer().NotifySurfaceChanged(false);
     }
-    // Fusion3DS: also if a paused game gets a window of another size while it stays in front
-    if (std::exchange(look_waits_for_surface, false) || pause_emulation) {
+    if (std::exchange(look_waits_for_surface, false)) {
         WakeForLook();
     }
 
