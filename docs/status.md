@@ -1272,6 +1272,9 @@ and run in the background, with a notification.
   state was being loaded all went well in BlueStacks with Mario Kart 7.
 - Ended hard 28 times while a game ran, twice just as it saved the play times, the app kept the times of all
   games.
+- After "Select User Folder" in the options, the next change of a setting wrote all settings of the folder
+  before into the new one, over what was there. 0.2.0 has the same code. Now the app reads the settings of a folder
+  when it is chosen. Tried in the emulator with two folders.
 - Known limit: changes in the settings are saved when the player leaves them. If Android ends the app before
   that, they are lost.
 
@@ -1313,7 +1316,8 @@ Not tested: heat, controllers, other phones and tablets.
 After an update, "What's New" opens once in front of the games, with every release since the one the player
 had. A tile in the options opens it again, then with all releases. It counts as seen once the player leaves it.
 Who closes the whole app before that gets it again. A new player does not get it, nor does somebody who opens a
-game from a shortcut or a file manager: they get it at the next plain start.
+game from a shortcut or a file manager: they get it at the next plain start. "All Changes" at its end opens the
+browser. A device without one shows the address.
 
 "Original or Enhanced" is a page of the setup and a tile in the options. Original is what 0.2.0 had: 1x, and
 the five effects off. Enhanced turns on Smooth Motion, Smooth Models, Ambient Occlusion, Rim Light and Sun
