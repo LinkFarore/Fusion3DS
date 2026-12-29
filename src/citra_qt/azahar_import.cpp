@@ -745,9 +745,10 @@ void AzaharImportDialog::ShowResult(const Outcome& outcome,
     Numbers done{};
     Numbers kept{};
     QStringList aside;
+    QStringList old_miis; // Nobody has asked to exchange these
     for (const Item& item : plan.items) {
         if (!item.aside.empty()) {
-            aside += ToQString(item.aside);
+            (item.kind == Kind::Miis ? old_miis : aside) += ToQString(item.aside);
         }
         if (item.state == State::Done) {
             Add(done, item);
@@ -812,6 +813,9 @@ void AzaharImportDialog::ShowResult(const Outcome& outcome,
     if (!aside.isEmpty()) {
         add(tr("Your own saves that you have exchanged are still here:"), aside);
     }
+    if (!old_miis.isEmpty()) {
+        add(tr("Your Miis from before are also still here:"), old_miis);
+    }
 
     std::vector<Problem> problems = outcome.problems;
     problems.insert(problems.end(), settings_problems.begin(), settings_problems.end());
@@ -825,13 +829,18 @@ void AzaharImportDialog::ShowResult(const Outcome& outcome,
     if (!problems.empty() || some_miis_left) {
         QStringList lines;
         if (some_miis_left) {
-            lines += tr("%1 Miis, because a console has room for 100").arg(plan.miis_without_room);
+            lines +=
+                plan.miis_without_room == 1
+                    ? tr("1 Mii, because a console has room for 100")
+                    : tr("%1 Miis, because a console has room for 100").arg(plan.miis_without_room);
         }
+        std::size_t shown = 0;
         for (const Problem& problem : problems) {
-            if (static_cast<std::size_t>(lines.size()) == MostProblems) {
-                lines += tr("%1 more, which are in the log").arg(problems.size() - MostProblems);
+            if (shown == MostProblems) {
+                lines += tr("%1 more, which are in the log").arg(problems.size() - shown);
                 break;
             }
+            ++shown;
             lines += QStringLiteral("%1: %2").arg(
                 QDir::toNativeSeparators(QString::fromStdString(problem.path)),
                 TextOf(problem.reason));
