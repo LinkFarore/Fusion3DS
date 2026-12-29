@@ -694,8 +694,8 @@ struct Outcome {
 };
 
 /// Mesa's software driver draws a few shaders wrong when they were optimized before, also while
-/// "Fewer freezes" is off, as in rounds 4466 and 5870. It even crashes in round 5213. Without the
-/// optimizer, the card has the picture of the processor.
+/// "Fewer freezes" is off, as in rounds 4466, 5870 and 6381. It even crashes in round 5213. Without
+/// the optimizer, the card has the picture of the processor.
 bool IsCardWrong(std::unique_ptr<Bench>& bench, const Scene& scene, const Picture& card,
                  const Picture& processor) {
     if (Settings::values.disable_spirv_optimizer) {

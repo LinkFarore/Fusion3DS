@@ -908,6 +908,57 @@ sanitizer had nothing to report. Lists from 0.2.0 were read and used, and 0.2.0 
 Not tried yet with a game, on a real graphics card or on a phone. The Android app compiles. How long the driver
 of a real card takes for a long list is not known.
 
+### Fewer freezes, a trial
+
+"Fewer freezes (experimental)" under Graphics, Advanced on a computer, "Fewer Freezes (Experimental)" in the
+graphics settings on Android. Off by default, and nothing changes while it is off. Only for Vulkan.
+
+A pipeline that is needed for the first time ever makes the game wait. With this on, the processor runs the
+vertex shader of such a draw, and a pipeline with a small vertex shader of our own draws the result, until the
+driver has built the right one in the background. The small one also has to be built, but many things share it.
+
+- **The picture has to be the same either way.** Games draw things in several layers that only show where the
+  depth is equal, so the last bit counts. A draw may be made by the processor only if each corner is where the
+  graphics card puts it, bit for bit, and in the same order. So with this on, the vertex shaders add and multiply
+  in the same steps as the processor does. They take a little more time on the graphics card for it. How much
+  was not measured on a real one.
+- **The card is asked first.** When a game starts, 14 kinds of calculations and two meshes are drawn both ways and
+  compared (0.4 to 0.8 s with Mesa's software Vulkan, once in each run of the program). If one of the 3,584
+  positions or one pixel is not the same, nothing changes. The log says which: "Fewer freezes: the graphics card
+  is exact enough", or "not exact enough, so nothing changes".
+- `tests "[.exact]"` asks each card of a computer without a game and prints a line that begins with "ANSWER".
+- What a graphics card may calculate in its own way is left to it: a position that comes from a reciprocal, a
+  root, a power or a logarithm, and shaders with one loop in another or a jump that cannot be followed.
+- On cards without `VK_KHR_fragment_shader_barycentric`, lit things are left to the card as well, except on
+  Android. Numbers that are too small for a normal float, and comparisons with undefined ones, are not promised to
+  be the same. The check shows both, but does not count them.
+- With Sun Shadows, a thing counts as ready only when the pipeline for its shadow is ready too, so no shadow comes
+  late.
+- When it is switched on or off, the vertex shaders of each game are translated again at its next start.
+- The line about the speed in the log says "12 draws on the processor in 1.5 ms" if there were any.
+
+Tried with Mesa's software Vulkan and with SwiftShader, not with a real graphics card yet:
+
+| | With the shaders of today | With this on |
+| --- | --- | --- |
+| Positions and pixels that are not the same, of 64,398, Mesa | 22,582 | 0 |
+| The same, of 64,408, SwiftShader | 6,384 | 0 |
+| Random pictures that are not the same if the processor draws | 14 of 20 | 0 of 6,506 |
+| 60 pictures of Lantern Isle with Enhanced, 58,440 draws on the processor | | all the same |
+| Time for a picture with 10 new pipelines, a driver that takes 400 ms for each and nothing for the small ones | 2.3 to 3.0 s | 0.1 to 0.2 s |
+
+The random pictures (`src/tests/fusion/processor_first.cpp`) have 4 to 12 meshes with random vertex shaders, all
+kinds of attributes, indices and topologies, light, textures, depth with W and a clip plane, each mesh in two
+layers. They are drawn by the card, by the processor and by both at random. A third of them goes through the
+optimizer for SPIR-V, which is off by default. With it, Mesa's software Vulkan draws a shader wrong in three more
+(rounds 4466, 5870 and 6381) and crashes in one (5213). That is not because of the processor: the card draws the
+same as the processor without the optimizer, and is just as wrong with "Fewer freezes" off. 60 pictures were drawn
+with SwiftShader too, and all were the same.
+
+An earlier trial without the rule about the position, on a PC with an RTX 4070 Ti: the longest freeze after the
+start went from 109 to 18 ms in Mario Kart 7. In Ocarina of Time 3D it was 292 ms without it. The trial left
+some hundred wrong dots in Pokémon Ultra Sun. This version has not been measured there.
+
 ## Looks of the screen
 
 A look changes how the finished picture is shown, not what the game draws: a pattern, colors, or both.
