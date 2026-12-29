@@ -13,11 +13,10 @@ import coil.executeBlocking
 import coil.imageLoader
 import coil.request.ImageRequest
 import org.citra.citra_emu.CitraApplication
-import org.citra.citra_emu.NativeLibrary
+import org.citra.citra_emu.fusion.Question
 
 // Used in native code.
 object StillImageCameraHelper {
-    private val filePickerLock = Object()
     private var filePickerPath: String? = null
 
     // Opens file picker for camera.
@@ -25,29 +24,24 @@ object StillImageCameraHelper {
     @Keep
     @JvmStatic
     fun openFilePicker(): String? {
-        val emulationActivity = NativeLibrary.sEmulationActivity.get()
+        filePickerPath = null
 
         // At this point, we are assuming that we already have permissions as they are
         // needed to launch a game
-        emulationActivity!!.runOnUiThread {
+        Question.ask { emulationActivity ->
             val request = PickVisualMediaRequest.Builder()
                 .setMediaType(ActivityResultContracts.PickVisualMedia.ImageOnly).build()
             emulationActivity.openImageLauncher.launch(request)
-        }
-        synchronized(filePickerLock) {
-            try {
-                filePickerLock.wait()
-            } catch (ignored: InterruptedException) {
-            }
         }
         return filePickerPath
     }
 
     // Called from EmulationActivity.
+    // Fusion3DS: null if the player chose none. The camera of the game shows nothing then.
     @JvmStatic
-    fun onFilePickerResult(result: String) {
+    fun onFilePickerResult(result: String?) {
         filePickerPath = result
-        synchronized(filePickerLock) { filePickerLock.notifyAll() }
+        Question.answer()
     }
 
     // Blocking call. Load image from file and crop/resize it to fit in width x height.

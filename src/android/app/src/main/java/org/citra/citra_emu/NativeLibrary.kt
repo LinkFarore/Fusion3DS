@@ -20,6 +20,7 @@ import android.text.method.LinkMovementMethod
 import android.view.Surface
 import android.view.View
 import android.widget.TextView
+import android.widget.Toast
 import androidx.annotation.Keep
 import androidx.annotation.StringRes
 import androidx.core.content.ContextCompat
@@ -30,6 +31,7 @@ import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import java.lang.ref.WeakReference
 import java.util.Date
 import org.citra.citra_emu.activities.EmulationActivity
+import org.citra.citra_emu.fusion.Question
 import org.citra.citra_emu.model.Game
 import org.citra.citra_emu.utils.BuildUtil
 import org.citra.citra_emu.utils.FileUtil
@@ -52,7 +54,6 @@ object NativeLibrary {
     @JvmField
     var sEmulationActivity = WeakReference<EmulationActivity?>(null)
     private var alertResult = false
-    val alertLock = Object()
 
     init {
         try {
@@ -170,10 +171,28 @@ object NativeLibrary {
      */
     external fun setInsertedCartridge(path: String)
 
+    /** Fusion3DS: instead of the number of a start: whatever game runs or loads just now. */
+    const val ANY_RUN = -1
+
+    /**
+     * Fusion3DS: every start of a game has a number, 1 or higher, that counts as long as the process
+     * lives. Pausing, stopping and so on say which one they mean, because a page can be destroyed
+     * long after the next game was opened, and a game cannot be interrupted while it loads. Stops
+     * the game before.
+     */
+    external fun prepareRun(): Int
+
     /**
      * Begins emulation.
+     *
+     * @param run What prepareRun() has returned. Comes back at once if that start was stopped.
      */
-    external fun run(path: String)
+    external fun run(path: String, run: Int)
+
+    /**
+     * Fusion3DS: true from prepareRun() until that game ends or is stopped, also while it loads.
+     */
+    external fun isRunWanted(run: Int): Boolean
 
     // Surface Handling
     external fun surfaceChanged(surf: Surface)
@@ -186,17 +205,18 @@ object NativeLibrary {
     /**
      * Unpauses emulation from a paused state.
      */
-    external fun unPauseEmulation()
+    external fun unPauseEmulation(run: Int)
 
     /**
-     * Pauses emulation.
+     * Pauses emulation. Fusion3DS: a game that is still loading does not begin then.
      */
-    external fun pauseEmulation()
+    external fun pauseEmulation(run: Int)
 
     /**
-     * Stops emulation.
+     * Stops emulation. Fusion3DS: a save state that was asked for before is still written. False if
+     * that game was over already, or had not begun.
      */
-    external fun stopEmulation()
+    external fun stopEmulation(run: Int): Boolean
 
     /**
      * Returns true if emulation is running (or is paused).
@@ -266,19 +286,14 @@ object NativeLibrary {
     external fun addDefaultSetting(key: String, value: String)
 
     private var coreErrorAlertResult = false
-    private val coreErrorAlertLock = Object()
 
     private fun onCoreErrorImpl(
+        emulationActivity: EmulationActivity,
         title: String,
         message: String,
         canContinue: Boolean,
         canClose: Boolean
     ) {
-        val emulationActivity = sEmulationActivity.get()
-        if (emulationActivity == null) {
-            Log.error("[NativeLibrary] EmulationActivity not present")
-            return
-        }
         val fragment = CoreErrorDialogFragment.newInstance(
             title,
             message,
@@ -295,11 +310,8 @@ object NativeLibrary {
     @Keep
     @JvmStatic
     fun onCoreError(error: CoreError?, details: String): Boolean {
-        val emulationActivity = sEmulationActivity.get()
-        if (emulationActivity == null) {
-            Log.error("[NativeLibrary] EmulationActivity not present")
-            return false
-        }
+        // Fusion3DS: without a page the question waits for the next one
+        val emulationActivity = sEmulationActivity.get() ?: CitraApplication.appContext
         val title: String
         val message: String
         val canContinue: Boolean
@@ -368,18 +380,24 @@ object NativeLibrary {
         // Fusion3DS: a save state that cannot be loaded leaves the game as it is
         val canClose =
             error != CoreError.ErrorSavestate && error != CoreError.ErrorSavestateBuildMismatch
-        emulationActivity.runOnUiThread {
-            onCoreErrorImpl(title, message, canContinue, canClose)
+        val isAnswered = Question.ask {
+            onCoreErrorImpl(it, title, message, canContinue, canClose)
+        }
+        if (isAnswered) {
+            return coreErrorAlertResult
         }
 
-        // Wait for the lock to notify that it is complete.
-        synchronized(coreErrorAlertLock) {
-            try {
-                coreErrorAlertLock.wait()
-            } catch (ignored: Exception) {
+        // The player has closed the game just after asking for a save state
+        if (error == CoreError.ErrorSavestate) {
+            ContextCompat.getMainExecutor(CitraApplication.appContext).execute {
+                Toast.makeText(
+                    CitraApplication.appContext,
+                    R.string.save_load_error,
+                    Toast.LENGTH_LONG
+                ).show()
             }
         }
-        return coreErrorAlertResult
+        return false
     }
 
     @Keep
@@ -393,29 +411,13 @@ object NativeLibrary {
     @JvmStatic
     fun displayAlertMsg(title: String, message: String, yesNo: Boolean): Boolean {
         Log.error("[NativeLibrary] Alert: $message")
-        val emulationActivity = sEmulationActivity.get()
-        var result = false
-        if (emulationActivity == null) {
-            Log.warning("[NativeLibrary] EmulationActivity is null, can't do panic alert.")
-        } else {
-            // Show the AlertDialog on the main thread.
-            emulationActivity.runOnUiThread {
-                AlertMessageDialogFragment.newInstance(title, message, yesNo).showNow(
-                    emulationActivity.supportFragmentManager,
-                    AlertMessageDialogFragment.TAG
-                )
-            }
-
-            // Wait for the lock to notify that it is complete.
-            synchronized(alertLock) {
-                try {
-                    alertLock.wait()
-                } catch (_: Exception) {
-                }
-            }
-            if (yesNo) result = alertResult
+        val isAnswered = Question.ask { emulationActivity ->
+            AlertMessageDialogFragment.newInstance(title, message, yesNo).showNow(
+                emulationActivity.supportFragmentManager,
+                AlertMessageDialogFragment.TAG
+            )
         }
-        return result
+        return isAnswered && yesNo && alertResult
     }
 
     class AlertMessageDialogFragment : DialogFragment() {
@@ -431,22 +433,28 @@ object NativeLibrary {
                 builder
                     .setCancelable(false)
                     .setPositiveButton(android.R.string.ok) { _: DialogInterface, _: Int ->
-                        synchronized(alertLock) { alertLock.notify() }
+                        Question.answer()
                     }
             } else {
                 alertResult = false
                 builder
                     .setPositiveButton(android.R.string.ok) { _: DialogInterface, _: Int ->
                         alertResult = true
-                        synchronized(alertLock) { alertLock.notify() }
+                        Question.answer()
                     }
                     .setNegativeButton(android.R.string.cancel) { _: DialogInterface, _: Int ->
                         alertResult = false
-                        synchronized(alertLock) { alertLock.notify() }
+                        Question.answer()
                     }
             }
 
             return builder.show()
+        }
+
+        /** Fusion3DS: the back key closes it as well, and the game waits for an answer. */
+        override fun onCancel(dialog: DialogInterface) {
+            super.onCancel(dialog)
+            Question.answer()
         }
 
         companion object {
@@ -472,25 +480,30 @@ object NativeLibrary {
         }
     }
 
+    /** Fusion3DS: the last game that ended with an error: the number of its start, and the error. */
+    @Volatile
+    private var lastError: Pair<Int, Int>? = null
+
+    /** Fusion3DS: only for a game that ended by itself, not for one that the player has closed. */
     @Keep
     @JvmStatic
-    fun exitEmulationActivity(resultCode: Int) {
-        val emulationActivity = sEmulationActivity.get()
-        if (emulationActivity == null) {
-            Log.warning("[NativeLibrary] EmulationActivity is null, can't exit.")
-            return
+    fun exitEmulationActivity(run: Int, resultCode: Int) {
+        if (resultCode != CoreError.ShutdownRequested.value) {
+            lastError = run to resultCode
         }
+        tellPage()
+    }
 
-        if (resultCode == CoreError.ShutdownRequested.value) {
-            emulationActivity.finish()
-            return
-        }
+    /** Fusion3DS: why that game ended, or null if there was no error. */
+    fun getError(run: Int): Int? = lastError?.takeIf { it.first == run }?.second
 
-        emulationActivity.runOnUiThread {
-            EmulationErrorDialogFragment.newInstance(resultCode).showNow(
-                emulationActivity.supportFragmentManager,
-                EmulationErrorDialogFragment.TAG
-            )
+    /**
+     * Fusion3DS: the page has to look after its game. If there is none just now, the next one does
+     * so by itself.
+     */
+    fun tellPage() {
+        ContextCompat.getMainExecutor(CitraApplication.appContext).execute {
+            sEmulationActivity.get()?.checkGame()
         }
     }
 
@@ -587,82 +600,61 @@ object NativeLibrary {
         sEmulationActivity = WeakReference(emulationActivity)
     }
 
-    fun clearEmulationActivity() {
+    /** Fusion3DS: only if it is still that one. A page can go after the next one has come. */
+    fun clearEmulationActivity(emulationActivity: EmulationActivity) {
+        if (sEmulationActivity.get() !== emulationActivity) {
+            return
+        }
         Log.debug("[NativeLibrary] Unregistering EmulationActivity.")
         sEmulationActivity.clear()
     }
 
-    private val cameraPermissionLock = Object()
     private var cameraPermissionGranted = false
     const val REQUEST_CODE_NATIVE_CAMERA = 800
 
     @Keep
     @JvmStatic
     fun requestCameraPermission(): Boolean {
-        val emulationActivity = sEmulationActivity.get()
-        if (emulationActivity == null) {
-            Log.error("[NativeLibrary] EmulationActivity not present")
-            return false
-        }
-        if (ContextCompat.checkSelfPermission(emulationActivity, permission.CAMERA) ==
+        if (ContextCompat.checkSelfPermission(CitraApplication.appContext, permission.CAMERA) ==
             PackageManager.PERMISSION_GRANTED
         ) {
             // Permission already granted
             return true
         }
-        emulationActivity.requestPermissions(arrayOf(permission.CAMERA), REQUEST_CODE_NATIVE_CAMERA)
-
-        // Wait until result is returned
-        synchronized(cameraPermissionLock) {
-            try {
-                cameraPermissionLock.wait()
-            } catch (ignored: InterruptedException) {
-            }
+        val isAnswered = Question.ask {
+            it.requestPermissions(arrayOf(permission.CAMERA), REQUEST_CODE_NATIVE_CAMERA)
         }
-        return cameraPermissionGranted
+        return isAnswered && cameraPermissionGranted
     }
 
     fun cameraPermissionResult(granted: Boolean) {
         cameraPermissionGranted = granted
-        synchronized(cameraPermissionLock) { cameraPermissionLock.notify() }
+        Question.answer()
     }
 
-    private val micPermissionLock = Object()
     private var micPermissionGranted = false
     const val REQUEST_CODE_NATIVE_MIC = 900
 
     @Keep
     @JvmStatic
     fun requestMicPermission(): Boolean {
-        val emulationActivity = sEmulationActivity.get()
-        if (emulationActivity == null) {
-            Log.error("[NativeLibrary] EmulationActivity not present")
-            return false
-        }
-        if (ContextCompat.checkSelfPermission(emulationActivity, permission.RECORD_AUDIO) ==
-            PackageManager.PERMISSION_GRANTED
+        if (ContextCompat.checkSelfPermission(
+                CitraApplication.appContext,
+                permission.RECORD_AUDIO
+            ) == PackageManager.PERMISSION_GRANTED
         ) {
             // Permission already granted
             return true
         }
-        emulationActivity.requestPermissions(
-            arrayOf(permission.RECORD_AUDIO),
-            REQUEST_CODE_NATIVE_MIC
-        )
-
-        // Wait until result is returned
-        synchronized(micPermissionLock) {
-            try {
-                micPermissionLock.wait()
-            } catch (ignored: InterruptedException) {
-            }
+        val isAnswered = Question.ask {
+            it.requestPermissions(arrayOf(permission.RECORD_AUDIO), REQUEST_CODE_NATIVE_MIC)
         }
-        return micPermissionGranted
+        return isAnswered && micPermissionGranted
     }
 
     fun micPermissionResult(granted: Boolean) {
         micPermissionGranted = granted
-        synchronized(micPermissionLock) { micPermissionLock.notify() }
+        Question.answer()
     }
 
     // Notifies that the activity is now in foreground and camera devices can now be reloaded
@@ -677,7 +669,11 @@ object NativeLibrary {
 
     external fun getSavestateInfo(): Array<SaveStateInfo>?
 
-    external fun saveState(slot: Int)
+    /**
+     * Fusion3DS: also while the game is paused. False if nothing will be saved, because a save state
+     * is just being loaded or written.
+     */
+    external fun saveState(slot: Int): Boolean
 
     fun loadStateIfAvailable(slot: Int): Boolean {
         var available = false
@@ -1046,11 +1042,15 @@ object NativeLibrary {
 
         override fun onDismiss(dialog: DialogInterface) {
             super.onDismiss(dialog)
+            // Fusion3DS: Android closes it to make the page anew, and it comes back with that
+            if (!userChosen && isStateSaved) {
+                return
+            }
             val canContinue = requireArguments().getBoolean(CAN_CONTINUE)
             if (!userChosen) {
                 coreErrorAlertResult = canContinue
             }
-            synchronized(coreErrorAlertLock) { coreErrorAlertLock.notify() }
+            Question.answer()
         }
 
         companion object {

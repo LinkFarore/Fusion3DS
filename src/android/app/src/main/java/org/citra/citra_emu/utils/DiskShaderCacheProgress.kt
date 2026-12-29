@@ -5,34 +5,37 @@
 package org.citra.citra_emu.utils
 
 import androidx.annotation.Keep
-import androidx.lifecycle.ViewModelProvider
+import androidx.core.content.ContextCompat
+import org.citra.citra_emu.CitraApplication
 import org.citra.citra_emu.NativeLibrary
 import org.citra.citra_emu.R
-import org.citra.citra_emu.activities.EmulationActivity
-import org.citra.citra_emu.viewmodel.EmulationViewModel
 
 @Keep
 object DiskShaderCacheProgress {
-    private lateinit var emulationViewModel: EmulationViewModel
-
-    private fun prepareViewModel() {
-        emulationViewModel =
-            ViewModelProvider(
-                NativeLibrary.sEmulationActivity.get() as EmulationActivity
-            )[EmulationViewModel::class.java]
-    }
+    /**
+     * Fusion3DS: the game is through with loading. There may be no page at that moment, so the next
+     * one looks here. Only for the UI thread.
+     */
+    var isComplete = false
 
     @JvmStatic
     fun loadProgress(stage: LoadCallbackStage, progress: Int, max: Int, obj: String) {
-        val emulationActivity = NativeLibrary.sEmulationActivity.get()
-        if (emulationActivity == null) {
-            Log.error("[DiskShaderCacheProgress] EmulationActivity not present")
-            return
-        }
+        ContextCompat.getMainExecutor(CitraApplication.appContext).execute {
+            // Fusion3DS: the player may have closed the game meanwhile. The page shows the next one.
+            if (!NativeLibrary.isRunning()) {
+                return@execute
+            }
+            isComplete = stage == LoadCallbackStage.Complete
 
-        emulationActivity.runOnUiThread {
+            val emulationActivity = NativeLibrary.sEmulationActivity.get()
+            if (emulationActivity == null) {
+                Log.error("[DiskShaderCacheProgress] EmulationActivity not present")
+                return@execute
+            }
+            val emulationViewModel = emulationActivity.emulationViewModel
+
             when (stage) {
-                LoadCallbackStage.Prepare -> prepareViewModel()
+                LoadCallbackStage.Prepare -> {}
 
                 LoadCallbackStage.Decompile -> emulationViewModel.updateProgress(
                     emulationActivity.getString(R.string.preparing_shaders),

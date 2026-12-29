@@ -12,6 +12,7 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.Process
 import android.view.InputDevice
 import android.view.KeyEvent
 import android.view.MotionEvent
@@ -22,9 +23,11 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.net.toUri
+import androidx.core.os.BundleCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import androidx.fragment.app.DialogFragment
 import androidx.navigation.NavOptions
 import androidx.navigation.fragment.NavHostFragment
 import org.citra.citra_emu.NativeLibrary
@@ -43,6 +46,7 @@ import org.citra.citra_emu.features.settings.model.IntSetting
 import org.citra.citra_emu.features.settings.utils.SettingsFile
 import org.citra.citra_emu.fragments.EmulationFragment
 import org.citra.citra_emu.fragments.MessageDialogFragment
+import org.citra.citra_emu.fusion.Question
 import org.citra.citra_emu.model.Game
 import org.citra.citra_emu.ui.main.MainActivity
 import org.citra.citra_emu.utils.BuildUtil
@@ -59,7 +63,13 @@ import org.citra.citra_emu.utils.ThemeUtil
 import org.citra.citra_emu.viewmodel.EmulationViewModel
 
 class EmulationActivity : AppCompatActivity() {
-    var isActivityRecreated = false
+    /**
+     * Fusion3DS: this page shows a game that was started before, by the number of its start. 0: it
+     * starts one itself.
+     */
+    var runToShow = 0
+        private set
+    private var game: Game? = null
     val emulationViewModel: EmulationViewModel by viewModels()
     private lateinit var binding: ActivityEmulationBinding
     private lateinit var screenAdjustmentUtil: ScreenAdjustmentUtil
@@ -80,6 +90,11 @@ class EmulationActivity : AppCompatActivity() {
                 supportFragmentManager.findFragmentById(R.id.fragment_container) as NavHostFragment
             return navHostFragment.getChildFragmentManager().fragments.last() as EmulationFragment
         }
+
+    /** Fusion3DS: null as long as there is none yet, or no longer. */
+    private val emulationFragmentOrNull: EmulationFragment?
+        get() = supportFragmentManager.findFragmentById(R.id.fragment_container)
+            ?.childFragmentManager?.fragments?.lastOrNull() as? EmulationFragment
 
     private var isRotationBlocked: Boolean = true
     private var isEmulationRunning: Boolean = false
@@ -118,13 +133,21 @@ class EmulationActivity : AppCompatActivity() {
         isRotationBlocked = true
         requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_LOCKED
 
+        // Fusion3DS: all this before super.onCreate, which may bring back the fragment
+        if (savedInstanceState != null) {
+            restoreIntent(savedInstanceState)
+        }
+        runToShow = findRunToShow(savedInstanceState)
+        if (runToShow == 0) processGame = null
+
         super.onCreate(savedInstanceState)
 
-        isActivityRecreated = savedInstanceState != null
-        if (!isActivityRecreated) processGame = null
+        if (runToShow == 0) closeDialogs()
+        if (savedInstanceState == null) Question.showAgain()
 
         processGame = processGame ?: GameHelper.getGameFromIntent(this, intent)
         val game = processGame
+        this.game = game
 
         loadGameSettings(game)
 
@@ -168,6 +191,45 @@ class EmulationActivity : AppCompatActivity() {
         if (game != null && game.titleId != 0L) NativeLibrary.playTimeManagerStart(game.titleId)
     }
 
+    /**
+     * Fusion3DS: after a second game was opened on this page, Android would bring back the first
+     * one if it has to make the page anew.
+     */
+    private fun restoreIntent(savedInstanceState: Bundle) {
+        val saved =
+            BundleCompat.getParcelable(savedInstanceState, SAVED_INTENT, Intent::class.java)
+                ?: return
+        saved.setExtrasClassLoader(classLoader)
+        intent = saved
+    }
+
+    private fun findRunToShow(savedInstanceState: Bundle?): Int {
+        // Android made the page anew while its game goes on. Or the player opened the same game a
+        // second time, while there is something else on top of its page.
+        val uri = GameHelper.getLaunchUri(intent)
+        lastStart?.let {
+            if (uri != null && uri == it.launchUri && NativeLibrary.isRunWanted(it.run)) {
+                return it.run
+            }
+        }
+        // The game of this page is over. If the app was closed meanwhile, the page starts it again.
+        // If not, the player has opened another one, and checkGame() closes the page.
+        if (savedInstanceState != null &&
+            savedInstanceState.getLong(SAVED_PROCESS) == Process.getStartElapsedRealtime()
+        ) {
+            return savedInstanceState.getInt(SAVED_RUN)
+        }
+        return 0
+    }
+
+    /** Fusion3DS: what a game before has asked or told, or one of a process that is gone. */
+    private fun closeDialogs() {
+        supportFragmentManager.executePendingTransactions()
+        supportFragmentManager.beginTransaction().apply {
+            supportFragmentManager.fragments.filterIsInstance<DialogFragment>().forEach(::remove)
+        }.commitNow()
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         val launchUri = GameHelper.getLaunchUri(intent)
@@ -179,8 +241,10 @@ class EmulationActivity : AppCompatActivity() {
         }
         setIntent(intent)
 
-        NativeLibrary.stopEmulation()
+        emulationFragmentOrNull?.closeGame()
         NativeLibrary.playTimeManagerStop()
+        closeDialogs()
+        runToShow = 0
 
         isEmulationReady = false
         isRotationBlocked = true
@@ -189,6 +253,7 @@ class EmulationActivity : AppCompatActivity() {
 
         processGame = GameHelper.getGameFromIntent(this, intent)
         val game = processGame
+        this.game = game
         loadGameSettings(game)
 
         if (game != null && game.titleId != 0L) {
@@ -244,6 +309,12 @@ class EmulationActivity : AppCompatActivity() {
     // rotations. Here we set full screen immersive repeatedly in onResume and in
     // onWindowFocusChanged to prevent the unwanted status bar state.
     override fun onResume() {
+        // Fusion3DS: another page was there meanwhile, and could not start its game
+        if (instance !== this) {
+            instance = this
+            processGame = game
+            loadGameSettings(game)
+        }
         enableFullscreenImmersive()
         if (isEmulationReady) {
             // If emulation is ready then unblock rotation
@@ -256,6 +327,37 @@ class EmulationActivity : AppCompatActivity() {
             }
         }
         super.onResume()
+    }
+
+    override fun onPostResume() {
+        super.onPostResume()
+        checkGame()
+    }
+
+    /**
+     * Fusion3DS: if the game of this page is over, the page closes, or tells the player about an
+     * error first. If the game waits for an answer, the page asks. The game may come to that while
+     * the page is in the background, or while Android has taken it away, so each page looks when it
+     * comes to the front.
+     */
+    fun checkGame() {
+        val run = emulationFragmentOrNull?.run ?: 0
+        if (run == 0 || isFinishing) return
+
+        val canShowDialogs = !supportFragmentManager.isStateSaved
+        if (NativeLibrary.isRunWanted(run)) {
+            if (canShowDialogs) Question.show(this)
+            return
+        }
+
+        val error = NativeLibrary.getError(run)
+        val tag = NativeLibrary.EmulationErrorDialogFragment.TAG
+        if (error == null) {
+            finish()
+        } else if (canShowDialogs && supportFragmentManager.findFragmentByTag(tag) == null) {
+            NativeLibrary.EmulationErrorDialogFragment.newInstance(error)
+                .showNow(supportFragmentManager, tag)
+        }
     }
 
     override fun onStop() {
@@ -284,27 +386,35 @@ class EmulationActivity : AppCompatActivity() {
         outState.putBoolean("isEmulationRunning", isEmulationRunning)
         outState.putBoolean("isEmulationReady", isEmulationReady)
         outState.putBoolean("isRotationBlocked", isRotationBlocked)
+        outState.putParcelable(SAVED_INTENT, intent)
+        outState.putInt(SAVED_RUN, emulationFragmentOrNull?.run ?: 0)
+        outState.putLong(SAVED_PROCESS, Process.getStartElapsedRealtime())
     }
 
     override fun onRestoreInstanceState(savedInstanceState: Bundle) {
         super.onRestoreInstanceState(savedInstanceState)
         isEmulationRunning = savedInstanceState.getBoolean("isEmulationRunning", false)
-        isEmulationReady = savedInstanceState.getBoolean("isEmulationReady", false)
+        // Fusion3DS: a game that starts again shows how far it is with loading
+        isEmulationReady =
+            runToShow != 0 && savedInstanceState.getBoolean("isEmulationReady", false)
         isRotationBlocked = savedInstanceState.getBoolean("isRotationBlocked", isRotationBlocked)
     }
 
     override fun onDestroy() {
         EmulationLifecycleUtil.removeHook(onShutdown)
-        NativeLibrary.playTimeManagerStop()
         isEmulationRunning = false
-        instance = null
         secondaryDisplayManager.releasePresentation()
         secondaryDisplayManager.releaseVD()
 
-        if (isFinishing) {
-            CitraSettings.activeSettings.changeToGlobalContext()
-            processGame = null
-            NativeLibrary.stopEmulation()
+        // Fusion3DS: Android can destroy a page long after the next one was opened. If it finishes,
+        // its fragment stops the game, and only that one.
+        if (instance === this) {
+            NativeLibrary.playTimeManagerStop()
+            instance = null
+            if (isFinishing) {
+                CitraSettings.activeSettings.changeToGlobalContext()
+                processGame = null
+            }
         }
 
         super.onDestroy()
@@ -315,9 +425,11 @@ class EmulationActivity : AppCompatActivity() {
         permissions: Array<String>,
         grantResults: IntArray
     ) {
+        // Fusion3DS: empty if the question was interrupted
+        val isGranted = grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED
         when (requestCode) {
             NativeLibrary.REQUEST_CODE_NATIVE_CAMERA -> {
-                if (grantResults[0] != PackageManager.PERMISSION_GRANTED &&
+                if (!isGranted &&
                     shouldShowRequestPermissionRationale(permission.CAMERA)
                 ) {
                     MessageDialogFragment.newInstance(
@@ -325,13 +437,11 @@ class EmulationActivity : AppCompatActivity() {
                         R.string.camera_permission_needed
                     ).show(supportFragmentManager, MessageDialogFragment.TAG)
                 }
-                NativeLibrary.cameraPermissionResult(
-                    grantResults[0] == PackageManager.PERMISSION_GRANTED
-                )
+                NativeLibrary.cameraPermissionResult(isGranted)
             }
 
             NativeLibrary.REQUEST_CODE_NATIVE_MIC -> {
-                if (grantResults[0] != PackageManager.PERMISSION_GRANTED &&
+                if (!isGranted &&
                     shouldShowRequestPermissionRationale(permission.RECORD_AUDIO)
                 ) {
                     MessageDialogFragment.newInstance(
@@ -339,9 +449,7 @@ class EmulationActivity : AppCompatActivity() {
                         R.string.microphone_permission_needed
                     ).show(supportFragmentManager, MessageDialogFragment.TAG)
                 }
-                NativeLibrary.micPermissionResult(
-                    grantResults[0] == PackageManager.PERMISSION_GRANTED
-                )
+                NativeLibrary.micPermissionResult(isGranted)
             }
 
             else -> super.onRequestPermissionsResult(requestCode, permissions, grantResults)
@@ -477,16 +585,26 @@ class EmulationActivity : AppCompatActivity() {
 
     val openImageLauncher =
         registerForActivityResult(ActivityResultContracts.PickVisualMedia()) { result: Uri? ->
-            if (result == null) {
-                return@registerForActivityResult
-            }
-
-            onFilePickerResult(result.toString())
+            onFilePickerResult(result?.toString())
         }
 
+    /** Fusion3DS: the start of a game, by its number and by what it was opened with. */
+    class Start(val run: Int, val launchUri: Uri?)
+
     companion object {
+        private const val SAVED_INTENT = "intent"
+        private const val SAVED_RUN = "run"
+        private const val SAVED_PROCESS = "process"
+
         private var instance: EmulationActivity? = null
         var processGame: Game? = null
-        fun isRunning(): Boolean = instance?.isEmulationRunning ?: false
+
+        /** Fusion3DS: the last one in this process. */
+        var lastStart: Start? = null
+
+        // Fusion3DS: Android may have destroyed the page behind the settings, and not its game
+        fun isRunning(): Boolean = instance?.isEmulationRunning
+            ?: lastStart?.let { NativeLibrary.isRunWanted(it.run) }
+            ?: false
     }
 }

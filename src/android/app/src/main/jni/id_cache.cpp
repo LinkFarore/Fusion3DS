@@ -189,7 +189,7 @@ jint JNI_OnLoad(JavaVM* vm, void* reserved) {
         s_native_library_class, "onCoreError",
         "(Lorg/citra/citra_emu/NativeLibrary$CoreError;Ljava/lang/String;)Z");
     s_exit_emulation_activity =
-        env->GetStaticMethodID(s_native_library_class, "exitEmulationActivity", "(I)V");
+        env->GetStaticMethodID(s_native_library_class, "exitEmulationActivity", "(II)V");
     s_request_camera_permission =
         env->GetStaticMethodID(s_native_library_class, "requestCameraPermission", "()Z");
     s_request_mic_permission =
