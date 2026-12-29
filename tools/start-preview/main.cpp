@@ -2,13 +2,16 @@
 // Licensed under GPLv3 or any later version
 // Refer to the LICENSE.txt file included.
 
-// Starts Fusion3DS again and again, each time as another kind of player: somebody new, somebody who
-// had a beta, somebody who starts a game. Checks what opens by itself, what is remembered of it,
-// and that every button of the page "What's new" leads to its place.
-//   fusion_start_preview <new folder> [--programs one.cxi,two.cxi,none.3dsx] [--cases new,beta]
+// Starts Fusion3DS again and again, each time as another kind of player:
+// somebody new, somebody who had a beta, somebody who starts a game. Checks
+// what opens by itself, what is remembered of it, and that every button of the
+// page "What's new" leads to its place.
+//   fusion_start_preview <new folder> [--programs one.cxi,two.cxi,none.3dsx]
+//   [--cases new,beta]
 //                        [--api 2] [--pictures]
-// The programs are those of look-preview/make_programs.py. Without them, the cases with a game are
-// left out. With --pictures, it only saves pictures of the page in all themes and three sizes.
+// The programs are those of look-preview/make_programs.py. Without them, the
+// cases with a game are left out. With --pictures, it only saves pictures of
+// the page in all themes and three sizes.
 
 #include <algorithm>
 #include <chrono>
@@ -135,7 +138,8 @@ void PressOk() {
     AwaitNoNews();
 }
 
-/// Closes one page after the other as the player would, until the home screen is there.
+/// Closes one page after the other as the player would, until the home screen
+/// is there.
 void CloseAll() {
     for (int i = 0; i < 20; ++i) {
         bool open = false;
@@ -205,18 +209,10 @@ void AwaitGame() {
 
 void FirstSteps() {
     AwaitMain();
-    bool open = false;
-    Do([&] {
-        open = IsAnythingOpen();
-        Check(!News(), "the page about what is new does not open");
-    });
-    if (!open) {
-        std::puts("      The first steps are not in this program yet.");
-    }
+    Until([] { return Window(FirstStepsName); }, "the first steps");
+    Do([] { Check(!News(), "the page about what is new does not open"); });
     CloseAll();
-    Do([&] {
-        Check(UISettings::values.seen.setup == open, "the first steps are seen once they were");
-    });
+    Do([] { Check(UISettings::values.seen.setup, "the first steps are seen once they were"); });
     CloseProgram();
 }
 
@@ -232,7 +228,8 @@ void GameFirst() {
     CloseProgram();
 }
 
-/// Somebody new looks at the news by the menu, before the first steps have ever opened.
+/// Somebody new looks at the news by the menu, before the first steps have ever
+/// opened.
 void GameFirstThenMenu() {
     AwaitGame();
     Trigger("action_Stop");
@@ -388,11 +385,8 @@ void AllTargets() {
                 break;
             case Target::Enhanced:
             case Target::FirstSteps:
-                Rest();
-                Do([&] { opened = Window(FirstStepsName) ? "first-steps" : nullptr; });
-                if (!opened) {
-                    std::puts("      The first steps are not in this program yet.");
-                }
+                Until([] { return Window(FirstStepsName); }, name + "the first steps");
+                opened = "first-steps";
                 break;
             case Target::None:
                 break;
@@ -684,9 +678,10 @@ void Pictures() {
 /// One start of the program, and what has to be true after it
 struct Run {
     std::function<void()> steps;
-    /// What is in the log about the pages: "first steps", "news", "nothing to show" or nothing
+    /// What is in the log about the pages: "first steps", "news", "nothing to
+    /// show" or nothing
     const char* log = "";
-    const char* setup = "true"; ///< "any" after the first steps, which may not be there yet
+    const char* setup = "true";
     const char* news = "0.3";
     bool with_game = false;
 };
@@ -715,7 +710,7 @@ QString MissingFolder() {
 const std::vector<Case>& Cases() {
     const Run nothing{CheckNothingOpens, "nothing to show"};
     static const std::vector<Case> cases{
-        {"new", [] {}, {{FirstSteps, "first steps", "any"}, {FirstSteps, "", "any"}}},
+        {"new", [] {}, {{FirstSteps, "first steps"}, nothing}},
         {"from-0.2", Seen(false, "0.2"), {{NewsOf({"0.3"}), "news"}, nothing}},
         {"beta", Seen(true, "0.1"), {{NewsOf({"0.2", "0.3"}), "news"}, nothing}},
         {"beta-file",
@@ -762,8 +757,7 @@ const std::vector<Case>& Cases() {
              file.open(QIODevice::WriteOnly);
              file.write("[Audio]\nvolume=1\n");
          },
-         {{[] { ClosedBefore("Azahar"); }, "", "false", "0.3"},
-          {AfterAzahar, "first steps", "any"}}},
+         {{[] { ClosedBefore("Azahar"); }, "", "false", "0.3"}, {AfterAzahar, "first steps"}}},
         {"closed-warning",
          [] {
              Seen(true, "0.1")();
@@ -773,14 +767,14 @@ const std::vector<Case>& Cases() {
          },
          {{[] { ClosedBefore("The folder for your saves is not there"); }, "", "true", "0.1"},
           {AfterWarning, "news"}}},
-        {"reset", Seen(true, "0.1"), {{Reset, "news", "", ""}, {FirstSteps, "first steps", "any"}}},
+        {"reset", Seen(true, "0.1"), {{Reset, "news", "", ""}, {FirstSteps, "first steps"}}},
         {"game",
          Seen(true, "0.1"),
          {{GameFirst, "", "true", "0.1", true}, {NewsOf({"0.2", "0.3"}), "news"}, nothing},
          true},
         {"game-new",
          [] { WriteSettings({{"UI/confirmClose", false}}); },
-         {{GameFirstThenMenu, "", "false", "0.3", true}, {FirstSteps, "first steps", "any"}},
+         {{GameFirstThenMenu, "", "false", "0.3", true}, {FirstSteps, "first steps"}},
          true},
         {"finder",
          Seen(true, "0.2"),
@@ -826,7 +820,6 @@ void Go(const char* program, const Case& what) {
     QDir().mkpath(home);
     for (std::size_t i = 0; i < what.runs.size(); ++i) {
         const Run& run = what.runs[i];
-        const bool was_set_up = Stored("UI/setup_seen") == "true";
         QProcess process;
         process.setProcessChannelMode(QProcess::ForwardedChannels);
         auto environment = QProcessEnvironment::systemEnvironment();
@@ -846,13 +839,9 @@ void Go(const char* program, const Case& what) {
             process.kill();
             process.waitForFinished();
         }
-        std::string log = run.log;
-        if (log.empty() && std::string{run.setup} == "any") {
-            log = was_set_up ? "nothing to show" : "first steps";
-        }
-        Check(LoggedPage() == log, "the log says \"" + LoggedPage() + "\"");
+        Check(LoggedPage() == run.log, "the log says \"" + LoggedPage() + "\"");
         const std::string setup = Stored("UI/setup_seen"), news = Stored("UI/news_seen");
-        Check((run.setup == std::string{"any"} || setup == run.setup) && news == run.news,
+        Check(setup == run.setup && news == run.news,
               "stored: setup_seen=" + setup + " news_seen=" + news);
     }
 }

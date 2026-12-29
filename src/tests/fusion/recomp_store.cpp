@@ -2,6 +2,7 @@
 // Licensed under GPLv3 or any later version
 // Refer to the LICENSE.txt file included.
 
+#include <filesystem>
 #include <string>
 #include <utility>
 #include <catch2/catch_test_macros.hpp>
@@ -15,7 +16,8 @@ using namespace Fusion::Recomp;
 
 TEST_CASE("Recompiled code of an older version is recognized", "[fusion][cpu]") {
     constexpr u64 Title = 0x0004000000ABCD00;
-    const std::string folder = FileUtil::GetTempPath() + "fusion3ds-recomp-store/";
+    const std::string folder =
+        (std::filesystem::temp_directory_path() / "fusion3ds-recomp-store").generic_string() + '/';
     REQUIRE(FileUtil::CreateFullPath(folder));
     SetLibraryDirectory(folder);
     SCOPE_EXIT({
