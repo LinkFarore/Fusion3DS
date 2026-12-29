@@ -15,11 +15,7 @@
 #include <atomic>
 #include <chrono>
 #include <cstdio>
-#include <fstream>
-#include <functional>
-#include <map>
 #include <memory>
-#include <optional>
 #include <set>
 #include <string>
 #include <thread>
@@ -34,7 +30,6 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QKeyEvent>
-#include <QLabel>
 #include <QListWidget>
 #include <QMainWindow>
 #include <QPixmap>
@@ -42,24 +37,21 @@
 #include <QPushButton>
 #include <QScreen>
 #include <QScrollArea>
-#include <QSettings>
 #include <QSlider>
 #include <QTabWidget>
 #include <fmt/format.h>
 #include "citra_qt/loading_screen.h"
 #include "citra_qt/screen_look.h"
 #include "common/detached_tasks.h"
-#include "common/file_util.h"
 #include "common/settings.h"
 #include "core/core.h"
 #include "core/loader/loader.h"
+#include "driver.h"
 #include "fusion/gfx/screen_look.h"
 #include "fusion/launcher/home_screen.h"
-#include "fusion/launcher/popups.h"
-
-int LaunchQtFrontend(int argc, char* argv[]);
 
 using namespace std::chrono_literals;
+using namespace Driver;
 using Fusion::Look::ReadyLooks;
 using Fusion::Look::ScreenLook;
 using Fusion::Look::SetDriverFailed;
@@ -68,65 +60,11 @@ using Fusion::Look::ToText;
 namespace {
 
 struct Options {
-    QString folder;
     QStringList themes{QStringLiteral("white")};
     QStringList programs;
     QSize size{1280, 720};
     int api = 2;
 } options;
-
-int failures = 0;
-
-void Check(bool is_so, const std::string& what) {
-    std::printf("%s %s\n", is_so ? "ok    " : "FAILED", what.c_str());
-    std::fflush(stdout);
-    failures += !is_so;
-}
-
-// All of this runs in a thread of its own, because an open dialog waits in a loop of its own.
-
-void Do(const std::function<void()>& what) {
-    QMetaObject::invokeMethod(qApp, what, Qt::BlockingQueuedConnection);
-}
-
-/// For what may open a dialog, and returns only once that is closed.
-void Start(std::function<void()> what) {
-    QMetaObject::invokeMethod(qApp, std::move(what), Qt::QueuedConnection);
-}
-
-bool Until(const std::function<bool()>& is_so, const std::string& what) {
-    for (int i = 0; i < 300; ++i) {
-        bool now = false;
-        Do([&] { now = is_so(); });
-        if (now) {
-            return true;
-        }
-        std::this_thread::sleep_for(50ms);
-    }
-    Check(false, "waited for: " + what);
-    return false;
-}
-
-QMainWindow* Main() {
-    for (QWidget* const widget : QApplication::topLevelWidgets()) {
-        if (auto* const window = qobject_cast<QMainWindow*>(widget);
-            window && window->inherits("GMainWindow")) {
-            return window;
-        }
-    }
-    return nullptr;
-}
-
-template <typename T>
-T* Visible(const QString& name = {}) {
-    for (QWidget* const widget : QApplication::allWidgets()) {
-        if (auto* const found = qobject_cast<T*>(widget);
-            found && found->isVisible() && (name.isEmpty() || found->objectName() == name)) {
-            return found;
-        }
-    }
-    return nullptr;
-}
 
 QComboBox* PageList() {
     return Visible<QComboBox>(QStringLiteral("screen_look_combobox"));
@@ -136,49 +74,9 @@ ScreenLooks::Window* LookWindow() {
     return Visible<ScreenLooks::Window>();
 }
 
-QAbstractButton* Button(QWidget* in, const QString& text) {
-    for (auto* const button : in->findChildren<QAbstractButton*>()) {
-        if (button->isVisible() && button->text().remove(QLatin1Char('&')) == text) {
-            return button;
-        }
-    }
-    return nullptr;
-}
-
-/// What waits for an answer: a window of its own, or inside the main window
-QWidget* Front() {
-    QWidget* const modal = QApplication::activeModalWidget();
-    return modal ? modal : Main();
-}
-
+/// A button in the window with the sliders
 void Press(const QString& text) {
-    Start([text] {
-        if (auto* const button = Button(LookWindow(), text)) {
-            button->click();
-        } else {
-            Check(false, "there is no button " + text.toStdString());
-        }
-    });
-}
-
-void Trigger(const char* action) {
-    Start([action] {
-        if (auto* const found = Main()->findChild<QAction*>(QLatin1String(action))) {
-            found->trigger();
-        }
-    });
-}
-
-void Rest() {
-    std::this_thread::sleep_for(450ms); // Until nothing moves any more
-}
-
-void Save(const QString& name, const std::function<QPixmap()>& take) {
-    Rest();
-    Do([&] {
-        const QString file = options.folder + QLatin1Char('/') + name + QStringLiteral(".png");
-        Check(take().save(file), file.toStdString());
-    });
+    Driver::Press([] { return LookWindow(); }, text);
 }
 
 /// The window that has the page or the look in it: the main window, unless there are no themes
@@ -197,33 +95,13 @@ const ScreenLook& Ready(std::string_view name) {
     return std::ranges::find(ReadyLooks, name, &Fusion::Look::ReadyLook::name)->look;
 }
 
-/// Selects the entry with this text, as a player does.
-void Choose(QComboBox* list, const char* text) {
-    list->setCurrentIndex(list->findText(QString::fromUtf8(text)));
-    emit list->activated(list->currentIndex());
-}
-
 constexpr const char* DriverProblem = "The graphics driver could not draw a look";
-
-/// Whether a text with these words is to be seen.
-bool Says(const QWidget* in, const char* words) {
-    const auto labels = in->findChildren<QLabel*>();
-    return std::ranges::any_of(labels, [words](const QLabel* label) {
-        return label->isVisible() && label->text().contains(QLatin1String(words));
-    });
-}
 
 QComboBox* WindowList() {
     return LookWindow()->findChild<QComboBox*>();
 }
 
 // The files with the settings
-
-using Lines = std::map<std::string, std::string>;
-
-QString ConfigFile(const char* name) {
-    return options.folder + QStringLiteral("/user/config/") + QLatin1String(name);
-}
 
 /// The one with the settings of a program
 QString FileOf(int program) {
@@ -233,23 +111,6 @@ QString FileOf(int program) {
     file.seek(0x118);
     file.read(reinterpret_cast<char*>(&id), sizeof(id));
     return ConfigFile(fmt::format("custom/{:016X}.ini", id).c_str());
-}
-
-/// Without QSettings, which may still have in mind what is not in the file yet
-Lines ReadFile(const QString& path) {
-    Lines lines;
-    std::ifstream file(path.toStdString());
-    std::string line, section;
-    while (std::getline(file, line)) {
-        if (line.starts_with('[')) {
-            section = line.substr(1, line.find(']') - 1) + '/';
-        } else if (const auto middle = line.find('='); middle != std::string::npos) {
-            std::string value = line.substr(middle + 1);
-            std::erase(value, '"');
-            lines[section + line.substr(0, middle)] = value;
-        }
-    }
-    return lines;
 }
 
 /// The names of the settings that differ, without those about the look
@@ -333,14 +194,6 @@ void ClosePage(bool accept) {
     });
     Until([] { return PageList() == nullptr; }, "the settings to close");
     Rest();
-}
-
-/// The buttons of a controller, as the home screen hands them on
-void Pad(std::initializer_list<Fusion::Launcher::Gamepad::Button> buttons) {
-    for (const auto button : buttons) {
-        Start([button] { Fusion::Launcher::Popups::HandleButton(button); });
-        std::this_thread::sleep_for(120ms);
-    }
 }
 
 /// Whether a controller gets to everything in the window.
@@ -886,18 +739,11 @@ void GoThroughAll() {
     ResetSettings();
 }
 
-std::optional<std::thread> driver;
-
-void StartDriver() {
-    driver.emplace(GoThroughAll);
-}
-
 } // Anonymous namespace
-
-Q_COREAPP_STARTUP_FUNCTION(StartDriver)
 
 int main(int argc, char** argv) {
     Common::DetachedTasks detached_tasks;
+    QString folder;
     for (int i = 1; i < argc; ++i) {
         const QString text = QString::fromLocal8Bit(argv[i]);
         const QString value = i + 1 < argc ? QString::fromLocal8Bit(argv[i + 1]) : QString{};
@@ -913,32 +759,26 @@ int main(int argc, char** argv) {
         } else if (text == QStringLiteral("--api")) {
             options.api = value.toInt();
         } else {
-            options.folder = QDir(text).absolutePath();
+            folder = QDir(text).absolutePath();
             continue;
         }
         ++i;
     }
-    if (options.folder.isEmpty() || QFileInfo::exists(options.folder + QStringLiteral("/user"))) {
+    if (folder.isEmpty() || QFileInfo::exists(folder + QStringLiteral("/user"))) {
         std::puts("Give the name of a new folder.");
         return 1;
     }
-    FileUtil::SetUserPath(options.folder.toStdString() + "/user/");
-    QDir().mkpath(ConfigFile(""));
-    {
-        QSettings file(ConfigFile("qt-config.ini"), QSettings::IniFormat);
-        file.setValue(QStringLiteral("Renderer/graphics_api"), options.api);
-        file.setValue(QStringLiteral("UI/GameList/home_screen"),
-                      options.themes.front() != QStringLiteral("none"));
-        file.setValue(QStringLiteral("UI/confirmClose"), false);
-        file.setValue(QStringLiteral("UI/firstStart"), false);
-        file.setValue(QStringLiteral("UI/pauseWhenInBackground"), false);
-    }
-    const int result = LaunchQtFrontend(1, argv);
-    driver->join();
+    SetFolder(folder);
+    WriteQuietSettings();
+    WriteSettings({
+        {"Renderer/graphics_api", options.api},
+        {"UI/GameList/home_screen", options.themes.front() != QStringLiteral("none")},
+    });
+    const int result = Launch(argv[0], GoThroughAll);
     detached_tasks.WaitForAllTasks();
     Check(!QFileInfo::exists(ConfigFile("qt-config.ini")) &&
               QDir(ConfigFile("custom")).entryList(QDir::Files).isEmpty(),
           "after \"Reset All Settings\" no settings are left");
-    std::printf("%d failed\n", failures);
-    return result != 0 || failures != 0;
+    std::printf("%d failed\n", Failures());
+    return result != 0 || Failures() != 0;
 }

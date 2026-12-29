@@ -180,6 +180,7 @@ new Azahar release can be merged by going through this list.
 | `src/citra_qt/uisettings.h`, `src/citra_qt/configuration/config.cpp`, `CMakeModules/GenerateSettingKeys.cmake` | `watch_speed`, false at first: whether to ask about the effects when a game stays slow | Only who chose Enhanced is to be asked, and not again after an answer to keep the effects |
 | `src/citra_qt/CMakeLists.txt`, `src/tests/CMakeLists.txt` | Build `src/fusion/presets/presets.*` (new) and its tests | Original and Enhanced |
 | `src/citra_qt/CMakeLists.txt`, `src/tests/CMakeLists.txt` | Build `src/fusion/news/entries.*` (new) | The texts of the page "What's new" |
+| `src/citra_qt/CMakeLists.txt` | Builds `tools/look-preview/driver.*` (new) with `fusion_look_preview` | The coming programs that try the first steps and the start need the same |
 | `src/android`: `fusion/WhatsNewEntries.kt` and `res/values/whats_new.xml` (new, made by `tools/whats_new.py`), `fusion/News.kt` | What is new for Android. `News.kt` takes the newest release from there | The same |
 | `tools/README.md` | The checklist for a release names `dist/whats_new` | A release without its texts, or with texts about what is not in it |
 

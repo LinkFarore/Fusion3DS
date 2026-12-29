@@ -394,7 +394,9 @@ if (CITRA_USE_PRECOMPILED_HEADERS)
 endif()
 
 if (ENABLE_LAUNCHER_PREVIEW)
-    add_executable(fusion_look_preview ${PROJECT_SOURCE_DIR}/tools/look-preview/main.cpp)
+    set(LOOK_PREVIEW ${PROJECT_SOURCE_DIR}/tools/look-preview)
+    add_executable(fusion_look_preview ${LOOK_PREVIEW}/driver.cpp ${LOOK_PREVIEW}/driver.h
+                                       ${LOOK_PREVIEW}/main.cpp)
     target_link_libraries(fusion_look_preview PRIVATE citra_qt fusion_launcher citra_common
                                                       citra_core Qt6::Widgets ${PLATFORM_LIBRARIES}
                                                       Threads::Threads)

@@ -807,7 +807,8 @@ A look changes how the finished picture is shown, not what the game draws: a pat
   the driver's own smoothing already differs by a step or two, and these magnify it. With looks off, the
   pictures in all 18 layouts and modes are the same as before, to the last bit.
 - `fusion_look_preview` (`-DENABLE_LAUNCHER_PREVIEW=ON`, source in `tools/look-preview`) starts the program
-  with an empty user folder and three tiny programs of its own. It goes through the pages and the window by
+  with an empty user folder and three tiny programs of its own. `driver.*` there has what other programs of
+  this kind need, too. It goes through the pages and the window by
   itself, saves pictures of them and checks what is shown, what each file has in it afterwards and that a
   controller gets to every slider and button. It also stops a game at many moments while it starts, lets games
   end while the settings are open, chooses one then, starts one from another, and resets all settings.
