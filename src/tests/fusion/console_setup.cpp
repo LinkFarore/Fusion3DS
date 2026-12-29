@@ -48,6 +48,11 @@
 #include "network/artic_base/artic_base_common.h"
 #include "tests/core/test_console.h"
 
+// A Mac does not have it. There the connection itself says it, see below.
+#ifndef MSG_NOSIGNAL
+#define MSG_NOSIGNAL 0
+#endif
+
 using namespace Fusion::Setup;
 using Catch::Matchers::ContainsSubstring;
 
@@ -215,6 +220,11 @@ private:
         const int result = accept(listener, nullptr, nullptr);
         std::scoped_lock lock{mutex};
         if (result >= 0) {
+#ifdef SO_NOSIGPIPE
+            // The way of a Mac for MSG_NOSIGNAL
+            const int no_signal = 1;
+            setsockopt(result, SOL_SOCKET, SO_NOSIGPIPE, &no_signal, sizeof(no_signal));
+#endif
             open.push_back(result);
             if (stopped) {
                 shutdown(result, SHUT_RDWR);
