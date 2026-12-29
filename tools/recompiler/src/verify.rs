@@ -578,8 +578,11 @@ pub fn verify(name: &str, pristine: &Memory, library: &Library, functions: &[u32
         // half the funcs run in short slices, stopping for the budget at block starts and going on from there
         let mut slicing = Random(0x2545_F491_4F6C_DD1D ^ function as u64);
         let slice = if slicing.next().is_multiple_of(2) { LIMIT } else { 1 + (slicing.next() % 48) as i32 };
+        // the code leaves flushing subnormals to the cpu
+        let before = flush_subnormals(cpu.vfp.fpscr & 1 << 24 != 0);
         // safe bc b and ctx live thru the run and nothing else touches them
         let got = unsafe { recompiled(&mut b, &mut ctx, slice) };
+        flush_subnormals(before);
         report.tested += 1;
         let spent = (LIMIT - ctx.budget) as u64;
         report.native += spent.saturating_sub(b.interpreted + b.fallbacks);
@@ -630,6 +633,39 @@ pub fn verify(name: &str, pristine: &Memory, library: &Library, functions: &[u32
         }
     }
     report
+}
+
+/// sets whether this thread's cpu makes zeros of subnormals, like a host does b4 it runs code, and returns whether it did
+#[cfg(target_arch = "x86_64")]
+fn flush_subnormals(on: bool) -> bool {
+    // of results and of operands
+    const BITS: u32 = 1 << 15 | 1 << 6;
+    let mut mode = 0u32;
+    // safe bc nothing here depends on the mode, and every caller puts it back
+    unsafe {
+        std::arch::asm!("stmxcsr [{}]", in(reg) &mut mode, options(nostack));
+        let new = if on { mode | BITS } else { mode & !BITS };
+        std::arch::asm!("ldmxcsr [{}]", in(reg) &new, options(nostack));
+    }
+    mode & BITS == BITS
+}
+
+#[cfg(target_arch = "aarch64")]
+fn flush_subnormals(on: bool) -> bool {
+    const BIT: u64 = 1 << 24;
+    let mut mode: u64;
+    // safe bc nothing here depends on the mode, and every caller puts it back
+    unsafe {
+        std::arch::asm!("mrs {}, fpcr", out(reg) mode);
+        std::arch::asm!("msr fpcr, {}", in(reg) if on { mode | BIT } else { mode & !BIT });
+    }
+    mode & BIT != 0
+}
+
+/// the code does it itself anywhere else
+#[cfg(not(any(target_arch = "x86_64", target_arch = "aarch64")))]
+fn flush_subnormals(_: bool) -> bool {
+    false
 }
 
 /// a division's case, quotient bits, was a sign set, did n and d have high words

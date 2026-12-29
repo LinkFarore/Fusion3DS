@@ -4,6 +4,9 @@
 #define RECOMP_H
 
 #include <math.h>
+#if defined(__x86_64__)
+#include <emmintrin.h>
+#endif
 #include <stdint.h>
 #include <string.h>
 
@@ -476,6 +479,7 @@ static inline uint32_t shift_ror(uint32_t value, uint32_t amount, uint8_t *carry
 }
 
 #define FPSCR_FZ (1u << 24)
+#define FPSCR_DN (1u << 25)
 /* short vector length, 0 when an instruction works on one reg */
 #define FPSCR_LEN (7u << 16)
 
@@ -496,47 +500,31 @@ static ALWAYS_INLINE double vfp_from_d(uint32_t low, uint32_t high) {
     return value;
 }
 
-/* a result's bits w/ subnormals flushed to zero when the guest asked
-   zero keeps its sign either way so the exponent alone decides */
-#if defined(__GNUC__) && !defined(__clang__)
-/* gcc turns an inline flush into cmovs on an int copy of every result, keeping results out of float regs
-   out of line it stays a branch only taken for zero or subnormal, clang does fine w/ the plain form */
-static __attribute__((noinline, cold)) uint32_t vfp_flushed_s(uint32_t bits) {
-    return bits & 0x80000000u;
-}
-
-static __attribute__((noinline, cold)) uint64_t vfp_flushed_d(uint64_t bits) {
-    return bits & 0x8000000000000000ull;
-}
-
-static ALWAYS_INLINE uint32_t vfp_to_s_in(uint32_t fpscr, float value) {
-    uint32_t bits;
-    memcpy(&bits, &value, 4);
-    if ((fpscr & FPSCR_FZ) && UNLIKELY(!(bits & 0x7F800000u))) bits = vfp_flushed_s(bits);
-    return bits;
-}
-
-static ALWAYS_INLINE uint64_t vfp_to_d_in(uint32_t fpscr, double value) {
-    uint64_t bits;
-    memcpy(&bits, &value, 8);
-    if ((fpscr & FPSCR_FZ) && UNLIKELY(!(bits & 0x7FF0000000000000ull))) bits = vfp_flushed_d(bits);
-    return bits;
-}
-#else
-static ALWAYS_INLINE uint32_t vfp_to_s_in(uint32_t fpscr, float value) {
-    uint32_t bits;
-    memcpy(&bits, &value, 4);
-    if ((fpscr & FPSCR_FZ) && !(bits & 0x7F800000u)) bits &= 0x80000000u;
-    return bits;
-}
-
-static ALWAYS_INLINE uint64_t vfp_to_d_in(uint32_t fpscr, double value) {
-    uint64_t bits;
-    memcpy(&bits, &value, 8);
-    if ((fpscr & FPSCR_FZ) && !(bits & 0x7FF0000000000000ull)) bits &= 0x8000000000000000ull;
-    return bits;
-}
+/* the bits of a result
+   the host sets how its cpu rounds, and whether it makes zeros of subnormals, the way fpscr says b4 it runs any code
+   one that can't flush them defines RECOMP_SOFT_FLUSH, then fpscr decides here */
+#if !defined(RECOMP_SOFT_FLUSH) && !defined(__x86_64__) && !defined(__aarch64__)
+#define RECOMP_SOFT_FLUSH
 #endif
+
+static ALWAYS_INLINE uint32_t vfp_to_s_in(uint32_t fpscr, float value) {
+    uint32_t bits;
+    memcpy(&bits, &value, 4);
+#ifdef RECOMP_SOFT_FLUSH
+    /* zero keeps its sign either way so the exponent alone decides */
+    if ((fpscr & FPSCR_FZ) && !(bits & 0x7F800000u)) bits &= 0x80000000u;
+#endif
+    return bits;
+}
+
+static ALWAYS_INLINE uint64_t vfp_to_d_in(uint32_t fpscr, double value) {
+    uint64_t bits;
+    memcpy(&bits, &value, 8);
+#ifdef RECOMP_SOFT_FLUSH
+    if ((fpscr & FPSCR_FZ) && !(bits & 0x7FF0000000000000ull)) bits &= 0x8000000000000000ull;
+#endif
+    return bits;
+}
 
 #define vfp_to_s(c, value) vfp_to_s_in(FPSCR(c), (value))
 #define vfp_to_d(c, value) vfp_to_d_in(FPSCR(c), (value))
@@ -575,6 +563,17 @@ static inline uint32_t vfp_compared(uint32_t fpscr, double a, double b) {
 
 #define vfp_compare(c, a, b) (FPSCR(c) = vfp_compared(FPSCR(c), (a), (b)))
 
+/* a number without its fraction, rounded like fpscr says bc the host set its cpu to that */
+static ALWAYS_INLINE double vfp_rounded(double value) {
+#if defined(__x86_64__)
+    /* rint would be a call where the cpu may lack SSE4.1. past 2^52 there's no fraction left, and NaN stays what it is */
+    if (!(fabs(value) < 4503599627370496.0)) return value;
+    return (double)_mm_cvtsd_si64(_mm_set_sd(value));
+#else
+    return rint(value);
+#endif
+}
+
 /* to int conversions, round toward zero and saturate */
 static inline uint32_t vfp_to_s32(double value) {
     if (value != value) return 0;
@@ -590,38 +589,154 @@ static inline uint32_t vfp_to_u32(double value) {
     return (uint32_t)value;
 }
 
-/* the math ops, numbered like codegen passes them, from the multiply accumulates to vsqrt (operand b) */
-static inline float vfp_apply_s(int op, float a, float b, float acc) {
-    switch (op) {
-    case 0: return acc + a * b;
-    case 1: return acc - a * b;
-    case 2: return -acc + a * b;
-    case 3: return -acc - a * b;
-    case 4: return a * b;
-    case 5: return -(a * b);
-    case 6: return a + b;
-    case 7: return a - b;
-    case 8: return a / b;
-    default: return sqrtf(b);
-    }
+/* which NaN a result is
+   ARM makes a positive one where x86 makes a negative one, prefers a signalling operand to a quiet one, and
+   negates a product after it became a NaN. compilers swap operands and fold signs as if none of that showed
+   but games do look at the sign, so whenever a result is a NaN it gets made again from the operands' bits */
+#define VFP_IS_NAN_S(bits) (((bits) & 0x7FFFFFFFu) > 0x7F800000u)
+#define VFP_IS_NAN_D(bits) (((bits) & 0x7FFFFFFFFFFFFFFFull) > 0x7FF0000000000000ull)
+#define VFP_QUIET_S 0x00400000u
+#define VFP_QUIET_D 0x0008000000000000ull
+#define VFP_NAN_S 0x7FC00000u
+#define VFP_NAN_D 0x7FF8000000000000ull
+
+static uint32_t vfp_choose_s(uint32_t fpscr, uint32_t a, uint32_t b) {
+    if (fpscr & FPSCR_DN) return VFP_NAN_S;
+    if (VFP_IS_NAN_S(a) && !(a & VFP_QUIET_S)) return a | VFP_QUIET_S;
+    if (VFP_IS_NAN_S(b) && !(b & VFP_QUIET_S)) return b | VFP_QUIET_S;
+    return VFP_IS_NAN_S(a) ? a : VFP_IS_NAN_S(b) ? b : VFP_NAN_S;
 }
 
-static inline double vfp_apply_d(int op, double a, double b, double acc) {
-    switch (op) {
-    case 0: return acc + a * b;
-    case 1: return acc - a * b;
-    case 2: return -acc + a * b;
-    case 3: return -acc - a * b;
-    case 4: return a * b;
-    case 5: return -(a * b);
-    case 6: return a + b;
-    case 7: return a - b;
-    case 8: return a / b;
-    case 9: return b;
-    case 10: return fabs(b);
-    case 11: return -b;
-    default: return sqrt(b);
+static uint64_t vfp_choose_d(uint32_t fpscr, uint64_t a, uint64_t b) {
+    if (fpscr & FPSCR_DN) return VFP_NAN_D;
+    if (VFP_IS_NAN_D(a) && !(a & VFP_QUIET_D)) return a | VFP_QUIET_D;
+    if (VFP_IS_NAN_D(b) && !(b & VFP_QUIET_D)) return b | VFP_QUIET_D;
+    return VFP_IS_NAN_D(a) ? a : VFP_IS_NAN_D(b) ? b : VFP_NAN_D;
+}
+
+/* the math ops, numbered like codegen passes them. 0 to 3 are the multiply accumulates, bit 0 negates the product
+   and bit 1 acc, 4 and 5 vmul and vnmul, 6 to 8 vadd, vsub and vdiv, 9 to 11 vmov, vabs and vneg, 12 vsqrt (operand b) */
+#define VFP_OP_NMUL 5
+#define VFP_OP_SQRT 12
+
+/* a product whose sign vnmul turns after it's rounded, compilers would turn an operand's sign instead, which
+   rounds the other way when fpscr says up or down. so they don't get to see where it comes from */
+#if defined(__x86_64__)
+#define VFP_HIDE(value) __asm__("" : "+x"(value))
+#elif defined(__aarch64__)
+#define VFP_HIDE(value) __asm__("" : "+w"(value))
+#else
+#define VFP_HIDE(value) (void)0
+#endif
+
+static ALWAYS_INLINE float vfp_product_s(float a, float b) {
+    float product = a * b;
+    VFP_HIDE(product);
+    return product;
+}
+
+static ALWAYS_INLINE double vfp_product_d(double a, double b) {
+    double product = a * b;
+    VFP_HIDE(product);
+    return product;
+}
+
+static __attribute__((noinline, cold)) float vfp_nan_s(uint32_t fpscr, int op, float a, float b, float acc) {
+    uint32_t bits_a, bits_b, bits;
+    float value;
+    memcpy(&bits_a, &a, 4);
+    memcpy(&bits_b, &b, 4);
+    if (op < 4) {
+        uint32_t bits_acc;
+        float product = a * b;
+        memcpy(&bits, &product, 4);
+        memcpy(&bits_acc, &acc, 4);
+        if (VFP_IS_NAN_S(bits)) bits = vfp_choose_s(fpscr, bits_a, bits_b);
+        if (op & 1) bits ^= 0x80000000u;
+        if (op & 2) bits_acc ^= 0x80000000u;
+        bits = vfp_choose_s(fpscr, bits_acc, bits);
+    } else {
+        bits = vfp_choose_s(fpscr, op == VFP_OP_SQRT ? bits_b : bits_a, bits_b);
+        if (op == VFP_OP_NMUL) bits ^= 0x80000000u;
     }
+    memcpy(&value, &bits, 4);
+    return value;
+}
+
+static __attribute__((noinline, cold)) double vfp_nan_d(uint32_t fpscr, int op, double a, double b, double acc) {
+    uint64_t bits_a, bits_b, bits;
+    double value;
+    memcpy(&bits_a, &a, 8);
+    memcpy(&bits_b, &b, 8);
+    if (op < 4) {
+        uint64_t bits_acc;
+        double product = a * b;
+        memcpy(&bits, &product, 8);
+        memcpy(&bits_acc, &acc, 8);
+        if (VFP_IS_NAN_D(bits)) bits = vfp_choose_d(fpscr, bits_a, bits_b);
+        if (op & 1) bits ^= 0x8000000000000000ull;
+        if (op & 2) bits_acc ^= 0x8000000000000000ull;
+        bits = vfp_choose_d(fpscr, bits_acc, bits);
+    } else {
+        bits = vfp_choose_d(fpscr, op == VFP_OP_SQRT ? bits_b : bits_a, bits_b);
+        if (op == VFP_OP_NMUL) bits ^= 0x8000000000000000ull;
+    }
+    memcpy(&value, &bits, 8);
+    return value;
+}
+
+/* a result as ARM has it, value is what the C operators made of the operands */
+static ALWAYS_INLINE float vfp_result_s(uint32_t fpscr, int op, float value, float a, float b, float acc) {
+    return UNLIKELY(value != value) ? vfp_nan_s(fpscr, op, a, b, acc) : value;
+}
+
+static ALWAYS_INLINE double vfp_result_d(uint32_t fpscr, int op, double value, double a, double b, double acc) {
+    return UNLIKELY(value != value) ? vfp_nan_d(fpscr, op, a, b, acc) : value;
+}
+
+/* between single and double, a NaN keeps its sign and top bits like on other cpus unless fpscr asks for the default one */
+static ALWAYS_INLINE float vfp_narrow(uint32_t fpscr, double value) {
+    float result = (float)value;
+    return UNLIKELY(result != result) && (fpscr & FPSCR_DN) ? vfp_from_s(VFP_NAN_S) : result;
+}
+
+static ALWAYS_INLINE double vfp_widen(uint32_t fpscr, float value) {
+    double result = value;
+    return UNLIKELY(result != result) && (fpscr & FPSCR_DN) ? vfp_from_d(0, (uint32_t)(VFP_NAN_D >> 32)) : result;
+}
+
+static float vfp_apply_s(uint32_t fpscr, int op, float a, float b, float acc) {
+    float value;
+    switch (op) {
+    case 0: value = acc + a * b; break;
+    case 1: value = acc - a * b; break;
+    case 2: value = -acc + a * b; break;
+    case 3: value = -acc - a * b; break;
+    case 4: value = a * b; break;
+    case 5: value = -vfp_product_s(a, b); break;
+    case 6: value = a + b; break;
+    case 7: value = a - b; break;
+    case 8: value = a / b; break;
+    default: value = sqrtf(b); break;
+    }
+    return vfp_result_s(fpscr, op, value, a, b, acc);
+}
+
+static double vfp_apply_d(uint32_t fpscr, int op, double a, double b, double acc) {
+    double value;
+    switch (op) {
+    case 0: value = acc + a * b; break;
+    case 1: value = acc - a * b; break;
+    case 2: value = -acc + a * b; break;
+    case 3: value = -acc - a * b; break;
+    case 4: value = a * b; break;
+    case 5: value = -vfp_product_d(a, b); break;
+    case 6: value = a + b; break;
+    case 7: value = a - b; break;
+    case 8: value = a / b; break;
+    default: value = sqrt(b); break;
+    }
+    return vfp_result_d(fpscr, op, value, a, b, acc);
 }
 
 /* where reg is on step i of a short vector, wrapping around its bank */
@@ -644,13 +759,13 @@ static void vfp_vector(Context *ctx, int op, int wide, int d, int n, int m) {
             ctx->vfp[2 * (dd & 15)] = low;
             ctx->vfp[2 * (dd & 15) + 1] = op == 9 ? high : op == 10 ? high & 0x7FFFFFFFu : high ^ 0x80000000u;
         } else if (wide) {
-            vfp_set_d(ctx, dd & 15, vfp_apply_d(op, vfp_d(ctx, nn & 15), vfp_d(ctx, mm & 15), vfp_d(ctx, dd & 15)));
+            vfp_set_d(ctx, dd & 15, vfp_apply_d(fpscr, op, vfp_d(ctx, nn & 15), vfp_d(ctx, mm & 15), vfp_d(ctx, dd & 15)));
         } else if (op >= 9 && op <= 11) {
             /* vmov, vabs and vneg move the bits untouched */
             uint32_t bits = ctx->vfp[mm];
             ctx->vfp[dd] = op == 9 ? bits : op == 10 ? bits & 0x7FFFFFFFu : bits ^ 0x80000000u;
         } else {
-            vfp_set_s(ctx, dd, vfp_apply_s(op, vfp_s(ctx, nn), vfp_s(ctx, mm), vfp_s(ctx, dd)));
+            vfp_set_s(ctx, dd, vfp_apply_s(fpscr, op, vfp_s(ctx, nn), vfp_s(ctx, mm), vfp_s(ctx, dd)));
         }
     }
 }
@@ -971,16 +1086,15 @@ static ALWAYS_INLINE int native_bits(uint64_t n, uint64_t d) {
     return q ? 64 - __builtin_clzll(q) : 0;
 }
 
-/* what the lib's recompiled code charges for a division, exactly
-   32 bit ones by quotient bits, 64 bit ones by how much longer n is than d (below)
-   the signed 64 bit one charges 20 more whatever the signs */
-static const uint8_t native_uidivmod_costs[33] = {19, 19, 19, 28, 28, 28, 37, 37, 37, 50, 50, 50, 50, 62, 62, 62, 62,
-                                                  85, 85, 85, 85, 98, 98, 98, 98, 111, 111, 111, 111, 124, 124, 124, 124};
-static const uint8_t native_idivmod_costs[33] = {29, 26, 35, 35, 35, 47, 47, 47, 47, 60, 60, 60, 60, 72, 72, 72, 72,
-                                                 86, 86, 86, 86, 99, 99, 99, 99, 112, 112, 112, 112, 125, 125, 125, 125};
+/* what the lib's recompiled code charges for a division, without the blocks it leaves early
+   32 bit ones exactly, by quotient bits, 64 bit ones by how much longer n is than d (below) */
+static const uint8_t native_uidivmod_costs[33] = {10, 10, 10, 21, 21, 21, 32, 32, 32, 47, 47, 47, 47, 61, 61, 61, 61,
+                                                  83, 83, 83, 83, 98, 98, 98, 98, 109, 109, 109, 109, 124, 124, 124, 124};
+static const uint8_t native_idivmod_costs[33] = {9, 8, 20, 20, 20, 34, 34, 34, 34, 49, 49, 49, 49, 63, 63, 63, 63,
+                                                 84, 84, 84, 84, 99, 99, 99, 99, 110, 110, 110, 110, 125, 125, 125, 125};
 /* same w/ a sign set, either one */
-static const uint8_t native_idivmod_signed_costs[33] = {62, 62, 62, 62, 62, 74, 74, 74, 74, 104, 104, 104, 104, 104, 104, 134, 134,
-                                                        134, 134, 134, 134, 165, 165, 165, 165, 165, 165, 195, 195, 195, 195, 195, 195};
+static const uint8_t native_idivmod_signed_costs[33] = {25, 25, 25, 25, 25, 39, 39, 39, 39, 63, 63, 63, 63, 63, 63, 87, 87,
+                                                        87, 87, 87, 87, 115, 115, 115, 115, 115, 115, 135, 135, 135, 135, 135, 135};
 
 static ALWAYS_INLINE int32_t native_uidivmod_cost(const Context *ctx) {
     return native_uidivmod_costs[native_bits(ctx->r[0], ctx->r[1])];
@@ -994,12 +1108,13 @@ static ALWAYS_INLINE int32_t native_idivmod_cost(const Context *ctx) {
 }
 
 /* the 64 bit division gives 0 when n is shorter than d, goes bit by bit when n is up to 4 bits longer
-   and uses a reciprocal after that, w/ one extra step for d over 32 bits */
+   and uses a reciprocal after that, whose estimate can be one or two off, 23 or 35 ticks that are left out here */
 static ALWAYS_INLINE int32_t native_uldivmod_cost_of(uint64_t n, uint64_t d) {
     int longer = __builtin_clzll(d) - (n ? __builtin_clzll(n) : 64);
-    if (longer < 0) return 62;
-    if (longer <= 4) return 75 + 10 * longer;
-    return d >> 32 ? 109 : 98;
+    if (longer < 0) return 29;
+    if (longer <= 4) return 44 + 10 * longer;
+    if (d >> 32) return 98;
+    return n >> 32 ? 110 : 95;
 }
 
 static ALWAYS_INLINE int32_t native_uldivmod_cost(const Context *ctx) {
@@ -1009,7 +1124,7 @@ static ALWAYS_INLINE int32_t native_uldivmod_cost(const Context *ctx) {
 static ALWAYS_INLINE int32_t native_ldivmod_cost(const Context *ctx) {
     int64_t n = (int64_t)native_pair(ctx, 0), d = (int64_t)native_pair(ctx, 2);
     uint64_t un = n < 0 ? 0ull - (uint64_t)n : (uint64_t)n, ud = d < 0 ? 0ull - (uint64_t)d : (uint64_t)d;
-    return 20 + native_uldivmod_cost_of(un, ud);
+    return (n < 0 ? 20 : d < 0 ? 18 : 14) + native_uldivmod_cost_of(un, ud);
 }
 
 /* an override running a native, falls back on the original and returns its result */

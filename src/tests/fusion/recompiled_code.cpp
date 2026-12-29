@@ -1,0 +1,457 @@
+// Copyright 2026 Fusion3DS Project
+// Licensed under GPLv3 or any later version
+// Refer to the LICENSE.txt file included.
+
+#include <cstdlib>
+#include <cstring>
+#include <filesystem>
+#include <map>
+#include <memory>
+#include <string>
+#include <vector>
+#include <catch2/catch_test_macros.hpp>
+#include <dynarmic/interface/A32/a32.h>
+#include <dynarmic/interface/exclusive_monitor.h>
+#include <fmt/format.h>
+#include "common/file_util.h"
+#include "core/core.h"
+#include "core/core_timing.h"
+#include "core/hle/kernel/process.h"
+#include "core/memory.h"
+#include "fusion/cpu/arm_recomp.h"
+#include "fusion/cpu/recomp_library.h"
+#include "tests/core/arm/random_code.h"
+
+// Makes a "game" out of random instructions, recompiles it like a player would, and runs every
+// piece of it beside the JIT. Both have to end with the same registers, flags, memory and time.
+//
+// It needs the recompiler and minutes of a C compiler's time, so nobody runs it by accident:
+//     FUSION3DS_RECOMPILER=.../3dsrecomp tests "[.recompiled]"
+// FUSION3DS_KEEP names a folder for the "game" and its code. What is there is used again.
+
+namespace {
+
+using namespace RandomCode;
+
+/// Where every piece ends: a jump to where no code is.
+constexpr u32 End = 0xF000'0000;
+
+struct Piece {
+    std::string name;
+    std::vector<u32> program;
+    bool thumb;
+    bool real_numbers; ///< Whether FPSCR matters to it
+    u32 address = 0;   ///< The first instruction
+};
+
+std::string Listing(const Piece& piece) {
+    std::string listing = piece.thumb ? "Thumb" : "ARM";
+    for (const u32 word : piece.program) {
+        listing += fmt::format(" {:0{}X}", word, piece.thumb ? 4 : 8);
+    }
+    return listing;
+}
+
+/// Every kind of instruction alone, and then several behind each other
+std::vector<Piece> MakePieces(Generator& generator, u32 of_each, u32 blocks) {
+    std::vector<Piece> pieces;
+    const auto usable = [](const Pattern& pattern, u32 instruction, bool thumb) {
+        if (thumb) {
+            return (instruction & 0xFE00) != 0xDE00; // no calls of the kernel
+        }
+        // Recompiled code knows only little endian memory, and no game changes that.
+        const bool big_endian = pattern.name.starts_with("MSR") && (instruction & 0x20000);
+        // Only the JIT collects in FPSCR what went wrong in calculations.
+        const bool reads_errors = pattern.name == "VMRS" && (instruction >> 12 & 0xF) != 15;
+        return !big_endian && !reads_errors && ExistsOnArm11(instruction);
+    };
+    const auto add_all = [&](const auto& patterns, bool thumb) {
+        for (const Pattern& pattern : patterns) {
+            const bool has_condition = pattern.bits.starts_with("cccc");
+            for (u32 i = 0; i < of_each; i++) {
+                u32 instruction = generator.Instruction(pattern);
+                if (has_condition) {
+                    const u32 condition = i % 4 ? Always : generator.Random(15) << 28;
+                    instruction = (instruction & 0x0FFFFFFF) | condition;
+                }
+                if (usable(pattern, instruction, thumb)) {
+                    pieces.push_back({std::string(pattern.name),
+                                      {instruction},
+                                      thumb,
+                                      pattern.name.starts_with('V')});
+                }
+            }
+        }
+    };
+    add_all(Arm, false);
+    add_all(Thumb, true);
+    const auto pick = [&generator](const auto& from) {
+        return from[generator.Random(static_cast<u32>(std::size(from)))];
+    };
+    for (u32 i = 0; i < blocks; i++) {
+        // One in three has only calculations with real numbers and what moves them.
+        const u32 kind = generator.Random(3);
+        const bool thumb = kind == 0;
+        Piece piece{thumb       ? "Thumb block"
+                    : kind == 1 ? "ARM block"
+                                : "VFP block",
+                    {},
+                    thumb,
+                    kind == 2};
+        const u32 length = 2 + generator.Random(8);
+        while (piece.program.size() < length) {
+            const Pattern& pattern = thumb ? pick(Thumb) : pick(Arm);
+            if ((kind == 2) != pattern.name.starts_with('V') || pattern.name.starts_with("STREX") ||
+                (pattern.name.starts_with('B') && !pattern.name.starts_with("BIC"))) {
+                continue;
+            }
+            u32 instruction = generator.Instruction(pattern);
+            if (pattern.bits.starts_with("cccc")) {
+                const u32 condition = generator.Random(3) ? Always : generator.Random(15) << 28;
+                instruction = (instruction & 0x0FFFFFFF) | condition;
+            }
+            const bool writes_pc =
+                thumb ? (instruction & 0xFF00) == 0xBD00 ||
+                            ((instruction & 0xFC87) == 0x4487 && (instruction & 0xFF00) != 0x4500)
+                      : kind == 1 &&
+                            ((instruction >> 12 & 0xF) == 0xF || (instruction & 0x8000) != 0);
+            if (!writes_pc && usable(pattern, instruction, thumb)) {
+                piece.program.push_back(instruction);
+            }
+        }
+        pieces.push_back(std::move(piece));
+    }
+    return pieces;
+}
+
+/// What begins at a halfword of the code
+enum Kind : u8 { IsNothing, IsArm, IsThumb };
+
+/// Puts the pieces behind each other. The code begins with a call of each, so that the recompiler
+/// finds them.
+std::vector<u8> MakeCode(std::vector<Piece>& pieces, std::vector<u8>& kinds) {
+    std::vector<u32> words(pieces.size() + 1, 0);
+    words.back() = 0xEAFFFFFE; // B to itself
+    const auto are = [&kinds, &words](Kind kind) {
+        for (std::size_t i = kinds.size() / 2; i < words.size(); i++) {
+            kinds.push_back(kind);
+            kinds.push_back(kind == IsThumb ? IsThumb : IsNothing);
+        }
+    };
+    are(IsArm);
+    for (std::size_t i = 0; i < pieces.size(); i++) {
+        Piece& piece = pieces[i];
+        const u32 here = static_cast<u32>(words.size());
+        piece.address = Code + here * 4;
+        const u32 distance = here - static_cast<u32>(i) - 2;
+        words[i] = (piece.thumb ? 0xFA000000 : 0xEB000000) | (distance & 0xFFFFFF); // BLX or BL
+        if (piece.thumb) {
+            std::vector<u32> program = piece.program;
+            if (program.size() % 2) {
+                program.push_back(0x46C0); // NOP
+            }
+            program.push_back(0x4778); // BX pc, on in ARM code
+            program.push_back(0x46C0);
+            for (std::size_t j = 0; j < program.size(); j += 2) {
+                words.push_back(program[j] | program[j + 1] << 16);
+            }
+            are(IsThumb);
+        } else {
+            words.insert(words.end(), piece.program.begin(), piece.program.end());
+        }
+        words.push_back(0xE51FF004); // LDR pc, [pc, #-4]
+        are(IsArm);
+        words.push_back(End);
+        are(IsNothing);
+    }
+    words.resize((words.size() + PageSize / 4 - 1) / (PageSize / 4) * (PageSize / 4), 0);
+    are(IsNothing);
+    std::vector<u8> code(words.size() * 4);
+    std::memcpy(code.data(), words.data(), code.size());
+    return code;
+}
+
+/// A CXI with nothing but code
+void WriteGame(const std::string& path, const std::vector<u8>& code) {
+    constexpr u64 ProgramId = 0x0004'0000'00F1'5300;
+    const auto put = [](std::vector<u8>& bytes, std::size_t at, auto value) {
+        std::memcpy(&bytes[at], &value, sizeof(value));
+    };
+    const u32 code_size = static_cast<u32>(code.size());
+    std::vector<u8> exefs(0x200);
+    std::memcpy(exefs.data(), ".code", 5);
+    put(exefs, 12, code_size);
+    exefs.insert(exefs.end(), code.begin(), code.end());
+    std::vector<u8> exheader(0x800);
+    std::memcpy(exheader.data(), "random", 6);
+    put(exheader, 0x10, Code);
+    put(exheader, 0x14, code_size / PageSize);
+    put(exheader, 0x18, code_size);
+    put(exheader, 0x1C, u32{0x4000});
+    put(exheader, 0x20, Code + code_size);
+    put(exheader, 0x30, Code + code_size);
+    put(exheader, 0x1C8, ProgramId);
+    put(exheader, 0x200, ProgramId);
+    std::vector<u8> header(0x200);
+    std::memcpy(&header[0x100], "NCCH", 4);
+    put(header, 0x104, static_cast<u32>((0xA00 + exefs.size()) / 0x200));
+    put(header, 0x108, ProgramId);
+    put(header, 0x112, u16{2});
+    put(header, 0x118, ProgramId);
+    std::memcpy(&header[0x150], "CTR-P-TEST", 10);
+    put(header, 0x180, u32{0x400});
+    header[0x18C] = 1; // for a 3DS
+    header[0x18D] = 3; // a program
+    header[0x18F] = 6; // without encryption and RomFS
+    header[0x18E] = 0;
+    put(header, 0x1A0, u32{0xA00 / 0x200});
+    put(header, 0x1A4, static_cast<u32>(exefs.size() / 0x200));
+    FileUtil::IOFile file(path, "wb");
+    for (const auto& part : {header, exheader, exefs}) {
+        REQUIRE(file.WriteBytes(part.data(), part.size()) == part.size());
+    }
+}
+
+class Comparison : public Generator {
+public:
+    Comparison(u32 seed, const std::vector<u8>& code_, const std::vector<u8>& kinds_,
+               std::shared_ptr<Fusion::Recomp::Library> lib)
+        : Generator(seed), text(code_), kinds(kinds_),
+          code(std::make_shared<BufferMem>(code_.size())),
+          callbacks(memory, static_cast<u32>(code_.size())) {
+        auto& vm = process->vm_manager;
+        const u32 size = static_cast<u32>(text.size());
+        REQUIRE(vm.MapBackingMemory(Code, MemoryRef{code}, size, Kernel::MemoryState::Code)
+                    .Succeeded());
+        for (u32 page = 0; page < 0x10'0000; page++) {
+            if (page * PageSize - Code >= size) {
+                vm.page_table->pointers[page] = MemoryRef{data, page % 4 * PageSize};
+                vm.page_table->attributes[page] = Memory::PageType::Memory;
+            }
+        }
+        memory.SetCurrentPageTable(vm.page_table);
+        std::memcpy(code->GetPtr(), text.data(), text.size());
+        recompiled = std::make_unique<Fusion::Recomp::ARM_Recomp>(system, memory, 0, timer);
+        recompiled->UseLibrary(std::move(lib));
+        Dynarmic::A32::UserConfig config;
+        config.callbacks = &callbacks;
+        config.global_monitor = &monitor;
+        config.processor_id = 0;
+        jit = std::make_unique<Dynarmic::A32::Jit>(config);
+    }
+
+    enum class Result { Same, Different, SaysNothing, NoCode };
+
+    /// Runs a piece in both. Without enough time the interpreter has to finish what recompiled
+    /// code cannot pay for.
+    Result Run(const Piece& piece, u32 fpscr, bool enough_time, std::string& difference) {
+        if (runs++ % 64 == 0) {
+            for (std::size_t i = 0; i < before.size(); i += 4) {
+                const u32 word = Random();
+                std::memcpy(&before[i], &word, 4);
+            }
+        }
+        const auto first = Registers(piece.address, piece.thumb, fpscr);
+
+        // First only to see that it stays away from the code and comes to an end
+        RunJit(first, 1000);
+        if (callbacks.no_use || InCode(jit->Regs()[15])) {
+            return Result::SaysNothing;
+        }
+
+        // The JIT goes on in Thumb code when a calculation with pc says so, an ARM11 does not.
+        const u32 last = piece.program.back();
+        if (!piece.thumb && (last & 0x0C00F000) == 0xF000 && (jit->Cpsr() & 0x20) &&
+            (last & 0x0FFFFFC0) != 0x012FFF00) {
+            return Result::SaysNothing;
+        }
+
+        const s64 slice = enough_time ? 100'000 : 1 + Random(static_cast<u32>(callbacks.ticks));
+        std::memcpy(data->GetPtr(), before.data(), before.size());
+        timer->SetNextSlice(slice);
+        recompiled->ClearExclusiveState();
+        recompiled->LoadContext(first);
+        if (!recompiled->RunOnce()) {
+            return Result::NoCode;
+        }
+        const s64 ticks = slice - timer->GetDowncount();
+        Core::ARM_Interface::ThreadContext got{};
+        recompiled->SaveContext(got);
+        std::memcpy(after.data(), data->GetPtr(), after.size());
+
+        // A jump to the middle of another piece ends recompiled code earlier than the JIT.
+        RunJit(first, ticks);
+        if (callbacks.no_use) {
+            return Result::SaysNothing;
+        }
+
+        std::string text_;
+        const auto compare = [&text_](std::string_view name, u32 value, u32 wanted) {
+            if (value != wanted) {
+                text_ += fmt::format(" {} {:08X} instead of {:08X}", name, value, wanted);
+            }
+        };
+        for (u32 i = 0; i < 15; i++) {
+            compare(fmt::format("r{}", i), got.cpu_registers[i], jit->Regs()[i]);
+        }
+        const u32 whole = jit->Cpsr() & 0x20 ? ~1u : ~3u;
+        compare("pc", got.cpu_registers[15] & whole, jit->Regs()[15]);
+        for (u32 i = 0; i < 32; i++) {
+            compare(fmt::format("s{}", i), got.fpu_registers[i], jit->ExtRegs()[i]);
+        }
+        compare("cpsr", got.cpsr & 0xF80F0220, jit->Cpsr() & 0xF80F0220);
+        compare("fpscr", got.fpscr & ~0x9F, jit->Fpscr() & ~0x9F);
+        compare("ticks", static_cast<u32>(ticks), static_cast<u32>(callbacks.ticks));
+        if (std::memcmp(after.data(), data->GetPtr(), after.size()) != 0) {
+            text_ += " other memory";
+        }
+        if (text_.empty()) {
+            return Result::Same;
+        }
+        std::memcpy(code->GetPtr(), text.data(), text.size());
+        difference = fmt::format("{} FPSCR {:08X}:{}", Listing(piece), first.fpscr, text_);
+        return Result::Different;
+    }
+
+private:
+    bool InCode(u32 address) const {
+        return address - Code < text.size();
+    }
+
+    void RunJit(const Core::ARM_Interface::ThreadContext& first, s64 ticks) {
+        std::memcpy(data->GetPtr(), before.data(), before.size());
+        jit->ClearExclusiveState();
+        jit->Regs() = first.cpu_registers;
+        jit->ExtRegs() = first.fpu_registers;
+        jit->SetCpsr(first.cpsr);
+        jit->SetFpscr(first.fpscr);
+        callbacks.no_use = false;
+        callbacks.ticks = 0;
+        while (callbacks.ticks < ticks && !callbacks.no_use && InCode(jit->Regs()[15])) {
+            // A jump can lead to the middle of something, and the JIT stops for good at some words
+            // that are no instructions.
+            const u32 kind = jit->Cpsr() & 0x20 ? IsThumb : IsArm;
+            callbacks.no_use = kinds[(jit->Regs()[15] - Code) / 2] != kind;
+            if (!callbacks.no_use) {
+                jit->Step();
+            }
+        }
+    }
+
+    u32 runs = 0;
+    std::vector<u8> text;
+    std::vector<u8> kinds;
+    std::vector<u8> before = std::vector<u8>(DataSize);
+    std::vector<u8> after = std::vector<u8>(DataSize);
+
+    Core::Timing timing{1, 100};
+    Core::System system;
+    Memory::MemorySystem memory{system};
+    Kernel::KernelSystem kernel{memory, timing, [] {}, Kernel::MemoryMode::NewProd, 1};
+    std::shared_ptr<Kernel::Process> process = kernel.CreateProcess(kernel.CreateCodeSet("", 0));
+    std::shared_ptr<BufferMem> code;
+    std::shared_ptr<BufferMem> data = std::make_shared<BufferMem>(DataSize);
+    // One of its own, because the kernel's events would end every slice at once
+    Core::Timing time_of_code{1, 100};
+    std::shared_ptr<Core::Timing::Timer> timer = time_of_code.GetTimer(0);
+    std::unique_ptr<Fusion::Recomp::ARM_Recomp> recompiled;
+    Callbacks callbacks;
+    Dynarmic::ExclusiveMonitor monitor{1};
+    std::unique_ptr<Dynarmic::A32::Jit> jit;
+};
+
+} // namespace
+
+TEST_CASE("Recompiled code runs like the JIT", "[.recompiled]") {
+    const char* recompiler = std::getenv("FUSION3DS_RECOMPILER");
+    if (!recompiler) {
+        SKIP("FUSION3DS_RECOMPILER does not name a recompiler");
+    }
+    const char* keep = std::getenv("FUSION3DS_KEEP");
+    const std::filesystem::path folder =
+        keep ? std::filesystem::path(keep)
+             : std::filesystem::temp_directory_path() / "fusion3ds-recompiled-code";
+    std::filesystem::create_directories(folder);
+
+    Generator generator(3);
+    std::vector<Piece> pieces = MakePieces(generator, 16, 2400);
+    std::vector<u8> kinds;
+    const std::vector<u8> code = MakeCode(pieces, kinds);
+    const auto find_library = [&folder]() -> std::string {
+        for (const auto& file : std::filesystem::directory_iterator(folder)) {
+            const auto extension = file.path().extension();
+            if (extension == ".so" || extension == ".dll" || extension == ".dylib") {
+                return file.path().string();
+            }
+        }
+        return "";
+    };
+    if (find_library().empty()) {
+        const std::string game = (folder / "random.cxi").string();
+        WriteGame(game, code);
+        const std::string command =
+            fmt::format("\"{}\" build \"{}\" \"{}\"", recompiler, game, folder.string());
+        INFO(command);
+        REQUIRE(std::system(command.c_str()) == 0);
+    }
+    std::string error;
+    const auto library = Fusion::Recomp::Library::Open(find_library(), error);
+    INFO(error);
+    REQUIRE(library);
+
+    Comparison comparison(4, code, kinds, library);
+    struct Count {
+        u32 same = 0, different = 0, says_nothing = 0, no_code = 0;
+        std::vector<std::string> examples;
+    };
+    std::map<std::string, Count> counts;
+    for (const Piece& piece : pieces) {
+        Count& count = counts[(piece.thumb ? "Thumb " : "ARM ") + piece.name];
+        for (const u32 fpscr : {0x03000000u, 0x03C00000u, 0x00000000u, 0x01400000u, 0x02800000u,
+                                0x03030000u, 0x03310000u}) {
+            if (!piece.real_numbers && fpscr != 0x03000000) {
+                continue;
+            }
+            for (int i = 0; i < 20; i++) {
+                std::string difference;
+                switch (comparison.Run(piece, fpscr, i % 4 != 3, difference)) {
+                case Comparison::Result::Same:
+                    count.same++;
+                    break;
+                case Comparison::Result::Different:
+                    count.different++;
+                    if (count.examples.size() < 4) {
+                        count.examples.push_back(difference);
+                    }
+                    break;
+                case Comparison::Result::SaysNothing:
+                    count.says_nothing++;
+                    break;
+                case Comparison::Result::NoCode:
+                    if (count.no_code++ % 20 == 0 && count.examples.size() < 4) {
+                        count.examples.push_back(
+                            fmt::format("{} at {:08X}: no code", Listing(piece), piece.address));
+                    }
+                    break;
+                }
+            }
+        }
+    }
+    u32 same = 0;
+    u32 no_code = 0;
+    for (const auto& [name, count] : counts) {
+        std::string text =
+            fmt::format("{}: {} same, {} different, {} without code, {} left out", name, count.same,
+                        count.different, count.no_code, count.says_nothing);
+        for (const std::string& example : count.examples) {
+            text += "\n  " + example;
+        }
+        INFO(text);
+        CHECK(count.different == 0);
+        CHECK(count.same > 0);
+        same += count.same;
+        no_code += count.no_code;
+    }
+    // The recompiler takes a few of the pieces for data, and the interpreter runs those.
+    CHECK(no_code * 100 < same);
+}

@@ -133,7 +133,7 @@ fn interpret(out: &mut String, scope: &Scope, a: u32, op: u32) -> bool {
 }
 
 /// mrs and msr on the cpsr
-/// titles run in system mode and only ever touch the flags and ge this way, so reads give those over that mode
+/// titles run in user mode and only ever touch the flags and ge this way, so reads give those over that mode
 /// a write to anything else (or the spsr) goes to the interpreter
 fn status_register(out: &mut String, scope: &Scope, a: u32, op: u32) -> bool {
     if op & (1 << 22) != 0 {
@@ -147,7 +147,7 @@ fn status_register(out: &mut String, scope: &Scope, a: u32, op: u32) -> bool {
         emit!(
             out,
             "    ctx->r[{rd}] = ((uint32_t)ctx->n << 31) | ((uint32_t)ctx->z << 30) | ((uint32_t)ctx->c << 29) \
-             | ((uint32_t)ctx->v << 28) | ((uint32_t)ctx->q << 27) | ((uint32_t)(ctx->ge & 0xF) << 16) | 0x1Fu;"
+             | ((uint32_t)ctx->v << 28) | ((uint32_t)ctx->q << 27) | ((uint32_t)(ctx->ge & 0xF) << 16) | 0x10u;"
         );
         return true;
     }
@@ -331,8 +331,8 @@ fn single_transfer(out: &mut String, scope: &Scope, a: u32, op: u32) -> bool {
         }
         emit!(out, "    ctx->r[{rd}] = v; }}");
     } else {
-        // storing r15 stores the addr plus 12 (arm being arm)
-        let value = if rd == 15 { scope.at(a + 12) } else { format!("ctx->r[{rd}]") };
+        // which addr storing r15 stores is up to the cpu, the JIT and the interpreters take plus 8
+        let value = if rd == 15 { scope.at(a + 8) } else { format!("ctx->r[{rd}]") };
         let value = if byte { format!("(uint8_t){value}") } else { value };
         emit!(out, "    {};", write(covered, size, address, &value));
         if writeback {
@@ -453,11 +453,9 @@ fn block_transfer(out: &mut String, scope: &Scope, a: u32, op: u32) -> bool {
             .iter()
             .map(|&register| {
                 if register == 15 {
-                    scope.at(a + 12)
-                } else if register == rn && writeback && list & ((1 << rn) - 1) != 0 {
-                    // the base, when it's not the lowest reg, stores its new value
-                    "fin".to_owned()
+                    scope.at(a + 8)
                 } else {
+                    // the base too, w/ its old value even when it's written back and not the lowest reg (ARMv4 stored the new one)
                     format!("ctx->r[{register}]")
                 }
             })

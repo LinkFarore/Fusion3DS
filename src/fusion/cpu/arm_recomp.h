@@ -80,6 +80,13 @@ public:
         return false;
     }
 
+    /// Uses this library for whatever runs. For tests, which have no title.
+    void UseLibrary(std::shared_ptr<Library> library);
+
+    /// Runs recompiled code until it comes back. Returns false when there is none for where the
+    /// CPU is. For tests.
+    bool RunOnce();
+
     const Statistics& GetStatistics() const {
         return statistics;
     }

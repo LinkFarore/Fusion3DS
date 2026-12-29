@@ -13,7 +13,13 @@ This is a copy of [3dsrecomp](https://github.com/fearkov/3dsrecomp) by fearkov, 
   ticks of the rest back where it is left early (`give_back`), and an instruction that its condition
   skips costs one tick, both as in Azahar's JIT. Before, Metal Gear Solid 3D counted 23 % too much.
 - `src/codegen/vfp.rs` leaves VMSR to the host, which then rounds as the game asks. 3dsrecomp always
-  rounds to the nearest.
+  rounds to the nearest. The host also makes zeros of numbers close to zero, unless `RECOMP_SOFT_FLUSH`
+  is defined, as it is for `port`. A result that is a NaN is made again by the ARM's rules (`vfp_nan_s`
+  and `vfp_nan_d` in `abi/recomp.h`), and VCVTR has code of its own.
+- `src/codegen/arm.rs` takes from Azahar's CPUs what is up to the processor: MRS says user mode, a store of
+  pc writes the address plus 8, and STM writes the old base. `src/tests/fusion/recompiled_code.cpp` in
+  Fusion3DS runs random recompiled code beside Azahar's JIT.
+- `abi/recomp.h` has the prices of the library's divisions as the JIT counts them.
 - `abi/recomp.h` keeps the slow ways to reach memory out of the generated functions.
 - `src/compile.rs` turns off checks some systems' compilers add, takes more flags from
   `RECOMP_CFLAGS`, and can end the compilers it runs.

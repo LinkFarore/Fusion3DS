@@ -138,11 +138,30 @@ always rounded to the nearest. Counted over 3,000 frames of nine games on a PC: 
 nearly all the time, but Metal Gear Solid 3D rounds toward zero in 82 % and nintendogs + cats in 84 % of
 their processor time. Now the host is in the game's mode while recompiled code runs
 (`src/fusion/cpu/host_float.h`), and in ours while Fusion3DS's own code does. Games that were recompiled
-before follow a change with the next slice, without being recompiled again. One difference to the JIT is
-left on x86: a calculation without a result gives a NaN with another sign. In Metal Gear Solid 3D a JIT ran
+before follow a change with the next slice, without being recompiled again. In Metal Gear Solid 3D a JIT ran
 361,741 stretches of code (470 million instructions) again after the recompiled code and came to the same
 registers and memory each time. With 0.2.0, 14,286 of 180,553 stretches differed, nearly all in the last
 digit of a number.
+
+A calculation without a result, such as infinity times zero, gives a NaN. An x86 processor makes a
+negative one of it and an ARM11 a positive one, and Pokémon Ultra Sun looks at the sign. Whenever a result
+is a NaN, recompiled code now makes it again by the ARM's rules (`vfp_nan_s` and `vfp_nan_d` in
+`tools/recompiler/abi/recomp.h`). Numbers close to zero are left to the host's processor, which costs less.
+
+### Recompiled code beside the JIT
+
+`src/tests/fusion/recompiled_code.cpp` makes a "game" of random instructions, lets the recompiler build it
+like any other, and runs each piece in both: each of the 238 kinds of instructions of `arm11_instructions.inc`
+alone, and 2,400 pieces of two to nine instructions, with seven modes for calculations with real numbers and
+also with too little time to finish. Registers, flags, memory and time have to be the same at the end. It
+takes minutes, so it only runs when it is asked for:
+
+    FUSION3DS_RECOMPILER=.../3dsrecomp tests "[.recompiled]"
+
+What it found: the NaNs above, VCVTR of exactly 0.5, the processor's mode in MRS, and the value that a store
+of pc, or of a base register that is not the lowest one, writes. Known and left: only the JIT collects in
+FPSCR what went wrong in calculations, a calculation with pc as its destination never changes to Thumb code
+(nor does it on an ARM11), and nothing but the JIT knows big endian memory.
 
 ### Recompiled code counts time like the JIT
 

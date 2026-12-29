@@ -160,8 +160,9 @@ struct ARM_Recomp::Callbacks {
         ARM_Recomp& self = Self(ctx);
         ++self.statistics.single_instructions;
         const u32 next = address + (ctx->thumb ? 2 : 4);
-        if ((opcode & 0xFFFF0FFF) == 0xEEE10A10 && (opcode >> 12 & 0xF) != 15 && !ctx->thumb) {
-            // VMSR FPSCR, which some games use often to work on several numbers at once
+        if ((opcode & 0x0FFF0FFF) == 0x0EE10A10 && (opcode >> 12 & 0xF) != 15 && !ctx->thumb) {
+            // VMSR FPSCR, which some games use often to work on several numbers at once. Whether
+            // its condition holds is already clear.
             self.fpscr = ctx->r[opcode >> 12 & 0xF] & 0xFFF7009F;
             ctx->r[15] = next;
             self.game_float = self.our_float.Like(self.fpscr);
@@ -220,7 +221,8 @@ ARM_Recomp::ARM_Recomp(Core::System& system_, Memory::MemorySystem& memory_, u32
       interpreter(
           std::make_unique<Core::FastInterp::ARM_FastInterp>(system_, memory_, id_, timer_)),
       single_step(std::make_unique<Core::ARM_DynCom>(system_, memory_, USER32MODE, id_, nullptr)),
-      svc_context(std::make_unique<Kernel::SVCContext>(system_)) {
+      svc_context(system_.KernelRunning() ? std::make_unique<Kernel::SVCContext>(system_)
+                                          : nullptr) {
     context.vfp = vfp.data();
     context.fpscr = &fpscr;
     context.host = &Callbacks::Table;
@@ -327,6 +329,21 @@ void ARM_Recomp::RunRecompiled(Code code) {
         // which the timer makes up for in the next slice.
         RunInterpreter();
     }
+}
+
+void ARM_Recomp::UseLibrary(std::shared_ptr<Library> library_) {
+    library = std::move(library_);
+    library_selected = true;
+}
+
+bool ARM_Recomp::RunOnce() {
+    context.exclusive = 0;
+    SelectLibrary();
+    const Code code = library ? library->Lookup(context.r[15] | context.thumb) : nullptr;
+    if (code) {
+        RunRecompiled(code);
+    }
+    return code != nullptr;
 }
 
 void ARM_Recomp::RunInterpreter() {

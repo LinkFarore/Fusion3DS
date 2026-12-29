@@ -1,5 +1,5 @@
 //! lowers VFPv2 to C following `zakuro-cpu`'s VFP
-//! singles as f32 and doubles as f64 rounding once, results flushed to zero when fpscr asks
+//! singles as f32 and doubles as f64 rounding once, w/ the host's cpu set to round and flush like fpscr says
 
 use std::fmt::Write;
 
@@ -35,8 +35,14 @@ fn set(double: bool, register: u32, value: &str) -> String {
     if double { format!("vfp_set_d(ctx, {}, {value});", register & 15) } else { format!("vfp_set_s(ctx, {register}, {value});") }
 }
 
+/// expression as ARM has it when it's a NaN, operation numbers the math like vfp_vector does, b is its other operand
+fn result(double: bool, operation: u32, expression: &str, a: &str, acc: &str) -> String {
+    let size = if double { 'd' } else { 's' };
+    format!("vfp_result_{size}(*ctx->fpscr, {operation}, {expression}, {a}, b, {acc})")
+}
+
 /// writes body, or the loop over a short vector when fpscr says so (only a dest past the first bank can)
-/// operation numbers the math like vfp_apply does, regs are d, n and m
+/// operation numbers the math like vfp_vector does, regs are d, n and m
 fn scalar(out: &mut String, double: bool, operation: u32, registers: (u32, u32, u32), body: &str) -> bool {
     let (d, n, m) = registers;
     let bank = if double { 4 } else { 8 };
@@ -73,21 +79,21 @@ pub fn data_processing(out: &mut String, scope: &Scope, a: u32, op: u32) -> bool
         (0b0001, false) => (2, "-acc + a * b"),
         (0b0001, true) => (3, "-acc - a * b"),
         (0b0010, false) => (4, "a * b"),
-        (0b0010, true) => (5, "-(a * b)"),
+        (0b0010, true) => (5, if double { "-vfp_product_d(a, b)" } else { "-vfp_product_s(a, b)" }),
         (0b0011, false) => (6, "a + b"),
         (0b0011, true) => (7, "a - b"),
         (0b1000, false) => (8, "a / b"),
         (0b1011, true) => return extension(out, scope, a, op, double, rd, rm),
         _ => return interpret(out, scope, a, op),
     };
-    // a vector runs its operand m as a scalar when m is in the first bank, only matters to the interpreter
     let kind = if double { "double" } else { "float" };
+    // only the multiply accumulates read their dest
+    let acc = if operation < 4 { format!(", acc = {}", get(double, rd)) } else { String::new() };
     let body = format!(
-        "{kind} a = {}, b = {}, acc = {}; {}",
+        "{kind} a = {}, b = {}{acc}; {}",
         get(double, rn),
         get(double, rm),
-        get(double, rd),
-        set(double, rd, expression)
+        set(double, rd, &result(double, operation, expression, "a", if operation < 4 { "acc" } else { "0" }))
     );
     scalar(out, double, operation, (rd, rn, rm), &body)
 }
@@ -108,7 +114,7 @@ fn extension(out: &mut String, scope: &Scope, a: u32, op: u32, double: bool, rd:
                     (true, true) => String::new(),
                 };
                 if high.is_empty() {
-                    format!("double v = {}; {}", get(true, rm), set(true, rd, "sqrt(v)"))
+                    format!("double b = {}; {}", get(true, rm), set(true, rd, &result(true, 12, "sqrt(b)", "b", "0")))
                 } else {
                     format!("uint32_t low = ctx->vfp[{m}], high = {high}; ctx->vfp[{d}] = low; ctx->vfp[{}] = high;", d + 1)
                 }
@@ -117,7 +123,9 @@ fn extension(out: &mut String, scope: &Scope, a: u32, op: u32, double: bool, rd:
                     (false, false) => format!("ctx->vfp[{rd}] = ctx->vfp[{rm}];"),
                     (false, true) => format!("ctx->vfp[{rd}] = ctx->vfp[{rm}] & 0x7FFFFFFFu;"),
                     (true, false) => format!("ctx->vfp[{rd}] = ctx->vfp[{rm}] ^ 0x80000000u;"),
-                    (true, true) => set(false, rd, &format!("sqrtf({})", get(false, rm))),
+                    (true, true) => {
+                        format!("float b = {}; {}", get(false, rm), set(false, rd, &result(false, 12, "sqrtf(b)", "b", "0")))
+                    }
                 }
             };
             scalar(out, double, 9 + ((second as u32) << 1 | top as u32), (rd, rd, rm), &body)
@@ -136,9 +144,9 @@ fn extension(out: &mut String, scope: &Scope, a: u32, op: u32, double: bool, rd:
             let (vd, vm) = ((op >> 12) & 0xF, op & 0xF);
             let (d_bit, m_bit) = (op & (1 << 22) != 0, op & (1 << 5) != 0);
             if double {
-                emit!(out, "    {}", set(false, sreg(vd, d_bit), &format!("(float){}", get(true, rm))));
+                emit!(out, "    {}", set(false, sreg(vd, d_bit), &format!("vfp_narrow(*ctx->fpscr, {})", get(true, rm))));
             } else {
-                emit!(out, "    {}", set(true, dreg(vd, d_bit), &format!("(double){}", get(false, sreg(vm, m_bit)))));
+                emit!(out, "    {}", set(true, dreg(vd, d_bit), &format!("vfp_widen(*ctx->fpscr, {})", get(false, sreg(vm, m_bit)))));
             }
             true
         }
@@ -150,9 +158,10 @@ fn extension(out: &mut String, scope: &Scope, a: u32, op: u32, double: bool, rd:
             emit!(out, "    {}", set(double, rd, &value));
             true
         }
-        // vcvt to an int rounding toward zero, the other rounding modes are rare enough for the interpreter
-        (0b1100 | 0b1101, true) => {
+        // vcvt to an int rounding toward zero, and vcvtr rounding like fpscr says
+        (0b1100 | 0b1101, _) => {
             let source = if double { get(true, rm) } else { format!("(double){}", get(false, rm)) };
+            let source = if top { source } else { format!("vfp_rounded({source})") };
             let convert = if (op >> 16) & 1 != 0 { "vfp_to_s32" } else { "vfp_to_u32" };
             let destination = sreg((op >> 12) & 0xF, op & (1 << 22) != 0);
             emit!(out, "    ctx->vfp[{destination}] = {convert}({source});");

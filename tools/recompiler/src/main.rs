@@ -235,6 +235,11 @@ fn port(path: &str, dir: &Path, options: &Options) {
         true
     };
     let archived = compile::check(None)
+        .map(|mut compiler| {
+            // the program it's built into needn't know how to set the cpu for that
+            compiler.leading.push("-DRECOMP_SOFT_FLUSH".to_owned());
+            compiler
+        })
         .and_then(|compiler| compile::objects(&compiler, code, &generated.sources, &progress, false))
         .and_then(|objects| compile::archive(&objects, &code.join("librecomp.a")));
     if let Err(error) = archived {
