@@ -755,8 +755,14 @@ screen take 7.2 s and gave nothing in return, so all of them build.
 rest. Its last test runs the whole console: titles and renderers change while a slow driver builds, and each
 picture is the same as before.
 
-Not tried yet with a game, on a real graphics card or on a phone. How long the driver of a real card takes for a
-long list is not known.
+The desktop app was run with a small 3DS program of our own, whose 12 known pipelines took 400 ms each. The
+longest refresh of the first ten seconds went from 855 to 160 ms, about as long as any other there, because the
+processor draws. The loading screen took 2.6 s for it. Closing the window during the wait ended the app in 0.5 s,
+with 1.5 s for each pipeline. It was also killed twice in a row during the wait. The third start then showed
+the message, and "Continue" went on and built them all.
+
+Not tried yet with a game, on a real graphics card or on a phone. The Android app compiles. How long the driver
+of a real card takes for a long list is not known.
 
 ## Looks of the screen
 
