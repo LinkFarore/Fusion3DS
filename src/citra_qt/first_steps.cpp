@@ -3,20 +3,34 @@
 // Refer to the LICENSE.txt file included.
 
 #include <algorithm>
+#include <cmath>
+#include <QApplication>
 #include <QDir>
 #include <QFileDialog>
+#include <QPointer>
+#include <QScreen>
+#include <QTimer>
+#include "citra_qt/bootmanager.h"
 #include "citra_qt/citra_qt.h"
 #include "citra_qt/configuration/config.h"
 #include "citra_qt/game_list.h"
+#include "citra_qt/loading_screen.h"
 #include "citra_qt/popups.h"
+#include "citra_qt/recompile_dialog.h"
 #include "citra_qt/uisettings.h"
 #include "common/logging/log.h"
 #include "common/settings.h"
 #include "core/core.h"
+#include "core/dumping/backend.h"
+#include "core/movie.h"
+#include "core/perf_stats.h"
 #include "fusion/launcher/controller_setup.h"
 #include "fusion/launcher/gamepad.h"
+#include "fusion/launcher/style.h"
+#include "network/network.h"
 
-// What the main window does with the first steps (src/fusion/launcher/guide.h)
+// What the main window does with the first steps (src/fusion/launcher/guide.h) and with Original
+// and Enhanced (src/fusion/presets) while games run.
 
 namespace Presets = Fusion::Presets;
 using Fusion::Guide::Page;
@@ -128,4 +142,121 @@ bool GMainWindow::ShowFirstSteps(std::optional<Page> only) {
     }
     config->Save();
     return isVisible() && !Popups::IsClosing();
+}
+
+void GMainWindow::WatchSpeed() {
+    const auto has_other_reason = [this] {
+        // Paused, or not at normal speed on purpose
+        if (!emu_thread->IsRunning() || system.frame_limiter.IsFrameAdvancing() ||
+            Settings::is_temporary_frame_limit) {
+            return true;
+        }
+        // Something is open, or the player is somewhere else
+        if (loading_screen->isVisible() || settings_are_open || Popups::IsOpen() ||
+            QApplication::activeModalWidget() || QApplication::activePopupWidget() ||
+            QGuiApplication::applicationState() != Qt::ApplicationActive || isMinimized()) {
+            return true;
+        }
+        // Other work for the processor
+        const auto video = system.GetVideoDumper();
+        if (IsConverting() || (recompile_dialog && recompile_dialog->IsWorking()) ||
+            is_writing_video || (video && video->IsDumping())) {
+            return true;
+        }
+        // The speed depends on a console or on other players, or must not change
+        const auto room = Network::GetRoomMember().lock();
+        if (show_artic_label || (room && room->IsConnected()) ||
+            movie.GetPlayMode() != Core::Movie::PlayMode::None) {
+            return true;
+        }
+        // A game waits for the screen, which here has fewer pictures than the console
+        const QScreen* const screen = render_window->screen();
+        return screen && screen->refreshRate() < 59.0;
+    };
+    if (!UISettings::values.watch_speed || !system.IsPoweredOn() || !system.perf_stats ||
+        !Presets::HasEffects() || has_other_reason()) {
+        slow_game.Skip();
+        return;
+    }
+    const auto last = system.perf_stats->GetLastTenSeconds();
+    if (last.end == Core::PerfStats::Clock::time_point{}) {
+        slow_game.Restart(); // The game has started another one
+        return;
+    }
+    if (const auto speed = slow_game.Add(last, Settings::GetFrameLimit())) {
+        // Not inside of the timer of the status bar, which would stand still until the answer
+        QTimer::singleShot(0, this, [this, speed = *speed, game = QPointer(emu_thread.get())] {
+            if (game) {
+                AskAboutEffects(speed);
+            }
+        });
+    }
+}
+
+void GMainWindow::AskAboutEffects(double speed) {
+    if (!emulation_running || !Presets::HasEffects() || Popups::IsOpen() ||
+        QApplication::activeModalWidget()) {
+        return;
+    }
+    LOG_INFO(Frontend, "The game runs at {:.0f} % with the effects, asking the player",
+             speed * 100.0);
+    const QPointer game(emu_thread.get());
+    const bool was_running = game->IsRunning() && !system.frame_limiter.IsFrameAdvancing();
+    if (was_running) {
+        OnPauseGame();
+    }
+
+    const std::string name = RunningConfigName();
+    int answer;
+    {
+        // The home screen has one of its own, which rests while a game runs. Without the home
+        // screen, the question is a window of the system, which a controller does not get at.
+        Gamepad gamepad;
+        const auto update = [&gamepad] {
+            gamepad.SetActive(Fusion::Launcher::CurrentStyle() &&
+                              QGuiApplication::applicationState() == Qt::ApplicationActive);
+        };
+        connect(
+            &gamepad, &Gamepad::Pressed, this,
+            [](Gamepad::Button button) { Popups::HandleButton(button); }, Qt::QueuedConnection);
+        connect(qApp, &QGuiApplication::applicationStateChanged, &gamepad, update);
+        update();
+        answer = Popups::Ask(
+            this, Popups::Kind::Question, tr("This game runs slowly"),
+            tr("It has been at about %1% of its normal speed for a while. The effects of Enhanced "
+               "may be the reason.")
+                    .arg(std::lround(speed * 100.0)) +
+                QStringLiteral("\n\n") +
+                tr("Turn off Smooth Motion, Smooth Models, Ambient Occlusion, Rim Light and Sun "
+                   "Shadows for this game? The resolution stays.") +
+                QLatin1Char(' ') +
+                (name.empty() ? tr("The next time you start it, they are on again.")
+                              : tr("You can turn them on again in the settings of the game.")),
+            {tr("Turn Off for This Game"), tr("Keep Them")}, 0, 1);
+    }
+
+    // The question also ends when the program does. That is no answer.
+    if (game && !Popups::IsClosing()) {
+        if (answer == 0) {
+            Presets::TurnOffEffectsForThisGame();
+            system.ApplySettings();
+            if (!name.empty() && !QtConfig::SaveEffectsOfGame(name)) {
+                Popups::Warning(this, tr("This game runs slowly"),
+                                tr("The effects are off, but that could not be written to the "
+                                   "settings of the game. Look for a full disk or a folder that "
+                                   "cannot be written to."));
+            }
+        } else {
+            UISettings::values.watch_speed = false;
+            config->Save();
+        }
+    }
+    if (was_running) {
+        // The button that was pressed must not do something in the game, too
+        QTimer::singleShot(300, this, [this, game] {
+            if (game && emulation_running && system.frame_limiter.IsFrameAdvancing()) {
+                OnResumeGame(false);
+            }
+        });
+    }
 }

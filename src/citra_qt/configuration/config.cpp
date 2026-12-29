@@ -1676,6 +1676,20 @@ bool QtConfig::SaveScreenLookOfGame(const std::string& config_name) {
     return config.SaveScreenLook();
 }
 
+bool QtConfig::SaveEffectsOfGame(const std::string& config_name) {
+    QtConfig config{ConfigType::PerGameConfig};
+    config.OpenFile(config_name);
+    config.qt_config->beginGroup(QStringLiteral("Renderer"));
+    config.WriteGlobalSetting(Settings::values.smooth_motion);
+    config.WriteGlobalSetting(Settings::values.smooth_models);
+    config.WriteGlobalSetting(Settings::values.ambient_occlusion);
+    config.WriteGlobalSetting(Settings::values.rim_light);
+    config.WriteGlobalSetting(Settings::values.sun_shadows);
+    config.qt_config->endGroup();
+    config.qt_config->sync();
+    return config.qt_config->status() == QSettings::NoError;
+}
+
 void QtConfig::ChangeFile(const std::function<void()>& change) {
     Save();
     qt_config->sync();

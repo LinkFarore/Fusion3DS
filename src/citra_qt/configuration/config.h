@@ -47,13 +47,15 @@ public:
     /// The same for the file of one game, which has the name that the constructor would get. With
     /// the look for all games, it only notes that the game has none of its own.
     static bool SaveScreenLookOfGame(const std::string& config_name);
+    /// The same for the five effects of Enhanced, see Fusion::Presets.
+    static bool SaveEffectsOfGame(const std::string& config_name);
 
     static const std::array<int, Settings::NativeButton::NumButtons> default_buttons;
     static const std::array<std::array<int, 5>, Settings::NativeAnalog::NumAnalogs> default_analogs;
     static const std::vector<UISettings::Shortcut> default_hotkeys;
 
 private:
-    /// For SaveScreenLookOfGame: neither reads nor writes any setting.
+    /// For the functions of one game: neither reads nor writes any setting.
     explicit QtConfig(ConfigType config_type);
 
     void OpenFile(const std::string& config_name);

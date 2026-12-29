@@ -1887,6 +1887,7 @@ void GMainWindow::BootGame(const QString& filename) {
     loading_screen->Prepare(system.GetAppLoader());
     loading_screen->show();
 
+    slow_game = Fusion::Presets::SlowGame{};
     emulation_running = true;
     Popups::SetGameRunning(true);
     game_list->SetHomeRunning(true);
@@ -3677,6 +3678,7 @@ void GMainWindow::RunSaveStateRequests() {
         }
         system.frame_limiter.AdvanceFrame();
         if (!saving) {
+            slow_game.Restart();
             continue;
         }
 
@@ -4481,6 +4483,8 @@ void GMainWindow::UpdateStatusBar() {
         turbo_mode_active = turbo_mode_held = false;
         ui->action_Fast_Forward->setChecked(false);
     }
+
+    WatchSpeed();
 
     // Update movie status
     const u64 current = movie.GetCurrentInputIndex();
