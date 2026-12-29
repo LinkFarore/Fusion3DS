@@ -487,6 +487,46 @@ Enhancements > **Sun Shadows** (Off, Normal, Strong; `src/fusion/gfx/sun.*`,
   hardware anti-aliasing, without hardware shaders, and in 2D games.
 - Checked with save states of 35 games on Vulkan, and 15 of them on OpenGL.
 
+**The sliders** say where the sun stands and how dark the shadows are: Direction (Automatic, or 1 to 360
+degrees), Height (40 degrees lower to 30 higher) and Darkness (50 to 150 % of what Normal or Strong gives).
+
+- On a computer they are in View > **Sun shadows...** (`src/citra_qt/sun_window.*`), a window beside the
+  running game that also has the choice of Off, Normal and Strong. The game shows each change at once. The
+  sun is kept for this game or for all, and Cancel or Escape brings the old one back. In the settings of a
+  game, "Use global configuration" for Sun Shadows takes the game's own sliders away too.
+- On Android they are three rows below Sun Shadows, for all games or for one. They cannot be moved while Sun
+  Shadows is off.
+- **Automatic** is the sun as it was before there were sliders, to the last bit: behind the camera's first
+  place, to the left, 55 degrees high. So it can stand elsewhere when the player comes back to a place from
+  another side.
+- **Any other direction** belongs to the place. Most of a place is built in one direction: its ground, its walls
+  and its roads. The x axis that most of what stands there has in common is where the degrees begin, and from
+  there they go clockwise. The largest things count the most. What moves counts little, and so does a sky around
+  the camera, which may turn slowly. The sun is moved only when another axis is clearly better, three times once
+  the place has been seen for 30 pictures.
+- Tried in made-up places that somebody enters 192 times, each time from elsewhere and with another turn of the
+  camera, with and without a sky that turns. With one ground, a floor of 64 tiles, a town that stands at an angle
+  or an island, the same number gave the same sun in at least 190 of them. In a room or a valley that was so in at
+  least 179. With Automatic it is another sun more than four times out of five.
+- Where nothing has a direction in common, there is no such axis: with a floor of tiles that are turned at
+  random, or with nothing but people and trees, up to three of four times the sun is another one than most of the
+  time. In a corridor of which half is turned around, it is about one of three.
+- In a place with 6000 things, finding the camera and the sun takes 1.2 ms for each picture on a processor with
+  2.1 GHz, with a direction as without one.
+- A sun that is lower than usual reaches the ground at a flat angle, and the shadows of round things would be
+  gone there. So on level ground they begin at a flatter angle, as much as the sun is lower.
+- The height stays between 15 and 85 degrees. With a low sun, more of what is high and far away stands in
+  front of it. As the shadows of such things end before they get to the ground, some smaller things behind them have
+  none either. In the test scene this shows from about 35 degrees below the usual height.
+- `tests` compares the sun without the sliders with numbers from 0.2.0, and goes into five kinds of places from
+  many sides. `tests "[.driver]"` moves the sun of the test scene while it runs and looks at where the shadows
+  are, with Vulkan, OpenGL and OpenGL ES. `fusion_look_preview --only sun` goes through the window.
+
+Known limits of the sliders: they were not tried with a commercial game yet, nor on a phone or a graphics card,
+only with the test scene on Mesa's software renderers. No game tells where its own sun is, so the player has
+to match it by eye, and a direction for all games means another side in each place.
+The window needs a mouse or a keyboard, because the controller belongs to the game.
+
 ## Smooth models
 
 Enhancements > **Smooth Models** (off by default, OpenGL and Vulkan, `src/fusion/gfx/rounder.*`) makes
@@ -990,6 +1030,7 @@ A look changes how the finished picture is shown, not what the game draws: a pat
   itself, saves pictures of them and checks what is shown, what each file has in it afterwards and that a
   controller gets to every slider and button. It also stops a game at many moments while it starts, lets games
   end while the settings are open, chooses one then, starts one from another, and resets all settings.
+  With `--only sun` it goes only through the window for the sun, which it does before that otherwise.
   `tools/checks/android_settings.py` compares the looks in the Android app with those in the C++ code.
 
 Known limits: the pattern is that of the upper screen of an old 3DS on both screens. The colors were measured
