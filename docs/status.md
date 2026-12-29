@@ -267,7 +267,8 @@ RTX 4070 Ti was measured, at 3x and 4x.
 sums of ten seconds that the log has as "Speed". Three in a row below 90 % of the speed limit are a slow
 game, after a first minute that does not count. The time that a game waits for graphics pipelines is taken
 off, but only Vulkan can tell it. With a limit above 100 %, a game that reaches 90 % of normal speed is not
-slow. It cannot tell whether the effects are to blame. Nothing asks it yet.
+slow. It cannot tell whether the effects are to blame. Nothing asks it yet, and `watch_speed` in
+`qt-config.ini`, which decides whether to ask, stays false.
 
 ## Pictures between the game's pictures
 
