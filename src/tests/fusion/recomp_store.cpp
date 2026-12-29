@@ -58,6 +58,12 @@ TEST_CASE("Recompiled code of an older version is recognized", "[fusion][cpu]") 
         REQUIRE(IsLibraryOld(Title) == old);
     }
 
+    // 0.2.0 made the library again and knows nothing of the file
+    write(made, fmt::format("{}\n", Generation));
+    std::filesystem::last_write_time(LibraryPath(Title), std::filesystem::last_write_time(made) +
+                                                             std::chrono::seconds{2});
+    REQUIRE(IsLibraryOld(Title));
+
     // Versions before 0.3 left no such file
     REQUIRE(FileUtil::Delete(made));
     REQUIRE(IsLibraryOld(Title));
@@ -80,28 +86,28 @@ TEST_CASE("The page of a game knows that its recompiled code was not used", "[fu
 
     // Without a library there is nothing that could be refused
     REQUIRE_FALSE(ShouldRun(Title, loader));
-    REQUIRE_FALSE(IsLibraryRefused(Title));
+    REQUIRE(WhyRefused(Title) == Refusal::None);
     REQUIRE_FALSE(FileUtil::Exists(refused));
 
     // Nobody has tried this one yet
     FileUtil::WriteStringToFile(true, LibraryPath(Title), "not a real library");
-    REQUIRE_FALSE(IsLibraryRefused(Title));
+    REQUIRE(WhyRefused(Title) == Refusal::None);
 
     // Turned off is not refused
     SetEnabled(false);
     REQUIRE_FALSE(ShouldRun(Title, loader));
     SetEnabled(true);
-    REQUIRE_FALSE(IsLibraryRefused(Title));
+    REQUIRE(WhyRefused(Title) == Refusal::None);
 
     REQUIRE_FALSE(ShouldRun(Title, loader));
-    REQUIRE(IsLibraryRefused(Title));
+    REQUIRE(WhyRefused(Title) == Refusal::DoesNotFit);
     REQUIRE_FALSE(ShouldRun(Title, loader));
-    REQUIRE(IsLibraryRefused(Title));
+    REQUIRE(WhyRefused(Title) == Refusal::DoesNotFit);
 
     // Recompiled again since then
     std::filesystem::last_write_time(LibraryPath(Title), std::filesystem::last_write_time(refused) +
                                                              std::chrono::seconds{2});
-    REQUIRE_FALSE(IsLibraryRefused(Title));
+    REQUIRE(WhyRefused(Title) == Refusal::None);
 
     REQUIRE(DeleteLibrary(Title));
     REQUIRE_FALSE(FileUtil::Exists(refused));

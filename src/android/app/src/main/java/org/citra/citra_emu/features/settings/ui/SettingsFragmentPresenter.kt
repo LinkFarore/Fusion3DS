@@ -1918,6 +1918,7 @@ class SettingsFragmentPresenter(
         editingSettings.setBySettingsContext(display3d, display)
         if (isTurnedOn && editingSettings.get(depth) == 0) {
             editingSettings.setBySettingsContext(depth, HALF_DEPTH)
+            settingsAdapter.notifyDataSetChanged() // It is in another row
         }
     }
 

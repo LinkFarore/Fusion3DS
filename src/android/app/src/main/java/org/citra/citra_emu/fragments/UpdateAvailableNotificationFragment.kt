@@ -6,13 +6,12 @@ package org.citra.citra_emu.fragments
 
 import android.app.Dialog
 import android.content.DialogInterface
-import android.content.Intent
-import android.net.Uri
 import android.os.Bundle
 import androidx.core.os.bundleOf
 import androidx.fragment.app.DialogFragment
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import org.citra.citra_emu.R
+import org.citra.citra_emu.fusion.Links
 import org.citra.citra_emu.utils.BuildUtil
 
 class UpdateAvailableNotificationFragment : DialogFragment() {
@@ -28,11 +27,7 @@ class UpdateAvailableNotificationFragment : DialogFragment() {
             .setTitle(R.string.update_available)
             .setMessage(updateNotificationDescription)
             .setPositiveButton(android.R.string.ok) { _: DialogInterface, _: Int ->
-                val intent = Intent(
-                    Intent.ACTION_VIEW,
-                    Uri.parse(getString(R.string.prerelease_channel_update_link))
-                )
-                startActivity(intent)
+                Links.open(requireContext(), getString(R.string.prerelease_channel_update_link))
             }
             .setNegativeButton(android.R.string.cancel, null)
             .show()

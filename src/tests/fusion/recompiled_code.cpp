@@ -14,12 +14,15 @@
 #include <dynarmic/interface/exclusive_monitor.h>
 #include <fmt/format.h>
 #include "common/file_util.h"
+#include "common/scope_exit.h"
 #include "core/core.h"
 #include "core/core_timing.h"
 #include "core/hle/kernel/process.h"
+#include "core/loader/loader.h"
 #include "core/memory.h"
 #include "fusion/cpu/arm_recomp.h"
 #include "fusion/cpu/recomp_library.h"
+#include "fusion/cpu/recomp_store.h"
 #include "tests/core/arm/random_code.h"
 
 // Makes a "game" out of random instructions, recompiles it like a player would, and runs every
@@ -127,6 +130,14 @@ std::vector<Piece> MakePieces(Generator& generator, u32 of_each, u32 blocks) {
         Piece piece{"VFP chain", {}, false, true};
         const u32 length = 2 + generator.Random(5);
         while (piece.program.size() < length) {
+            if (generator.Random(4) == 0) {
+                // A number that a compiler knows: MOV of an immediate, and VMOV to s0 to s3
+                const u32 core = generator.Random(8);
+                const u32 to = generator.Random(4);
+                piece.program.push_back(0xE3A00000 | core << 12 | generator.Random(0x1000));
+                piece.program.push_back(0xEE000A10 | core << 12 | to >> 1 << 16 | (to & 1) << 7);
+                continue;
+            }
             const Pattern& pattern = pick(Arm);
             u32 instruction = generator.Instruction(pattern);
             instruction = (instruction & 0x0FFFFFFF) | Always;
@@ -192,9 +203,10 @@ std::vector<u8> MakeCode(std::vector<Piece>& pieces, std::vector<u8>& kinds) {
     return code;
 }
 
+constexpr u64 ProgramId = 0x0004'0000'00F1'5300;
+
 /// A CXI with nothing but code
 void WriteGame(const std::string& path, const std::vector<u8>& code) {
-    constexpr u64 ProgramId = 0x0004'0000'00F1'5300;
     const auto put = [](std::vector<u8>& bytes, std::size_t at, auto value) {
         std::memcpy(&bytes[at], &value, sizeof(value));
     };
@@ -271,6 +283,10 @@ public:
                 const u32 word = Random();
                 std::memcpy(&before[i], &word, 4);
             }
+        }
+        // Its table of blocks takes gigabytes when most of them differ only in the mode of FPSCR.
+        if (runs % 8192 == 0) {
+            jit->ClearCache();
         }
         const auto first = Registers(piece.address, piece.thumb, fpscr);
 
@@ -381,23 +397,17 @@ private:
     std::unique_ptr<Dynarmic::A32::Jit> jit;
 };
 
-} // namespace
-
-TEST_CASE("Recompiled code runs like the JIT", "[.recompiled]") {
+const char* Recompiler() {
     const char* recompiler = std::getenv("FUSION3DS_RECOMPILER");
     if (!recompiler) {
         SKIP("FUSION3DS_RECOMPILER does not name a recompiler");
     }
-    const char* keep = std::getenv("FUSION3DS_KEEP");
-    const std::filesystem::path folder =
-        keep ? std::filesystem::path(keep)
-             : std::filesystem::temp_directory_path() / "fusion3ds-recompiled-code";
-    std::filesystem::create_directories(folder);
+    return recompiler;
+}
 
-    Generator generator(3);
-    std::vector<Piece> pieces = MakePieces(generator, 16, 2400);
-    std::vector<u8> kinds;
-    const std::vector<u8> code = MakeCode(pieces, kinds);
+/// Makes a "game" of the code and recompiles it, unless the folder has it already. Returns the
+/// path of the library.
+std::string Recompile(const std::filesystem::path& folder, const std::vector<u8>& code) {
     const auto find_library = [&folder]() -> std::string {
         for (const auto& file : std::filesystem::directory_iterator(folder)) {
             const auto extension = file.path().extension();
@@ -407,19 +417,36 @@ TEST_CASE("Recompiled code runs like the JIT", "[.recompiled]") {
         }
         return "";
     };
+    std::filesystem::create_directories(folder);
     if (find_library().empty()) {
         const std::string game = (folder / "random.cxi").string();
         WriteGame(game, code);
         std::string command =
-            fmt::format("\"{}\" build \"{}\" \"{}\"", recompiler, game, folder.string());
+            fmt::format("\"{}\" build \"{}\" \"{}\"", Recompiler(), game, folder.string());
 #ifdef _WIN32
         command = '"' + command + '"'; // The shell takes away the first and the last one.
 #endif
         INFO(command);
         REQUIRE(std::system(command.c_str()) == 0);
     }
+    return find_library();
+}
+
+} // namespace
+
+TEST_CASE("Recompiled code runs like the JIT", "[.recompiled]") {
+    Recompiler();
+    const char* keep = std::getenv("FUSION3DS_KEEP");
+    const std::filesystem::path folder =
+        keep ? std::filesystem::path(keep)
+             : std::filesystem::temp_directory_path() / "fusion3ds-recompiled-code";
+
+    Generator generator(3);
+    std::vector<Piece> pieces = MakePieces(generator, 16, 2400);
+    std::vector<u8> kinds;
+    const std::vector<u8> code = MakeCode(pieces, kinds);
     std::string error;
-    const auto library = Fusion::Recomp::Library::Open(find_library(), error);
+    const auto library = Fusion::Recomp::Library::Open(Recompile(folder, code), error);
     INFO(error);
     REQUIRE(library);
 
@@ -478,4 +505,70 @@ TEST_CASE("Recompiled code runs like the JIT", "[.recompiled]") {
     }
     // The recompiler takes a few of the pieces for data, and the interpreter runs those.
     CHECK(no_code * 100 < same);
+}
+
+TEST_CASE("A game that a mod changes much runs without recompiled code", "[.recompiled]") {
+    using Fusion::Recomp::Refusal;
+    using Fusion::Recomp::ShouldRun;
+    using Fusion::Recomp::WhyRefused;
+    Recompiler();
+    const std::filesystem::path folder =
+        std::filesystem::temp_directory_path() / "fusion3ds-recompiled-mod";
+    std::filesystem::remove_all(folder);
+    Generator generator(5);
+    std::vector<Piece> pieces = MakePieces(generator, 1, 20);
+    std::vector<u8> kinds;
+    const std::vector<u8> code = MakeCode(pieces, kinds);
+    const std::filesystem::path library = Recompile(folder, code);
+    const std::filesystem::path mods = folder / "load" / "mods" / fmt::format("{:016X}", ProgramId);
+    std::filesystem::create_directories(mods);
+    std::filesystem::create_directories(folder / "recompiled");
+    Fusion::Recomp::SetLibraryDirectory((folder / "recompiled").generic_string() + '/');
+    const std::string load = FileUtil::GetUserPath(FileUtil::UserPath::LoadDir);
+    FileUtil::UpdateUserPath(FileUtil::UserPath::LoadDir, (folder / "load").generic_string() + '/');
+    SCOPE_EXIT({
+        Fusion::Recomp::SetLibraryDirectory({});
+        FileUtil::UpdateUserPath(FileUtil::UserPath::LoadDir, load);
+        std::filesystem::remove_all(folder);
+    });
+    std::filesystem::copy_file(library, Fusion::Recomp::LibraryPath(ProgramId));
+
+    const auto runs = [&folder] {
+        const auto loader = Loader::GetLoader((folder / "random.cxi").string());
+        REQUIRE(loader);
+        loader->LoadKernelMemoryMode(); // Reads the headers, as a start does
+        return ShouldRun(ProgramId, *loader);
+    };
+    const auto write = [&mods](const char* name, const std::vector<u8>& bytes) {
+        FileUtil::IOFile file((mods / name).string(), "wb");
+        REQUIRE(file.WriteBytes(bytes.data(), bytes.size()) == bytes.size());
+    };
+    CHECK(runs());
+    CHECK(WhyRefused(ProgramId) == Refusal::None);
+
+    // The whole code from somewhere else
+    write("code.bin", std::vector<u8>(code.size(), 0x5A));
+    CHECK_FALSE(runs());
+    CHECK(WhyRefused(ProgramId) == Refusal::Mod);
+    std::filesystem::remove(mods / "code.bin");
+    CHECK(runs());
+    CHECK(WhyRefused(ProgramId) == Refusal::None);
+
+    // A patch that writes over everything, a page at a time
+    std::vector<u8> patch{'P', 'A', 'T', 'C', 'H'};
+    for (std::size_t at = 0; at < code.size(); at += 0x1000) {
+        for (const std::size_t byte : {at >> 16, at >> 8, at, std::size_t{0}, std::size_t{0},
+                                       std::size_t{0x10}, std::size_t{0}, std::size_t{0x5A}}) {
+            patch.push_back(static_cast<u8>(byte));
+        }
+    }
+    patch.insert(patch.end(), {'E', 'O', 'F'});
+    write("code.ips", patch);
+    CHECK_FALSE(runs());
+    CHECK(WhyRefused(ProgramId) == Refusal::Mod);
+
+    // One that changes a word
+    write("code.ips", {'P', 'A', 'T', 'C', 'H', 0, 0x10, 0, 0, 4, 1, 2, 3, 4, 'E', 'O', 'F'});
+    CHECK(runs());
+    CHECK(WhyRefused(ProgramId) == Refusal::None);
 }

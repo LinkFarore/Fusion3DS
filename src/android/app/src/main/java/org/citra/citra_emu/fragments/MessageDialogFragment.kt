@@ -5,12 +5,11 @@
 package org.citra.citra_emu.fragments
 
 import android.app.Dialog
-import android.content.Intent
-import android.net.Uri
 import android.os.Bundle
 import androidx.fragment.app.DialogFragment
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import org.citra.citra_emu.R
+import org.citra.citra_emu.fusion.Links
 
 class MessageDialogFragment : DialogFragment() {
     override fun onCreateDialog(savedInstanceState: Bundle?): Dialog {
@@ -39,8 +38,7 @@ class MessageDialogFragment : DialogFragment() {
     }
 
     private fun openLink(link: String) {
-        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(link))
-        startActivity(intent)
+        Links.open(requireContext(), link)
     }
 
     companion object {

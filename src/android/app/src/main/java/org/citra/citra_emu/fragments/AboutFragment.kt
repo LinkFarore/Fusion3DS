@@ -7,8 +7,6 @@ package org.citra.citra_emu.fragments
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
-import android.content.Intent
-import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.view.LayoutInflater
@@ -26,6 +24,7 @@ import com.google.android.material.transition.MaterialSharedAxis
 import org.citra.citra_emu.BuildConfig
 import org.citra.citra_emu.R
 import org.citra.citra_emu.databinding.FragmentAboutBinding
+import org.citra.citra_emu.fusion.Links
 import org.citra.citra_emu.viewmodel.HomeViewModel
 
 class AboutFragment : Fragment() {
@@ -92,8 +91,7 @@ class AboutFragment : Fragment() {
     }
 
     private fun openLink(link: String) {
-        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(link))
-        startActivity(intent)
+        Links.open(requireContext(), link)
     }
 
     private fun setInsets() = ViewCompat.setOnApplyWindowInsetsListener(

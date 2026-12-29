@@ -4,6 +4,7 @@
 
 package org.citra.citra_emu.fusion
 
+import android.content.pm.PackageManager
 import android.os.Handler
 import android.os.Looper
 import android.view.Gravity
@@ -24,10 +25,7 @@ import org.citra.citra_emu.features.settings.model.CitraSettings
  * `runInFront` gives the number of the game's start while the game can be seen and goes on, and 0 while
  * it is paused, loads, or something lies over it.
  */
-class SlowGameWatch(
-    private val page: CoordinatorLayout,
-    private val runInFront: () -> Int
-) {
+class SlowGameWatch(private val page: CoordinatorLayout, private val runInFront: () -> Int) {
     private val handler = Handler(Looper.getMainLooper())
     private val preferences = PreferenceManager.getDefaultSharedPreferences(page.context)
     private var lastRun = 0
@@ -64,6 +62,14 @@ class SlowGameWatch(
         if (lastRun == 0) {
             return
         }
+        val open = unanswered
+        if (now != 0 && message == null && open != null) {
+            unanswered = null
+            if (open.run == now) {
+                ask(open.speed)
+                return
+            }
+        }
         val speed = check(lastRun, now == 0 || !isWanted() || RecompileWorker.isRunning)
         if (speed != 0) {
             ask(speed)
@@ -83,16 +89,28 @@ class SlowGameWatch(
         if (asked >= AT_MOST) {
             return
         }
-        preferences.edit { putInt(key, asked + 1) }
 
+        unanswered = Unanswered(lastRun, speed)
         val context = page.context
-        message = Snackbar.make(page, context.getString(R.string.slow_game, speed), DURATION)
+        val hasTouch = context.packageManager.hasSystemFeature(PackageManager.FEATURE_TOUCHSCREEN)
+        val text = if (hasTouch) R.string.slow_game else R.string.slow_game_without_touch
+        message = Snackbar.make(page, context.getString(text, speed), DURATION)
             .setTextMaxLines(LINES)
             .setAction(R.string.slow_game_turn_off) {
                 if (PictureChoice.turnOffEffectsForGame(context)) {
                     Toast.makeText(context, R.string.slow_game_done, Toast.LENGTH_SHORT).show()
                 }
             }
+            .addCallback(object : Snackbar.Callback() {
+                override fun onDismissed(snackbar: Snackbar?, event: Int) {
+                    message = null
+                    // Otherwise the page went away with it, because the device was turned
+                    if (event != DISMISS_EVENT_MANUAL) {
+                        unanswered = null
+                        preferences.edit { putInt(key, asked + 1) }
+                    }
+                }
+            })
             .apply {
                 // The touch buttons are at the bottom
                 animationMode = BaseTransientBottomBar.ANIMATION_MODE_FADE
@@ -102,7 +120,12 @@ class SlowGameWatch(
             }
     }
 
+    private class Unanswered(val run: Int, val speed: Int)
+
     private companion object {
+        /** A question that went away with its page. The next page of the same start asks it again. */
+        private var unanswered: Unanswered? = null
+
         /** How often this game was asked about, with the number of the game behind it */
         const val PREF_ASKED = "PictureSlowShown_"
         const val AT_MOST = 2

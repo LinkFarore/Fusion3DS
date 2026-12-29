@@ -21,14 +21,14 @@ JNIEXPORT void JNICALL Java_org_citra_citra_1emu_fusion_Recompiler_setLibraryFol
     Fusion::Recomp::SetLibraryDirectory(GetJString(env, path));
 }
 
-JNIEXPORT jboolean JNICALL
-Java_org_citra_citra_1emu_fusion_Recompiler_hasLibrary(JNIEnv*, jobject, jlong title_id) {
+JNIEXPORT jboolean JNICALL Java_org_citra_citra_1emu_fusion_Recompiler_hasLibrary(JNIEnv*, jobject,
+                                                                                  jlong title_id) {
     return Fusion::Recomp::HasLibrary(static_cast<u64>(title_id));
 }
 
-JNIEXPORT jboolean JNICALL
-Java_org_citra_citra_1emu_fusion_Recompiler_isLibraryRefused(JNIEnv*, jobject, jlong title_id) {
-    return Fusion::Recomp::IsLibraryRefused(static_cast<u64>(title_id));
+JNIEXPORT jint JNICALL Java_org_citra_citra_1emu_fusion_Recompiler_whyRefused(JNIEnv*, jobject,
+                                                                              jlong title_id) {
+    return static_cast<jint>(Fusion::Recomp::WhyRefused(static_cast<u64>(title_id)));
 }
 
 JNIEXPORT jboolean JNICALL
@@ -36,7 +36,8 @@ Java_org_citra_citra_1emu_fusion_Recompiler_isLibraryOld(JNIEnv*, jobject, jlong
     return Fusion::Recomp::IsLibraryOld(static_cast<u64>(title_id));
 }
 
-/// 1 when the open game runs as recompiled code, 0 when it does not, and -1 while none can be asked.
+/// 1 when the open game runs as recompiled code, 0 when it does not, and -1 while none can be
+/// asked.
 JNIEXPORT jint JNICALL Java_org_citra_citra_1emu_fusion_Recompiler_use(JNIEnv*, jobject) {
     Core::System& system = Core::System::GetInstance();
     const auto powered_on = system.KeepPoweredOn();

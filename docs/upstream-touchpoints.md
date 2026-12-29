@@ -225,6 +225,9 @@ new Azahar release can be merged by going through this list.
 | `src/android/app/src/main`: `EmulationFragment.kt`, `header_in_game.xml`, `res/values/strings.xml`; `fusion/RecompiledSign.kt` (new) | A game tells at its start and in the head of its menu whether it runs as recompiled code | The first report on GitHub: nobody could see it on Android |
 | `src/android/app/src/main`: `SettingsFragmentPresenter.kt` | 3D that is turned on starts with half of the depth, as in `configure_enhancements.cpp` | Without depth, both eyes see the same flat picture |
 | `src/video_core/shader/generator/glsl_shader_decompiler.cpp`, `src/tests/video_core/shader.cpp` | `DPH` takes 1 for the w of its first number also without accurate multiplication | Bug: it calculated like `DP4`. Accurate multiplication is off on Android by default |
+| `src/core/loader/{loader.h,ncch.h,ncch.cpp}`, `src/core/file_sys/ncch_container.{h,cpp}` | `PatchCode` puts the player's patch into code that was read, and tells whether the code is from a mod | `Fusion::Recomp::ShouldRun` counted the functions of a patched game without the patch |
+| `src/android/app/src/main`: `AboutFragment.kt`, `MessageDialogFragment.kt`, `SetupWarningDialogFragment.kt`, `UpdateAvailableNotificationFragment.kt`; `fusion/Links.kt` (new) | Links are opened with `Links.open` | Bug: on a device without a browser, a link closed the app |
+| `src/android/app/src/main`: `SystemFilesFragment.kt`, `SettingsActivityPresenter.kt` | The Back arrow works. The settings are read before they are shown, whatever the reason why they were not | Bug: the arrow did nothing. And if the folder was not there when the app began, saving emptied `config.ini` |
 
 Nothing from here is to be submitted to Azahar. Its policy does not accept larger contributions
 written with AI, and parts of Fusion3DS are.

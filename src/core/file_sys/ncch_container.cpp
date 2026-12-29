@@ -582,6 +582,18 @@ Loader::ResultStatus NCCHContainer::ApplyCodePatch(std::vector<u8>& code) const 
     return Loader::ResultStatus::ErrorNotUsed;
 }
 
+bool NCCHContainer::PatchCode(std::vector<u8>& code) const {
+    const auto mods_path =
+        fmt::format("{}mods/{:016X}/", FileUtil::GetUserPath(FileUtil::UserPath::LoadDir),
+                    GetModId(ncch_header.program_id));
+    // The places where LoadOverrideExeFSSection looks for the whole code
+    const bool is_replaced = FileUtil::Exists(mods_path + "exefs/code.bin") ||
+                             FileUtil::Exists(mods_path + "code.bin") ||
+                             FileUtil::Exists(filepath + ".exefsdir/code.bin");
+    code.resize(code.size() + ((exheader_header.codeset_info.bss_size + 0xFFF) & ~0xFFF), 0);
+    return ApplyCodePatch(code) == Loader::ResultStatus::Success || is_replaced;
+}
+
 Loader::ResultStatus NCCHContainer::LoadOverrideExeFSSection(const char* name,
                                                              std::vector<u8>& buffer) {
     std::string override_name;

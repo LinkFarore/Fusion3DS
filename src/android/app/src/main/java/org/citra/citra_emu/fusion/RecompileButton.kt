@@ -54,9 +54,11 @@ object RecompileButton {
                 context.getString(R.string.recompile_failed, game.title, error)
             }
         }
+        val refusal = Recompiler.whyRefused(game.titleId)
         return context.getString(
             when {
-                Recompiler.isLibraryRefused(game.titleId) -> R.string.recompiled_refused
+                refusal == Recompiler.REFUSED_FOR_MOD -> R.string.recompiled_modded
+                refusal == Recompiler.REFUSED_DOES_NOT_FIT -> R.string.recompiled_refused
                 Recompiler.isLibraryOld(game.titleId) -> R.string.recompiled_before
                 else -> R.string.runs_recompiled
             }

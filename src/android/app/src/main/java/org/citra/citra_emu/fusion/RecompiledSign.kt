@@ -24,12 +24,13 @@ object RecompiledSign {
             line.visibility = View.GONE
             return
         }
-        val isRefused = !isRecompiled && Recompiler.isLibraryRefused(game.titleId)
+        val refusal = if (isRecompiled) 0 else Recompiler.whyRefused(game.titleId)
         line.visibility = View.VISIBLE
         line.setText(
             when {
                 isRecompiled -> R.string.runs_recompiled
-                isRefused -> R.string.recompiled_refused
+                refusal == Recompiler.REFUSED_FOR_MOD -> R.string.recompiled_modded
+                refusal == Recompiler.REFUSED_DOES_NOT_FIT -> R.string.recompiled_refused
                 else -> R.string.runs_emulated
             }
         )
@@ -39,8 +40,8 @@ object RecompiledSign {
         toldRun = run
         if (isRecompiled) {
             Toast.makeText(context, R.string.runs_recompiled, Toast.LENGTH_SHORT).show()
-        } else if (isRefused) {
-            Toast.makeText(context, R.string.recompiled_refused, Toast.LENGTH_LONG).show()
+        } else if (refusal == Recompiler.REFUSED_DOES_NOT_FIT) {
+            Toast.makeText(context, R.string.recompiled_refused_short, Toast.LENGTH_LONG).show()
         }
     }
 }

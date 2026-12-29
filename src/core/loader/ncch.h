@@ -62,6 +62,8 @@ public:
 
     ResultStatus ReadCode(std::vector<u8>& buffer) override;
 
+    bool PatchCode(std::vector<u8>& code) override;
+
     ResultStatus ReadIcon(std::vector<u8>& buffer, bool prefer_update_icon) override;
 
     ResultStatus ReadBanner(std::vector<u8>& buffer) override;

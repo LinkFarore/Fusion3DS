@@ -483,6 +483,15 @@ static inline uint32_t shift_ror(uint32_t value, uint32_t amount, uint8_t *carry
 /* fpscr, generated funcs keep it in a local along w/ the VFP regs they use */
 #define FPSCR(c) (*(c)->fpscr)
 
+/* what the compiler knows as a constant it calculates with itself, and always rounds to nearest. so it doesn't get to
+   see an int that becomes a number, bc a saturated one is a constant, nor a constant that a core reg hands to a VFP reg */
+static ALWAYS_INLINE uint32_t vfp_whole(uint32_t value) {
+    __asm__("" : "+r"(value));
+    return value;
+}
+
+#define vfp_moved(value) (__builtin_constant_p(value) ? vfp_whole(value) : (value))
+
 /* a single's bits, and a double's in two singles, as numbers */
 static ALWAYS_INLINE float vfp_from_s(uint32_t bits) {
     float value;

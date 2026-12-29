@@ -331,6 +331,12 @@ public:
     Loader::ResultStatus ApplyCodePatch(std::vector<u8>& code) const;
 
     /**
+     * Fusion3DS: puts the player's patch into code that LoadSectionExeFS gave, as loading does.
+     * @return Whether the code is from a mod, as a whole or in part
+     */
+    bool PatchCode(std::vector<u8>& code) const;
+
+    /**
      * Checks whether the NCCH container contains an ExeFS
      * @return bool check result
      */

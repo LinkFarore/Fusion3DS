@@ -4,8 +4,6 @@
 
 package org.citra.citra_emu.fragments
 
-import android.content.Intent
-import android.net.Uri
 import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
@@ -29,6 +27,7 @@ import org.citra.citra_emu.databinding.HeaderWhatsNewBinding
 import org.citra.citra_emu.databinding.ItemWhatsNewBinding
 import org.citra.citra_emu.features.settings.model.CitraSettings
 import org.citra.citra_emu.features.settings.ui.SettingsActivity
+import org.citra.citra_emu.fusion.Links
 import org.citra.citra_emu.fusion.News
 import org.citra.citra_emu.fusion.NewsEntry
 import org.citra.citra_emu.fusion.NewsTarget
@@ -76,8 +75,7 @@ class WhatsNewFragment : Fragment() {
             }
         FooterWhatsNewBinding.inflate(layoutInflater, binding.entries, true)
             .root.setOnClickListener {
-                val link = Uri.parse(getString(R.string.prerelease_channel_update_link))
-                startActivity(Intent(Intent.ACTION_VIEW, link))
+                Links.open(requireContext(), getString(R.string.prerelease_channel_update_link))
             }
 
         setInsets()

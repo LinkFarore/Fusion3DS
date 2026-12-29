@@ -428,7 +428,9 @@ class SetupFragment : Fragment() {
                     0,
                     showChoice = { page ->
                         padForCutouts(page.root)
-                        pictureCards = PictureCards(page.choice) { homeViewModel.pictureChoice = it }
+                        pictureCards = PictureCards(page.choice) {
+                            homeViewModel.pictureChoice = it
+                        }
                         showPictureChoice()
                     }
                 )

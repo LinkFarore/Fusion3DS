@@ -191,6 +191,15 @@ public:
     }
 
     /**
+     * Fusion3DS: puts the player's patch into code that ReadCode gave, as loading the application
+     * does.
+     * @return Whether the code is from a mod, as a whole or in part
+     */
+    virtual bool PatchCode([[maybe_unused]] std::vector<u8>& code) {
+        return false;
+    }
+
+    /**
      * Get the icon (typically icon section) of the application
      * @param buffer Reference to buffer to store data
      * @param prefer_update_icon Prefer reading the update data icon if available

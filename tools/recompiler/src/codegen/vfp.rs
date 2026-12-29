@@ -153,7 +153,7 @@ fn extension(out: &mut String, scope: &Scope, a: u32, op: u32, double: bool, rd:
         // vcvt from an int, bit 7 set means signed
         (0b1000, _) => {
             let source = sreg(op & 0xF, op & (1 << 5) != 0);
-            let integer = if top { format!("(double)(int32_t)ctx->vfp[{source}]") } else { format!("(double)ctx->vfp[{source}]") };
+            let integer = if top { format!("(double)(int32_t)vfp_whole(ctx->vfp[{source}])") } else { format!("(double)vfp_whole(ctx->vfp[{source}])") };
             let value = if double { integer } else { format!("(float){integer}") };
             emit!(out, "    {}", set(double, rd, &value));
             true
@@ -195,7 +195,7 @@ pub fn register_transfer(out: &mut String, scope: &Scope, a: u32, op: u32) -> bo
             if load {
                 emit!(out, "    ctx->r[{rt}] = ctx->vfp[{sn}];");
             } else {
-                emit!(out, "    ctx->vfp[{sn}] = ctx->r[{rt}];");
+                emit!(out, "    ctx->vfp[{sn}] = vfp_moved(ctx->r[{rt}]);");
             }
             true
         }
@@ -289,7 +289,7 @@ fn move_pair(out: &mut String, scope: &Scope, a: u32, op: u32, double: bool) -> 
     if load {
         emit!(out, "    ctx->r[{rt}] = ctx->vfp[{low}]; ctx->r[{rt2}] = ctx->vfp[{high}];");
     } else {
-        emit!(out, "    ctx->vfp[{low}] = ctx->r[{rt}]; ctx->vfp[{high}] = ctx->r[{rt2}];");
+        emit!(out, "    ctx->vfp[{low}] = vfp_moved(ctx->r[{rt}]); ctx->vfp[{high}] = vfp_moved(ctx->r[{rt2}]);");
     }
     true
 }

@@ -33,14 +33,18 @@ object Recompiler {
     const val KEY_TOTAL = "total"
     const val KEY_ERROR = "error"
 
+    /** As in Fusion::Recomp::Refusal */
+    const val REFUSED_DOES_NOT_FIT = 1
+    const val REFUSED_FOR_MOD = 2
+
     /** The generated C and its objects take less than this, and they are deleted at the end. */
     private const val SPACE_NEEDED = 2L shl 30
 
     private external fun setLibraryFolder(path: String)
     external fun hasLibrary(titleId: Long): Boolean
 
-    /** Whether the last start had to go without the library, which has to be made again then. */
-    external fun isLibraryRefused(titleId: Long): Boolean
+    /** Why the last start had to go without the library: 0 for nothing, or one of REFUSED_... */
+    external fun whyRefused(titleId: Long): Int
 
     /** Whether an older version made the library. The game runs, without the newest repairs. */
     external fun isLibraryOld(titleId: Long): Boolean

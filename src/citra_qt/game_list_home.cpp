@@ -264,7 +264,9 @@ GameDetails GameList::LookUpDetails(const Game& game) const {
     details.can_recompile = true;
     details.recompiled = Fusion::Recomp::HasLibrary(program_id);
     details.recompiled_before = Fusion::Recomp::IsLibraryOld(program_id);
-    details.recompiled_refused = Fusion::Recomp::IsLibraryRefused(program_id);
+    const auto refusal = Fusion::Recomp::WhyRefused(program_id);
+    details.recompiled_refused = refusal != Fusion::Recomp::Refusal::None;
+    details.refused_for_mod = refusal == Fusion::Recomp::Refusal::Mod;
     details.has_update = installed(program_id | 0xE00000000);
     details.has_dlc = installed(program_id | 0x8C00000000);
     details.has_save_data = FileUtil::Exists(FileSys::ArchiveSource_SDSaveData::GetSaveDataPathFor(

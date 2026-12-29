@@ -71,8 +71,9 @@ void DeleteReplaced(const std::string& path) {
     }
 }
 
-/// The code an installed update runs, or nothing when the title has no update.
-std::vector<u8> ReadUpdateCode(u64 title_id) {
+/// The code an installed update runs, or nothing when the title has no update. `is_modded` tells
+/// whether a mod of the player changes it.
+std::vector<u8> ReadUpdateCode(u64 title_id, bool& is_modded) {
     constexpr u64 ApplicationHigh = 0x00040000;
     constexpr u64 UpdateHigh = 0x0004000E;
     std::vector<u8> code;
@@ -87,8 +88,20 @@ std::vector<u8> ReadUpdateCode(u64 title_id) {
     FileSys::NCCHContainer container{path};
     if (container.LoadSectionExeFS(".code", code) != Loader::ResultStatus::Success) {
         code.clear();
+    } else {
+        is_modded = container.PatchCode(code);
     }
     return code;
+}
+
+/// Whether one of two files was written after the other. No if one is missing.
+bool IsNewer(const std::string& path, const std::string& than) {
+    std::error_code error, other_error;
+    const auto written =
+        std::filesystem::last_write_time(reinterpret_cast<const char8_t*>(path.c_str()), error);
+    const auto other_written = std::filesystem::last_write_time(
+        reinterpret_cast<const char8_t*>(than.c_str()), other_error);
+    return !error && !other_error && written > other_written;
 }
 
 /// Where the recompiler notes which generation of its code a library is.
@@ -102,7 +115,7 @@ std::string RefusedPath(u64 title_id) {
 }
 
 /// Notes for the page of the game whether a start could use the library that the title has.
-void NoteStart(u64 title_id, bool used) {
+void NoteStart(u64 title_id, Refusal refusal) {
     {
         std::scoped_lock lock{store_mutex};
         if (!override_path.empty()) {
@@ -111,8 +124,9 @@ void NoteStart(u64 title_id, bool used) {
     }
     const std::string path = RefusedPath(title_id);
     DeleteUnused(path);
-    if (!used) {
-        FileUtil::WriteStringToFile(true, Direct(path), "1\n");
+    if (refusal != Refusal::None) {
+        FileUtil::WriteStringToFile(true, Direct(path),
+                                    fmt::format("{}\n", static_cast<int>(refusal)));
     }
 }
 
@@ -162,25 +176,23 @@ bool IsLibraryOld(u64 title_id) {
     // The recompiler leaves this small file next to the library since generation 7
     std::string text;
     FileUtil::ReadFileToString(true, Direct(MadePath(title_id)), text);
-    return std::strtoul(text.c_str(), nullptr, 10) < Generation;
+    // 0.2.0 on the same folder replaces the library and leaves the file as it is
+    return std::strtoul(text.c_str(), nullptr, 10) < Generation ||
+           IsNewer(LibraryPath(title_id), MadePath(title_id));
 }
 
-bool IsLibraryRefused(u64 title_id) {
-    if (!HasLibrary(title_id)) {
-        return false;
-    }
-    const auto written = [](const std::string& path, std::error_code& error) {
-        return std::filesystem::last_write_time(reinterpret_cast<const char8_t*>(path.c_str()),
-                                                error);
-    };
-    std::error_code error;
-    const auto refused = written(RefusedPath(title_id), error);
-    if (error) {
-        return false;
-    }
+Refusal WhyRefused(u64 title_id) {
+    const std::string path = RefusedPath(title_id);
     // A library that was made since then has not been tried yet
-    const auto made = written(LibraryPath(title_id), error);
-    return !error && made <= refused;
+    if (!HasLibrary(title_id) || !FileUtil::Exists(Direct(path)) ||
+        IsNewer(LibraryPath(title_id), path)) {
+        return Refusal::None;
+    }
+    std::string text;
+    FileUtil::ReadFileToString(true, Direct(path), text);
+    return std::strtoul(text.c_str(), nullptr, 10) == static_cast<unsigned long>(Refusal::Mod)
+               ? Refusal::Mod
+               : Refusal::DoesNotFit;
 }
 
 std::string LibraryPath(u64 title_id) {
@@ -206,26 +218,31 @@ bool ShouldRun(u64 title_id, Loader::AppLoader& loader) {
     }
     const auto library = OpenForTitle(title_id);
     if (!library) {
-        NoteStart(title_id, false);
+        NoteStart(title_id, Refusal::DoesNotFit);
         return false;
     }
-    std::vector<u8> code = ReadUpdateCode(title_id);
-    if (code.empty() && loader.ReadCode(code) != Loader::ResultStatus::Success) {
-        // The check while the game runs still finds what does not match.
-        NoteStart(title_id, true);
-        return true;
+    bool is_modded = false;
+    std::vector<u8> code = ReadUpdateCode(title_id, is_modded);
+    if (code.empty()) {
+        if (loader.ReadCode(code) != Loader::ResultStatus::Success) {
+            // The check while the game runs still finds what does not match.
+            NoteStart(title_id, Refusal::None);
+            return true;
+        }
+        is_modded = loader.PatchCode(code);
     }
     const u32 stale = library->CountStale(code);
     if (stale > library->FunctionCount() / 4) {
         LOG_WARNING(
             Core_ARM11,
-            "{} of {} recompiled functions of {:016X} do not match the game's code. It runs "
-            "without them until it is recompiled",
-            stale, library->FunctionCount(), title_id);
-        NoteStart(title_id, false);
+            "{} of {} recompiled functions of {:016X} do not match the game's code{}. It runs "
+            "without them{}",
+            stale, library->FunctionCount(), title_id, is_modded ? ", which a mod changes" : "",
+            is_modded ? "" : " until it is recompiled");
+        NoteStart(title_id, is_modded ? Refusal::Mod : Refusal::DoesNotFit);
         return false;
     }
-    NoteStart(title_id, true);
+    NoteStart(title_id, Refusal::None);
     return true;
 }
 

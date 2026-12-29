@@ -90,7 +90,9 @@ Spirit Camera needs its paper book in front of the camera to go on after the tut
   if it has one. The status bar tells what runs the game.
 - When the recompiled code does not match, because an update was installed since, the game runs on
   the JIT until it is recompiled. The start notes that in `recompiled/TITLE_ID.refused`, and the page
-  of the game says so until a start can use the code again.
+  of the game says so until a start can use the code again. A mod of the player (`code.bin`, or a patch) that
+  changes more than a quarter of the functions does the same. The page names the mod then, because
+  recompiling again does not help: code is only made from the game and its update.
 - On Android a game tells at its start and in its menu whether it runs as recompiled code. Its page also
   tells why the last recompile failed, as the notification with that may be turned off.
 - Code that had to be interpreted is written down next to the library, and gets recompiled the next
@@ -150,12 +152,16 @@ A calculation without a result, such as infinity times zero, gives a NaN. An x86
 negative one of it and an ARM11 a positive one, and Pokémon Ultra Sun looks at the sign. Whenever a result
 is a NaN, recompiled code now makes it again by the ARM's rules (`vfp_nan_s` and `vfp_nan_d` in
 `tools/recompiler/abi/recomp.h`). Numbers close to zero are left to the host's processor, which costs less.
+Compilers like to move the sign of a product to the other side of the rounding, to leave out the way from a
+single to a double and back, and to calculate with constants themselves, always rounded to the nearest. That
+gives another last digit or another small number, so they are kept from seeing it (`VFP_HIDE`, `vfp_whole`).
 
 ### Recompiled code beside the JIT
 
 `src/tests/fusion/recompiled_code.cpp` makes a "game" of random instructions, lets the recompiler build it
 like any other, and runs each piece in both: each of the 238 kinds of instructions of `arm11_instructions.inc`
-alone, and 2,400 pieces of two to nine instructions, with seven modes for calculations with real numbers and
+alone, 2,400 pieces of two to nine instructions, and 2,400 chains of calculations with real numbers that go on
+with each other's results, with seven modes for calculations with real numbers and
 also with too little time to finish. Registers, flags, memory and time have to be the same at the end. It
 takes minutes, so it only runs when it is asked for:
 
@@ -1275,7 +1281,7 @@ Nobody gets Enhanced without choosing it. A folder that has other values already
   the slow game, a build with the software renderer ran a small program of ours at 16% of full speed. The
   message came after 90 seconds, and its button wrote the five settings for this game only.
 - Known limits: the 2x of Enhanced is a guess, and nobody has measured a phone with it. The texts are in English
-  in every language. The Back arrow of the page System Files does nothing, as in Azahar; Back of the phone works.
+  in every language.
 
 ### The page of a game, from start to end
 

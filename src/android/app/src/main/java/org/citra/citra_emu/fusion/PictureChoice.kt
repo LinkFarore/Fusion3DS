@@ -76,7 +76,14 @@ enum class PictureChoice {
                 sayNotSaved(context)
                 return false
             }
-            changed.forEach { copy(it, settings, CitraSettings.activeSettings) }
+            val active = CitraSettings.activeSettings
+            if (active.getAllGlobal().isEmpty()) {
+                // The folder was not there when the app began, so nothing has been read yet. A part
+                // of the settings alone would pass for all of them, and saving would lose the rest.
+                SettingsFile.loadGlobalSettings(active)
+            } else {
+                changed.forEach { copy(it, settings, active) }
+            }
             NativeLibrary.reloadSettings()
             PreferenceManager.getDefaultSharedPreferences(context)
                 .edit { putBoolean(PREF_WATCH_SPEED, choice == ENHANCED) }

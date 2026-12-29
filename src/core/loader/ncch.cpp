@@ -381,6 +381,10 @@ ResultStatus AppLoader_NCCH::ReadCode(std::vector<u8>& buffer) {
     return overlay_ncch->LoadSectionExeFS(".code", buffer);
 }
 
+bool AppLoader_NCCH::PatchCode(std::vector<u8>& code) {
+    return overlay_ncch->PatchCode(code);
+}
+
 ResultStatus AppLoader_NCCH::ReadIcon(std::vector<u8>& buffer, bool prefer_update_icon) {
     if (prefer_update_icon) {
         ResultStatus result = OpenUpdateNCCH();

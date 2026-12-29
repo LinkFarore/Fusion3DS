@@ -39,10 +39,10 @@ class SettingsActivityPresenter(
         if (savedInstanceState != null && viewModel.isLoaded) {
             shouldSave = savedInstanceState.getBoolean(KEY_SHOULD_SAVE)
         } else {
-            // Android can end the app in the background and bring back only this page. The main page
-            // has not read the settings then, and saving would empty the file.
-            if (savedInstanceState != null &&
-                CitraSettings.activeSettings.getAllGlobal().isEmpty() &&
+            // Android can end the app in the background and bring back only this page, or the folder
+            // was not there when the app began. The main page has not read the settings then, and
+            // saving would empty the file.
+            if (CitraSettings.activeSettings.getAllGlobal().isEmpty() &&
                 DirectoryInitialization.areCitraDirectoriesReady()
             ) {
                 SettingsFile.loadGlobalSettings(CitraSettings.activeSettings)

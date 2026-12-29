@@ -59,6 +59,7 @@ struct GameDetails {
     bool recompiled_before = false;
     /// The last start could not use its code, so the game runs without it.
     bool recompiled_refused = false;
+    bool refused_for_mod = false; ///< Because of a mod, so recompiling again does not help
     bool has_update = false;
     bool has_dlc = false;
     bool has_save_data = false;
