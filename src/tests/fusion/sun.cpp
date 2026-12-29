@@ -164,6 +164,7 @@ struct Stand {
     double direction;
     double height;
     double low; ///< What the shader is told about a sun that is lower than usual
+    double round_reach;
 };
 
 Stand StandOf(const Sun::View& view, const Camera& camera) {
@@ -175,7 +176,8 @@ Stand StandOf(const Sun::View& view, const Camera& camera) {
     for (std::size_t axis = 0; axis < 3; ++axis) {
         way[axis] = Dot(to_view.axes[axis], seen) / length;
     }
-    return {std::atan2(way[0], -way[2]) / Degree, std::asin(way[1]) / Degree, view.low};
+    return {std::atan2(way[0], -way[2]) / Degree, std::asin(way[1]) / Degree, view.low,
+            view.round_reach};
 }
 
 /// How many degrees there are between two directions
@@ -222,16 +224,22 @@ TEST_CASE("Without the sliders the sun stands where it always stood", "[fusion]"
         INFO("way " << way);
         const float wider = way == 1 ? 1.4f : 1.0f;
         Sun sun;
-        Sun with_zeros;
+        Sun moved_back;
         std::optional<Sun::View> view;
         for (int picture = 0; picture < 45; ++picture) {
             const Camera camera = Walk(way, picture);
             view = sun.Find(Draw(sun, place, camera), 1, 2, wider);
-            const auto same =
-                with_zeros.Find(Draw(with_zeros, place, camera), 1, 2, wider, SunAngles{0.0, 0.0});
+            // Somebody turns this one for a while.
+            const bool is_moved = picture >= 10 && picture < 20;
+            const SunAngles angles{.direction = is_moved ? 120.0 : 0.0};
+            const auto same = moved_back.Find(Draw(moved_back, place, camera), 1, 2, wider, angles);
             REQUIRE(view);
             REQUIRE(same);
-            // To the last bit
+            if (is_moved) {
+                REQUIRE(same->from_view != view->from_view);
+                continue;
+            }
+            // Before and after that, it is the same to the last bit.
             REQUIRE(same->from_view == view->from_view);
             REQUIRE(same->from_picture == view->from_picture);
             REQUIRE(same->reach == view->reach);
@@ -270,6 +278,9 @@ TEST_CASE("The sun goes where the sliders say", "[fusion]") {
         CHECK(std::abs(stand.height - expected) < 0.1);
         const double low = height < 0 ? std::sin(expected * Degree) : 0;
         CHECK(std::abs(stand.low - low) < 0.002);
+        // The person's shadow gets longer or shorter.
+        CHECK((height < 0 ? stand.round_reach > usual.round_reach * 1.05
+                          : stand.round_reach < usual.round_reach));
     }
     const Stand both = *GoThrough(place, way, {.direction = 200.0, .height = -30.0});
     CHECK(Between(both.direction, 290.0) < 0.1);
