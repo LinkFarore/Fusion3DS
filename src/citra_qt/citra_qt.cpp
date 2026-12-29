@@ -1686,6 +1686,16 @@ std::vector<QString> GMainWindow::GetPhysicalDevices() const {
     return physical_devices.isValid() ? physical_devices.result() : std::vector<QString>{};
 }
 
+Fusion::Presets::Card GMainWindow::GraphicsCard() {
+    return Fusion::Presets::Card::Unknown;
+}
+
+u32 GMainWindow::EnhancedScale() {
+    const QSizeF size = QSizeF(screen()->size()) * screen()->devicePixelRatio();
+    return Fusion::Presets::ScaleFor(static_cast<u32>(size.width()),
+                                     static_cast<u32>(size.height()), GraphicsCard());
+}
+
 void GMainWindow::BootGame(const QString& filename) {
     if (settings_are_open) {
         // With the settings of another game, OK would write those of the first one for all games

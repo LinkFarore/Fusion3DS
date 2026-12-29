@@ -8,6 +8,7 @@ add_library(fusion_launcher STATIC EXCLUDE_FROM_ALL
     draw.h
     gamepad.cpp
     gamepad.h
+    guide.h
     home_arrange.cpp
     home_paint.cpp
     home_screen.cpp

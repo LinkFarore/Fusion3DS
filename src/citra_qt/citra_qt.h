@@ -29,6 +29,8 @@
 #include "citra_qt/notification_led.h"
 #include "core/core.h"
 #include "core/savestate.h"
+#include "fusion/launcher/guide.h"
+#include "fusion/presets/presets.h"
 #include "video_core/rasterizer_interface.h"
 
 // Needs to be included at the end due to https://bugreports.qt.io/browse/QTBUG-73263
@@ -418,6 +420,13 @@ private:
     void TellMissingStorage();
     /// What the player wants to have from Azahar. `asked` is false if it opens by itself.
     void ShowAzaharImport(bool asked);
+    /// The pages for somebody new, or `only` one of them. Returns whether the player has been
+    /// through them or closed them. If the whole program was closed instead, they come again.
+    bool ShowFirstSteps(std::optional<Fusion::Guide::Page> only = {});
+    /// The graphics card that draws the games with the settings as they are
+    Fusion::Presets::Card GraphicsCard();
+    /// The resolution of Enhanced on this computer
+    u32 EnhancedScale();
     /// Uses the settings that are in the file after `change`.
     void ChangeSettingsFile(const std::function<void()>& change);
 #ifdef __unix__

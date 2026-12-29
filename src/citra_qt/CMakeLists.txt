@@ -129,6 +129,7 @@ add_library(citra_qt STATIC EXCLUDE_FROM_ALL
     debugger/wait_tree.cpp
     debugger/wait_tree.h
     discord.h
+    first_steps.cpp
     game_list.cpp
     game_list.h
     game_list_home.cpp
