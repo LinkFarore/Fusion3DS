@@ -44,6 +44,7 @@
 #include "core/loader/artic.h"
 #include "core/system_titles.h"
 #include "fusion/setup/console_setup.h"
+#include "network/artic_base/artic_base_client.h"
 #include "network/artic_base/artic_base_common.h"
 #include "tests/core/test_console.h"
 
@@ -191,7 +192,7 @@ public:
     std::map<std::string, Buffers> answers;
     /// This one fails
     std::string broken;
-    enum class How { Refuses, SendsLess, HangsUp } how{};
+    enum class How { Refuses, SendsLess, HangsUp, HangsUpHalfway } how{};
     std::atomic<bool> was_called = false;
     std::vector<std::string> requests;
     u16 main_port = 0;
@@ -291,6 +292,12 @@ private:
             answer.resp.methodResult = 0;
             answer.resp.bufferSize = static_cast<int>(data.size());
             Write(results, &answer, sizeof(answer));
+            if (name == broken && how == How::HangsUpHalfway) {
+                Write(results, data.data(), data.size() / 2);
+                shutdown(calls, SHUT_RDWR);
+                shutdown(results, SHUT_RDWR);
+                return;
+            }
             Write(results, data.data(), data.size());
         }
     }
@@ -614,6 +621,29 @@ TEST_CASE("Set Up System Files: the data of a console takes our place or nothing
         CHECK(world.HasSame(before));
         CHECK(read_config() == ids_before);
     }
+}
+
+TEST_CASE("Half of an answer from a console is none", "[fusion][setup]") {
+    FakeConsole console;
+    const std::vector<u8> data(3000, 7);
+    console.answers = {{"First", {data}}, {"Second", {data}}};
+    console.broken = "Second";
+    console.how = FakeConsole::How::HangsUpHalfway;
+    Network::ArticBase::Client client{"127.0.0.1", console.main_port};
+    REQUIRE(client.Connect());
+
+    auto first = client.NewRequest("First");
+    const auto whole = client.Send(first);
+    REQUIRE(whole.has_value());
+    REQUIRE(whole->Succeeded());
+    const auto buffer = whole->GetResponseBuffer(0);
+    REQUIRE(buffer.has_value());
+    REQUIRE(buffer->second == data.size());
+    CHECK(std::memcmp(buffer->first, data.data(), data.size()) == 0);
+
+    auto second = client.NewRequest("Second");
+    const auto half = client.Send(second);
+    CHECK_FALSE((half.has_value() && half->Succeeded()));
 }
 
 TEST_CASE("Set Up System Files: only data that the keys open is used", "[fusion][setup]") {

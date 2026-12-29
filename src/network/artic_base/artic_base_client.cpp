@@ -805,6 +805,9 @@ void Client::Handler::RunLoop() {
                     static_cast<size_t>(dataPacket.resp.bufferSize);
                 if (!client.Read(handler_socket, pending_response->response.resp_data_buffer,
                                  dataPacket.resp.bufferSize)) {
+                    // Half of an answer is none. The rest of the buffer was never written.
+                    pending_response->response.articResult =
+                        ArticBaseCommon::ResponseMethod::ArticResult::METHOD_ERROR;
                     signal_error();
                 }
             }
