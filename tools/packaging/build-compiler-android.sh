@@ -65,12 +65,7 @@ for abi in "${abis[@]}"; do
     mkdir -p "$libraries"
     "$tools/bin/llvm-strip" "$build/bin/llvm" -o "$libraries/libclang.so"
 
-    linker=$(tr a-z- A-Z_ <<<"$triple")
-    (cd "$root/tools/recompiler" &&
-        env "CARGO_TARGET_${linker}_LINKER=$tools/bin/$triple$api-clang" \
-            "CARGO_TARGET_${linker}_RUSTFLAGS=-Clink-arg=-Wl,-z,max-page-size=16384" \
-            cargo build --release --bin 3dsrecomp --target $triple --target-dir "$work/cargo")
-    "$tools/bin/llvm-strip" "$work/cargo/$triple/release/3dsrecomp" -o "$libraries/lib3dsrecomp.so"
+    "$here/build-recompiler-android.sh" "$ndk" "$work" "$abi"
 
     python3 "$here/pick_compiler_android.py" "$build" "$tools" $triple $api \
         "$app/assets/compiler-$abi.zip"

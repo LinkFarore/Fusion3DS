@@ -164,7 +164,7 @@ fn extension(out: &mut String, scope: &Scope, a: u32, op: u32, double: bool, rd:
             let source = if top { source } else { format!("vfp_rounded({source})") };
             let convert = if (op >> 16) & 1 != 0 { "vfp_to_s32" } else { "vfp_to_u32" };
             let destination = sreg((op >> 12) & 0xF, op & (1 << 22) != 0);
-            emit!(out, "    ctx->vfp[{destination}] = {convert}({source});");
+            emit!(out, "    ctx->vfp[{destination}] = vfp_whole({convert}({source}));");
             true
         }
         _ => interpret(out, scope, a, op),

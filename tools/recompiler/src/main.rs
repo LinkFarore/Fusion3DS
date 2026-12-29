@@ -16,7 +16,7 @@ use recomp3ds::{compile, port, Mods};
 #[cfg(feature = "verify")]
 use recomp3ds::{abi, codegen, image, imported, module_files, static_module, verify};
 
-const USAGE: &str = "\
+const USAGE: &str = concat!("\
 usage, 3dsrecomp analyze <rom>
        3dsrecomp build <rom> [<dir>] [--overrides <file or dir>] [--update <rom>]
                  [--install] [--library-dir <dir>] [--background] [--stop-with-input]
@@ -32,7 +32,8 @@ from the hints Zakuro wrote next to its library or the file given.
 --install installs the library when a dir to work in is given too, and
 --library-dir names the folder it goes to. --background compiles below
 normal priority and leaves a core free. --stop-with-input stops the build
-when standard input ends, for programs that run it.";
+when standard input ends, for programs that run it.
+3dsrecomp source ", env!("RECOMP_SOURCE"));
 
 /// what the cli options ask for
 #[derive(Default)]
@@ -153,7 +154,12 @@ fn build(path: &str, given: Option<&Path>, options: &Options) {
         std::thread::spawn(|| {
             let _ = std::io::copy(&mut std::io::stdin(), &mut std::io::sink());
             CANCEL.store(true, Ordering::Relaxed);
-            compile::ABORT.store(true, Ordering::Relaxed);
+            compile::ABORT.store(true, Ordering::SeqCst);
+            // writing the C of a big game takes a while and never looks up
+            if !compile::STARTED.load(Ordering::SeqCst) {
+                eprintln!("stopped");
+                exit(1);
+            }
         });
     }
     let update = options.update.as_deref().map(|path| {

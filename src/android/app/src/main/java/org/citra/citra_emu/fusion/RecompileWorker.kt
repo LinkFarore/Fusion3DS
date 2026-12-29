@@ -43,7 +43,10 @@ class RecompileWorker(private val context: Context, params: WorkerParameters) :
             recompile()
         } finally {
             current = null
-            Recompiler.forgetStopped(context, id)
+            // When Android ended this one it starts it again, and that one has to know
+            if (!isStopped) {
+                Recompiler.forgetStopped(context, id)
+            }
         }
     }
 

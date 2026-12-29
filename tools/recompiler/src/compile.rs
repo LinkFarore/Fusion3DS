@@ -33,6 +33,10 @@ pub type Progress<'a> = &'a (dyn Fn(usize, usize) -> bool + Sync);
 /// set to end the compilers that run right now and start no more, for a program that wants to quit
 pub static ABORT: AtomicBool = AtomicBool::new(false);
 
+/// whether compilers may run by now, before that a program that wants to quit leaves nothing behind
+/// set before ABORT is read, and read after ABORT is set, so one of the two always notices
+pub static STARTED: AtomicBool = AtomicBool::new(false);
+
 /// waits for a compiler, or ends it when ABORT gets set
 fn wait(command: &mut Command) -> std::io::Result<ExitStatus> {
     let mut child = command.spawn()?;
@@ -298,6 +302,10 @@ pub fn objects(
     progress: Progress,
     background: bool,
 ) -> Result<Vec<PathBuf>, String> {
+    STARTED.store(true, Ordering::SeqCst);
+    if ABORT.load(Ordering::SeqCst) {
+        return Err("stopped".to_owned());
+    }
     let gcc = compiler.is_gcc();
     let cores = std::thread::available_parallelism().map_or(4, |n| n.get());
     let jobs = if background { cores.saturating_sub(1).max(1) } else { cores };
