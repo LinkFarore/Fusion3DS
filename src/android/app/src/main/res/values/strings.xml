@@ -1144,7 +1144,7 @@
     <string name="picture_choice_apply">Apply</string>
     <string name="picture_choice_done">%1$s is set for all games.</string>
     <string name="settings_not_saved">The settings could not be saved. Is there enough free storage?</string>
-    <string name="slow_game">This game runs slowly, at about %1$d%% of its speed. The effects of Enhanced may be the reason.</string>
+    <string name="slow_game">This game runs slowly, at about %1$d%% of full speed. The effects of Enhanced may be the reason.</string>
     <string name="slow_game_turn_off">Turn Off for This Game</string>
     <string name="slow_game_done">The effects are off for this game.</string>
     <string name="whats_new">What\'s New</string>

@@ -270,7 +270,8 @@ file is really from Nintendo. Fusion3DS comes with neither, and does not take th
 So this **cannot work in this version**, and could not in 0.2.0. `docs/system-files.md` says so.
 
 - Until 0.2.0 it removed the system files first and then failed. Now it looks for all keys first. If something
-  is missing, it says what, and nothing changes. The Android app does the same.
+  is missing, it says what, and nothing changes. The Android app does the same, and its page for this says so
+  before anything is typed. Until 0.2.0 that page promised that it works, in 14 languages.
 - With all keys, everything is taken over from the console before anything changes. If a step fails, the files,
   the number of the console and its network address are as before. The old system titles go last.
 - When the program on the console was closed, Fusion3DS waited forever, also with a game that it played from a
@@ -372,6 +373,8 @@ the page is there again. "All changes" opens the list of versions in the browser
 - Not tried yet: a real Mac, where the game to start with is named only after the program is there, a real
   controller, and the question about a new version with a real release.
 - On Android `NewsSeen` is beside `FirstApplicationLaunch`, which has the part of `setup_seen`.
+- On Android `NewsSeen` is beside `FirstApplicationLaunch`, which has the part of `setup_seen`. The page is
+  built there, see "What's New and the choice of the picture" under Android.
 - The texts for the computer and for Android are in `dist/whats_new`, one file for each release.
   `tools/whats_new.py` makes `src/fusion/news/entries.cpp`, `whats_new.xml` and `WhatsNewEntries.kt` from
   them, which are in the repository, so no build needs Python for it. The texts are in English in every
@@ -1235,6 +1238,44 @@ Known: a game runs on while its menu is open, "Rotate Screen Upright" uses only 
 Back from the cheats goes to the home screen.
 
 Not tested: heat, controllers, other phones and tablets.
+
+### What's New and the choice of the picture
+
+After an update, "What's New" opens once in front of the games, with every release since the one the player
+had. A tile in the options opens it again, then with all releases. It counts as seen once the player leaves it.
+Who closes the whole app before that gets it again. A new player does not get it, nor does somebody who opens a
+game from a shortcut or a file manager: they get it at the next plain start.
+
+"Original or Enhanced" is a page of the setup and a tile in the options. Original is what 0.2.0 had: 1x, and
+the five effects off. Enhanced turns on Smooth Motion, Smooth Models, Ambient Occlusion, Rim Light and Sun
+Shadows, the last three with Normal, and raises the resolution to 2x. A higher one stays, and so does "Auto".
+Nobody gets Enhanced without choosing it. A folder that has other values already has a third card in the setup,
+"Keep My Settings", which is marked.
+
+- Only the values that differ are written to `config.ini`, all at once. Settings that a game has of its own
+  stay. Enhanced also sets `antialiasing` to none there, because the light and shadow effects do not work with
+  it. No page of the app shows that setting, but a folder from a computer may have it.
+- `tools/checks/android_settings.py` compares both sets with the ones of the computer version.
+- With Enhanced, a game that stays slow brings a message with a button that turns the five effects off for this
+  game only. `src/fusion/presets/slow_game.*` decides what slow is, as on a computer. The message comes once for
+  each start and twice for each game at most. It does not come while the game is paused, while its menu is open,
+  during fast forward or while a game is being recompiled. It cannot tell whether the effects are to blame. The
+  message says that they may be.
+- `config.ini` and the settings of a game are written as a whole or not at all. Before, the app wrote into the
+  old file, so a full storage could leave a damaged one or an empty one. If a page cannot save, it says so now.
+  Known limit: where the app may use its folder only through the system's file picker, as the kind of build for
+  Google Play, it still writes into the old file.
+- The shared storage of Android 11 cuts a file off when there is room for a part of it, and reports that all was
+  written. Reading the file back gave the whole of it, too, from memory. A damaged `config.ini` took the place
+  of the old one in the emulator this way, and a save state could have. The memory is given up first now, and
+  what is really there is compared.
+- All of it was tried in Google's emulator with Android 11 on a PC processor: over 0.2.0, as a player from a
+  beta, as a new player, with a folder that has settings of its own, and with a full storage. The pages were
+  looked at upright, sideways, with text of 1.6 and 2 times the size, and in the themes White and Black. For
+  the slow game, a build with the software renderer ran a small program of ours at 16% of full speed. The
+  message came after 90 seconds, and its button wrote the five settings for this game only.
+- Known limits: the 2x of Enhanced is a guess, and nobody has measured a phone with it. The texts are in English
+  in every language. The Back arrow of the page System Files does nothing, as in Azahar; Back of the phone works.
 
 ### The page of a game, from start to end
 
