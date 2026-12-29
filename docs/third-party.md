@@ -12,6 +12,7 @@
 
 The pictures and sounds of the launcher's own themes were made for Fusion3DS by the programs in
 `tools/launcher-art` and `src/fusion/launcher/synth.cpp`. Nothing in them comes from another product.
+The pictures in `dist/choice` show our own scene, `tools/lantern-isle`, as Fusion3DS draws it.
 
 Not in this repository, but part of the Windows download:
 

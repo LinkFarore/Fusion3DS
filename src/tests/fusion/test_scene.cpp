@@ -194,3 +194,36 @@ TEST_CASE("Original after Enhanced is as before", "[.driver]") {
         }
     }
 }
+
+// Draws the pictures for the choice between Original and Enhanced. tools/choice-pictures/make.py
+// runs it and makes the files in dist/choice from them.
+TEST_CASE("The pictures for Original and Enhanced", "[.choice]") {
+    if (!std::getenv("FUSION3DS_PICTURES")) {
+        FAIL("the environment variable FUSION3DS_PICTURES has to name a folder");
+    }
+    const auto draw = [](const std::string& name, u32 resolution,
+                         const std::function<void()>& choose) {
+        const auto bench = Start(Api::Vulkan, House, choose);
+        // Until the camera is there, a low resolution saves most of the time.
+        values.resolution_factor = 1;
+        bench->PlayTo(200);
+        values.resolution_factor = resolution;
+        // Refresh 240 is one of the scene's own pictures, also with Smooth Motion. The size is that
+        // of the upper screen on a monitor or phone with 1080 rows.
+        bench->PlayTo(239);
+        Save(bench->Capture(WholeScreen(false, 1800, 1080)), name);
+    };
+    // Enhanced takes 4x for such a monitor with a graphics card, and 2x on Android.
+    constexpr u32 ForComputers = 4;
+    constexpr u32 ForAndroid = 2;
+    draw("choice-original", 1, ChooseOriginal);
+    draw("choice-enhanced", ForComputers, [] { ChooseEnhanced(ForComputers); });
+    draw("choice-enhanced-android", ForAndroid, [] { ChooseEnhanced(ForAndroid); });
+    // With no more time for Smooth Models than players have. It says whether a computer is fast
+    // enough to show what the picture of Enhanced does.
+    const float players_time = Fusion::Rounder::most_time;
+    draw("choice-enhanced-limited", ForComputers, [&] {
+        ChooseEnhanced(ForComputers);
+        Fusion::Rounder::most_time = players_time;
+    });
+}

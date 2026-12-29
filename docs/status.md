@@ -456,13 +456,20 @@ devkitPro for the tests. No download has it.
 
 - Two runs are the same to the last bit. So is every picture after all effects and three times the resolution
   were switched on and off again, from the second one on.
+- **The pictures for the choice between Original and Enhanced** are drawn from it with exactly the settings that
+  the two set. `tools/choice-pictures/make.py <the program tests>` makes `dist/choice/*.jpg`: a piece of the upper
+  screen as it is on a monitor with 1080 rows, at its real size. The app has a picture of its own, because
+  Enhanced has a lower resolution there.
+- **Before each release**, `make.py --check <the program tests>` draws the pictures again and compares them with
+  the files. It fails when an effect or the values of Enhanced have changed, so that no old picture stays. A new
+  version of Mesa can make it fail, too. Then look at both.
 
 Known limits: it is not a game. It has no light from the console's lighting unit, no fog, no shadows of its own,
 no menus over the scene, and one vertex shader. The tests say that the effects work and do not blink, not that a
-certain game looks right. It says nothing about freezes either, as it needs only a few shaders. The tests
-give Smooth Models as much time as it needs. That is about 7 ms for each refresh
+certain game looks right. It says nothing about freezes either, as it needs only a few shaders. The tests and the
+pictures give Smooth Models as much time as it needs. In the view of the pictures that is 7 ms for each refresh
 on one core of a server processor with 2.1 GHz, and players have 4 ms. So on a slow computer or a phone the fox
-can stay more angular than there. The scene was not played on a real graphics card yet.
+can stay more angular than in the picture. The scene was not played on a real graphics card yet.
 
 ## Fast forward
 
