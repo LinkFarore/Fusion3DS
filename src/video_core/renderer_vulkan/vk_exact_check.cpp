@@ -22,6 +22,7 @@
 
 #include "common/alignment.h"
 #include "common/logging/log.h"
+#include "common/settings.h"
 #include "fusion/gfx/pica_program.h"
 #include "video_core/pica/regs_internal.h"
 #include "video_core/pica/shader_setup.h"
@@ -1147,12 +1148,13 @@ ExactCheck CheckExactPositions(const Instance& instance, std::mutex& submit_mute
 }
 
 bool HasExactPositions(const Instance& instance, std::mutex& submit_mutex) {
-    // The same driver gives the same answer
+    // The same driver gives the same answer to the same shaders
     static std::mutex mutex;
     static std::map<std::string, bool> known;
     const std::string card =
-        fmt::format("{:08X}:{:08X}:{:08X}:{}", instance.GetVendorID(), instance.GetDeviceID(),
-                    instance.GetDriverVersion(), instance.GetModelName());
+        fmt::format("{:08X}:{:08X}:{:08X}:{}:{}", instance.GetVendorID(), instance.GetDeviceID(),
+                    instance.GetDriverVersion(), instance.GetModelName(),
+                    Settings::values.disable_spirv_optimizer.GetValue());
     std::scoped_lock lock{mutex};
     const auto [entry, is_new] = known.try_emplace(card);
     if (is_new) {
