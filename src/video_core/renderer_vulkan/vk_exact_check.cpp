@@ -583,14 +583,14 @@ private:
                 .srcSubpass = VK_SUBPASS_EXTERNAL,
                 .dstSubpass = 0,
                 .srcStageMask = vk::PipelineStageFlagBits::eAllCommands,
-                .dstStageMask = vk::PipelineStageFlagBits::eAllCommands,
+                .dstStageMask = vk::PipelineStageFlagBits::eAllGraphics,
                 .srcAccessMask = vk::AccessFlagBits::eMemoryWrite,
                 .dstAccessMask = vk::AccessFlagBits::eMemoryRead | vk::AccessFlagBits::eMemoryWrite,
             },
             vk::SubpassDependency{
                 .srcSubpass = 0,
                 .dstSubpass = VK_SUBPASS_EXTERNAL,
-                .srcStageMask = vk::PipelineStageFlagBits::eAllCommands,
+                .srcStageMask = vk::PipelineStageFlagBits::eAllGraphics,
                 .dstStageMask = vk::PipelineStageFlagBits::eAllCommands,
                 .srcAccessMask = vk::AccessFlagBits::eMemoryWrite,
                 .dstAccessMask = vk::AccessFlagBits::eMemoryRead | vk::AccessFlagBits::eMemoryWrite,
@@ -958,6 +958,7 @@ private:
         constexpr u64 MostNanoseconds = 10'000'000'000;
         if (device.waitForFences(*fence, true, MostNanoseconds) != vk::Result::eSuccess) {
             // Nothing can be freed while the card still uses it.
+            std::scoped_lock lock{submit_mutex};
             instance.GetGraphicsQueue().waitIdle();
             throw std::runtime_error("the graphics card did not finish");
         }
