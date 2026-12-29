@@ -22,6 +22,8 @@ add_library(video_core STATIC EXCLUDE_FROM_ALL
     renderer_base.h
     ../fusion/gfx/motion.cpp
     ../fusion/gfx/motion.h
+    ../fusion/gfx/pack_files.cpp
+    ../fusion/gfx/pack_files.h
     ../fusion/gfx/rounder.cpp
     ../fusion/gfx/rounder.h
     ../fusion/gfx/scene.cpp

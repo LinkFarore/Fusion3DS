@@ -108,6 +108,7 @@ class EmulationFragment :
 
     private val onPause = Runnable { togglePause() }
     private val onShutdown = Runnable { emulationState.stop() }
+    private val onFastForward = Runnable { showFastForward() }
 
     // Only used if a game is passed through intent on google play variant
     private var gameFd: Int? = null
@@ -276,10 +277,17 @@ class EmulationFragment :
         }
 
         binding.pausedSign.setOnClickListener { togglePause() }
+        TurboHelper.onChange = onFastForward
+        showFastForward()
         binding.inGameMenu.setNavigationItemSelectedListener {
             when (it.itemId) {
                 R.id.menu_emulation_pause -> {
                     togglePause()
+                    true
+                }
+
+                R.id.menu_fast_forward -> {
+                    TurboHelper.toggleTurbo(true)
                     true
                 }
 
@@ -513,6 +521,18 @@ class EmulationFragment :
         }
     }
 
+    /** Fusion3DS: the menu offers the other speed, also after the touch button or a hotkey. */
+    private fun showFastForward() {
+        val menuItem = _binding?.inGameMenu?.menu?.findItem(R.id.menu_fast_forward) ?: return
+        menuItem.setTitle(
+            if (TurboHelper.isTurboSpeedEnabled()) {
+                R.string.fast_forward_stop
+            } else {
+                R.string.fast_forward_start
+            }
+        )
+    }
+
     override fun onResume() {
         super.onResume()
         if (!::emulationState.isInitialized) return
@@ -544,6 +564,9 @@ class EmulationFragment :
     override fun onDestroyView() {
         perfStatsUpdater?.let { perfStatsUpdateHandler.removeCallbacks(it) }
         perfStatsUpdater = null
+        if (TurboHelper.onChange === onFastForward) {
+            TurboHelper.onChange = null
+        }
         super.onDestroyView()
     }
 

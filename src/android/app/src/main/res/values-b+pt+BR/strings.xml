@@ -139,12 +139,9 @@
     <string name="input_binding_description_horizontal_axis">Pressione para a DIREITA no seu joystick.</string>
     <string name="button_home">Menu Principal</string>
     <string name="button_swap">Trocar telas</string>
-    <string name="button_turbo">Turbo</string>
     <string name="button_combo">Botão de Combo</string>
     <string name="input_message_analog_only">Este controle deve ser mapeado para um analógico ou eixo do D-pad!</string>
     <string name="input_message_button_only">Este controle tem de ser mapeado a um botão do gamepad!</string>
-    <string name="turbo_enabled_toast">Velocidade Turbo Ativada</string>
-    <string name="turbo_disabled_toast">Velocidade Turbo Desativada</string>
     <string name="combo_button_settings"> Configurar Botão de Combo</string>
     <string name="combo_button_settings_description">Selecione quais botões são acionados pelo Botão de Combo.</string>
 
@@ -258,13 +255,10 @@
     <string name="asynchronous_gpu">Habilitar Emulação de GPU Assíncrona </string>
     <string name="asynchronous_gpu_description">Usa uma thread separada para emular a GPU de forma assíncrona. Esta opção aprimora o desempenho quando ativada.</string>
     <string name="frame_limit_enable">Limite de velocidade</string>
-    <string name="frame_limit_enable_description">Quando ativo, a velocidade de emulação será limitada à uma porcentagem especificada da velocidade normal. Se desativado, a velocidade de emulação será destravada e a tecla de atalho do turbo não irá funcionar.</string>
     <string name="frame_limit_slider">Limite de velocidade percentual</string>
     <string name="frame_limit_slider_description">Especifica a porcentagem para limitar a velocidade. Com o padrão de 100% a emulação será limitada a velocidade normal. Valores maiores ou menores vão aumentar ou reduzir o limite de velocidade.</string>
     <string name="android_hide_images">Esconder Imagens do 3DS do Android</string>
     <string name="android_hide_images_description">Prevenir câmera do 3DS, screenshots e texturas personalizadas de serem indexadas pelo Android e mostradas na galeria. Seu dispositivo pode precisar ser reiniciado após mudar essa configuração para as mudanças serem efetuadas.</string>
-    <string name="turbo_limit">Limite da Velocidade Turbo:</string>
-    <string name="turbo_limit_description">Limite de velocidade da emulação usado enquanto a tecla de atalho turbo está ativa.</string>
     <string name="expand_to_cutout_area">Expandir para a área recortada</string>
     <string name="expand_to_cutout_area_description">Expande a área da tela para incluir a área recortada (ou notch).</string>
     <string name="internal_resolution">Resolução Interna</string>

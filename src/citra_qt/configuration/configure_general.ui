@@ -192,7 +192,7 @@
            <item>
             <widget class="QLabel" name="turbo_limit_label">
              <property name="text">
-              <string>Turbo Speed Limit:</string>
+              <string>Fast forward speed:</string>
              </property>
             </widget>
            </item>

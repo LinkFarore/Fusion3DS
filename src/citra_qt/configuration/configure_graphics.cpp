@@ -310,4 +310,5 @@ void ConfigureGraphics::SetPhysicalDeviceComboVisibility(int index) {
     ui->spirv_shader_gen->setVisible(effective_api == Settings::GraphicsAPI::Vulkan);
     ui->disable_spirv_optimizer->setVisible(effective_api == Settings::GraphicsAPI::Vulkan);
     ui->opengl_renderer_group->setVisible(effective_api == Settings::GraphicsAPI::OpenGL);
+    emit GraphicsAPIChanged(effective_api);
 }

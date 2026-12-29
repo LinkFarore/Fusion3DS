@@ -107,6 +107,11 @@ public:
     static QString SequenceToString(QString controller_keyseq);
 
     /**
+     * The name a hotkey is shown under. Its real name is the key in the settings file and stays.
+     */
+    static QString DisplayName(const QString& action);
+
+    /**
      * Sets a callback function for "Hold" shortcuts. The callback function takes
      * a boolean input - true means the shortcut as pressed, false means it was released
      */

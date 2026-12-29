@@ -150,12 +150,9 @@
     <string name="input_binding_description_horizontal_axis">Premi RIGHT sul tuo controller.</string>
     <string name="button_home">Home</string>
     <string name="button_swap">Inverti schermi</string>
-    <string name="button_turbo">Turbo</string>
     <string name="button_combo">Combo Button</string>
     <string name="input_message_analog_only">Questo comando dev\'essere assegnato alla levetta analogica di un gamepad o a un asse dei tasti direzionali!</string>
     <string name="input_message_button_only">Questo comando dev\'essere assegnato a un pulsante del gamepad!</string>
-    <string name="turbo_enabled_toast">Velocità Turbo abilitata</string>
-    <string name="turbo_disabled_toast">Velocità Turbo disabilitata</string>
     <string name="combo_button_settings">Configura Combo Button</string>
     <string name="combo_button_settings_description">Seleziona quali pulsanti vengono attivati dal Combo Button.</string>
 
@@ -271,13 +268,10 @@
     <string name="asynchronous_gpu">Abilita l\'emulazione GPU asincrona</string>
     <string name="asynchronous_gpu_description">Usa un thread separato per l\'emulazione asincrona della GPU. Quando è abilitato le prestazioni saranno migliori.</string>
     <string name="frame_limit_enable">Limita velocità</string>
-    <string name="frame_limit_enable_description">Se attiva, la velocità di emulazione viene limitata a una percentuale specifica. Se disattivata, la velocità non avrà limiti e il tasto rapido per il turbo non funzionerà.</string>
     <string name="frame_limit_slider">Limite della velocità in percentuale</string>
     <string name="frame_limit_slider_description">Specifica a quale percentuale limitare la velocità d\'emulazione. Utilizzando l\'impostazione predefinita di 100% l\'emulazione sarà limitata alla velocità normale. Valori superiori o inferiori aumenteranno o diminuiranno il limite di velocità.</string>
     <string name="android_hide_images">Nascondi le immagini 3DS da Android</string>
     <string name="android_hide_images_description">Impedisci che le immagini della fotocamera 3DS, degli screenshot e delle texture personalizzate vengano indicizzate da Android e visualizzate nella galleria. Potrebbe essere necessario riavviare il dispositivo dopo aver modificato questa impostazione per avere effetto.</string>
-    <string name="turbo_limit">Limite della velocità Turbo</string>
-    <string name="turbo_limit_description">Limite di velocità dell\'emulazione usato quando il tasto rapido della velocità Turbo è attiva.</string>
     <string name="expand_to_cutout_area">Espandi all\'area di ritaglio</string>
     <string name="expand_to_cutout_area_description">Espande l\'area di visualizzazione per includere l\'area di ritaglio (o notch).</string>
     <string name="internal_resolution">Risoluzione interna</string>

@@ -73,6 +73,8 @@ ConfigureDialog::ConfigureDialog(QWidget* parent, HotkeyRegistry& registry_, Cor
     PopulateSelectionList();
 
     connect(ui_tab.get(), &ConfigureUi::LanguageChanged, this, &ConfigureDialog::OnLanguageChanged);
+    connect(graphics_tab.get(), &ConfigureGraphics::GraphicsAPIChanged, enhancements_tab.get(),
+            &ConfigureEnhancements::UpdateShaderVisibility);
     connect(ui->selectorList, &QListWidget::itemSelectionChanged, this,
             &ConfigureDialog::UpdateVisibleTabs);
 

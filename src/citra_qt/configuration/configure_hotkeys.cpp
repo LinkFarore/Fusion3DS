@@ -14,6 +14,8 @@
 
 constexpr int name_column = 0;
 constexpr int hotkey_column = 1;
+/// The first column shows a name for the player. This holds the one in the settings file.
+constexpr int real_name_role = Qt::UserRole + 1;
 
 ConfigureHotkeys::ConfigureHotkeys(QWidget* parent)
     : QWidget(parent), ui(std::make_unique<Ui::ConfigureHotkeys>()) {
@@ -64,7 +66,8 @@ void ConfigureHotkeys::Populate(const HotkeyRegistry& registry) {
         QStandardItem* parent_item = new QStandardItem(group.first);
         parent_item->setEditable(false);
         for (const auto& hotkey : group.second) {
-            QStandardItem* action = new QStandardItem(hotkey.first);
+            QStandardItem* action = new QStandardItem(HotkeyRegistry::DisplayName(hotkey.first));
+            action->setData(hotkey.first, real_name_role);
             QStandardItem* keyseq =
                 new QStandardItem(hotkey.second.keyseq.toString(QKeySequence::NativeText));
             action->setEditable(false);
@@ -118,20 +121,21 @@ void ConfigureHotkeys::Configure(QModelIndex index) {
 
     // Check for turbo/per-game speed conflict. Needed to prevent the user from binding both hotkeys
     // to the same action. Which cuases problems resetting the frame limit.to the inititla value.
+    const QString turbo = QStringLiteral("Toggle Turbo Mode");
+    const QString per_game = QStringLiteral("Toggle Per-Application Speed");
     const QString current_action =
-        model->data(model->index(index.row(), 0, index.parent())).toString();
-    const bool is_turbo = current_action == tr("Toggle Turbo Mode");
-    const bool is_per_game = current_action == tr("Toggle Per-Application Speed");
+        model->data(model->index(index.row(), 0, index.parent()), real_name_role).toString();
+    const bool is_turbo = current_action == turbo;
+    const bool is_per_game = current_action == per_game;
 
     if (is_turbo || is_per_game) {
-        QString other_action =
-            is_turbo ? tr("Toggle Per-Application Speed") : tr("Toggle Turbo Mode");
+        const QString other_action = is_turbo ? per_game : turbo;
         QKeySequence other_sequence;
 
         for (int r = 0; r < model->rowCount(); ++r) {
             const QStandardItem* const parent = model->item(r, 0);
             for (int r2 = 0; r2 < parent->rowCount(); ++r2) {
-                if (parent->child(r2, 0)->text() == other_action) {
+                if (parent->child(r2, 0)->data(real_name_role).toString() == other_action) {
                     other_sequence = QKeySequence::fromString(
                         parent->child(r2, hotkey_column)->text(), QKeySequence::NativeText);
                     break;
@@ -142,7 +146,7 @@ void ConfigureHotkeys::Configure(QModelIndex index) {
         // Show warning if either hotkey is already set
         if (!key_sequence.isEmpty() && !other_sequence.isEmpty()) {
             Popups::Warning(this, tr("Conflicting Hotkeys"),
-                            tr("The per-application speed and turbo speed hotkeys cannot be "
+                            tr("The per-application speed and fast forward hotkeys cannot be "
                                "bound at the same time."));
             return;
         }
@@ -172,9 +176,11 @@ void ConfigureHotkeys::Configure(QModelIndex index) {
 }
 
 void ConfigureHotkeys::OnClearBinding(ConfigureInput::InputBinding hotkey_to_clear) {
-    const auto index = ui->hotkey_list->currentIndex();
     if (hotkey_to_clear.binding_type == ConfigureInput::InputBindingType::Hotkey) {
-        model->setData(index.sibling(hotkey_to_clear.index, hotkey_column), QStringLiteral(""));
+        // There is one group. The list has no current entry as long as nobody was on this page
+        model->setData(
+            model->index(hotkey_to_clear.index, hotkey_column, model->index(0, name_column)),
+            QStringLiteral(""));
     }
     EmitHotkeysChanged();
 }
@@ -221,9 +227,14 @@ void ConfigureHotkeys::ApplyConfiguration(HotkeyRegistry& registry) {
                 if (group != parent->text())
                     continue;
                 for (auto& [action_name, hotkey] : sub_actions) {
-                    if (action_name != action->text())
+                    if (action_name != action->data(real_name_role).toString())
                         continue;
                     hotkey.keyseq = QKeySequence(keyseq->text());
+                    // It has one by default, and a button of the 3DS on the same key comes first
+                    if (action_name == QStringLiteral("Turbo Mode (Hold)") &&
+                        !hotkey.keyseq.isEmpty() && input_keys_list.contains(hotkey.keyseq)) {
+                        hotkey.keyseq = {};
+                    }
                 }
             }
         }

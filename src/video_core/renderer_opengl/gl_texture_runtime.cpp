@@ -183,6 +183,12 @@ bool TextureRuntime::SupportsCustomFormat(VideoCore::CustomPixelFormat pixel_for
     return driver.IsCustomFormatSupported(pixel_format);
 }
 
+bool TextureRuntime::SupportsCustomSize(u32 width, u32 height, u64 data_size) const {
+    GLint max_size = 0;
+    glGetIntegerv(GL_MAX_TEXTURE_SIZE, &max_size);
+    return width <= static_cast<u32>(max_size) && height <= static_cast<u32>(max_size);
+}
+
 bool TextureRuntime::Reinterpret(Surface& source, Surface& dest,
                                  const VideoCore::TextureCopy& copy) {
     const PixelFormat src_format = source.pixel_format;
@@ -365,7 +371,7 @@ void TextureRuntime::GenerateMipmaps(Surface& surface) {
         state.texture_units[0].texture_2d = surface.Handle(index);
         state.texture_units[0].target = GL_TEXTURE_2D;
         state.Apply();
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, surface.levels - 1);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, surface.ImageLevels() - 1);
         glGenerateMipmap(GL_TEXTURE_2D);
     };
 
@@ -373,6 +379,12 @@ void TextureRuntime::GenerateMipmaps(Surface& surface) {
     if (surface.HasNormalMap()) {
         generate(2);
     }
+}
+
+bool TextureRuntime::CanGenerateMipmaps(const Surface& surface) const {
+    // The filtered copy is never compressed
+    return surface.Handle(1) != surface.Handle(0) ||
+           !VideoCore::IsCustomFormatCompressed(surface.custom_format);
 }
 
 Surface::Surface(TextureRuntime& runtime_, const VideoCore::SurfaceParams& params,
@@ -414,15 +426,17 @@ Surface::Surface(TextureRuntime& runtime_, const VideoCore::SurfaceBase& surface
     custom_format = mat->format;
     material = mat;
 
-    textures[0] = MakeHandle(target, mat->width, mat->height, levels, 1, tuple, DebugName(false));
+    const u32 image_levels = ImageLevels();
+    textures[0] =
+        MakeHandle(target, mat->width, mat->height, image_levels, 1, tuple, DebugName(false));
     if (res_scale != 1) {
-        textures[1] = MakeHandle(target, mat->width, mat->height, levels, 1, DEFAULT_TUPLE,
+        textures[1] = MakeHandle(target, mat->width, mat->height, image_levels, 1, DEFAULT_TUPLE,
                                  DebugName(true, true));
     }
     const bool has_normal = mat->Map(MapType::Normal);
     if (has_normal) {
-        textures[2] =
-            MakeHandle(target, mat->width, mat->height, levels, 1, tuple, DebugName(true, true));
+        textures[2] = MakeHandle(target, mat->width, mat->height, image_levels, 1, tuple,
+                                 DebugName(true, true));
     }
     if (sample_count > 1) {
         textures[3] = MakeHandle(target, mat->width, mat->height, sample_count, levels,
@@ -495,10 +509,11 @@ void Surface::UploadCustom(const VideoCore::Material* material, u32 level) {
     const auto color = material->textures[0];
     const Common::Rectangle filter_rect{0U, height, width, 0U};
 
-    glActiveTexture(TEMP_UNIT);
     glPixelStorei(GL_UNPACK_ROW_LENGTH, width);
 
     const auto upload = [&](u32 index, VideoCore::CustomTexture* texture) {
+        // The filters choose other units
+        glActiveTexture(TEMP_UNIT);
         glBindTexture(GL_TEXTURE_2D, Handle(index));
         if (VideoCore::IsCustomFormatCompressed(custom_format)) {
             const GLsizei image_size = static_cast<GLsizei>(texture->data.size());
@@ -513,11 +528,24 @@ void Surface::UploadCustom(const VideoCore::Material* material, u32 level) {
     upload(0, color);
 
     const VideoCore::TextureBlit blit = {
+        .src_level = level,
+        .dst_level = level,
         .src_rect = filter_rect,
         .dst_rect = filter_rect,
     };
-    if (res_scale != 1 && !runtime->blit_helper.Filter(*this, blit)) {
-        BlitScale(blit, true);
+    if (res_scale != 1) {
+        // The filters read the first level, so make this one the first for them
+        const auto set_levels = [this](GLint first, GLint last) {
+            glActiveTexture(TEMP_UNIT);
+            glBindTexture(GL_TEXTURE_2D, Handle(0));
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_BASE_LEVEL, first);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, last);
+        };
+        set_levels(level, level);
+        if (!runtime->blit_helper.Filter(*this, blit)) {
+            BlitScale(blit, true);
+        }
+        set_levels(0, levels - 1);
     }
     for (u32 i = 1; i < VideoCore::MAX_MAPS; i++) {
         const auto texture = material->textures[i];

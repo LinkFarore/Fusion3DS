@@ -23,6 +23,7 @@ ConfigureEnhancements::ConfigureEnhancements(QWidget* parent)
     const bool hardware_graphics = graphics_api != Settings::GraphicsAPI::Software;
     ui->resolution_factor_combobox->setEnabled(hardware_graphics);
     ui->antialiasing_combobox->setEnabled(hardware_graphics);
+    UpdateShaderVisibility(graphics_api);
 
     // TODO(wunk): MSAA requires GPU capabilities to be understood at config-time before the backend
     // has actually been created. Disable all UI MSAA options until this feature is available.
@@ -151,6 +152,16 @@ void ConfigureEnhancements::updateShaders(Settings::StereoRenderOption stereo_op
 #endif
 }
 
+void ConfigureEnhancements::UpdateShaderVisibility(Settings::GraphicsAPI graphics_api) {
+#ifdef ENABLE_OPENGL
+    const bool is_used = graphics_api == Settings::GraphicsAPI::OpenGL;
+#else
+    const bool is_used = false;
+#endif
+    // There is one choice for all games
+    ui->widget_shader->setVisible(is_used && Settings::IsConfiguringGlobal());
+}
+
 void ConfigureEnhancements::RetranslateUI() {
     ui->retranslateUi(this);
 }
@@ -166,12 +177,20 @@ void ConfigureEnhancements::ApplyConfiguration() {
     Settings::values.factor_3d = ui->factor_3d->value();
     Settings::values.mono_render_option =
         static_cast<Settings::MonoRenderOption>(ui->mono_rendering_eye->currentIndex());
-    if (Settings::values.render_3d.GetValue() == Settings::StereoRenderOption::Anaglyph) {
-        Settings::values.anaglyph_shader_name =
-            ui->shader_combobox->itemText(ui->shader_combobox->currentIndex()).toStdString();
-    } else if (Settings::values.render_3d.GetValue() == Settings::StereoRenderOption::Off) {
-        Settings::values.pp_shader_name =
-            ui->shader_combobox->itemText(ui->shader_combobox->currentIndex()).toStdString();
+    // A choice that was made with OpenGL is kept while another renderer is used
+    if (!ui->widget_shader->isHidden()) {
+        const std::string shader = ui->shader_combobox->currentText().toStdString();
+        switch (Settings::values.render_3d.GetValue()) {
+        case Settings::StereoRenderOption::Anaglyph:
+            Settings::values.anaglyph_shader_name = shader;
+            break;
+        case Settings::StereoRenderOption::Interlaced:
+        case Settings::StereoRenderOption::ReverseInterlaced:
+            // Always the builtin one
+            break;
+        default:
+            Settings::values.pp_shader_name = shader;
+        }
     }
     Settings::values.disable_right_eye_render = ui->disable_right_eye_render->isChecked();
 

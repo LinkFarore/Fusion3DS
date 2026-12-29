@@ -47,6 +47,7 @@ private:
     void ReadSystemValues();
     void ReadUIValues();
     void ReadUIGameListValues();
+    void ReadSeenValues();
     void ReadUILayoutValues();
     void ReadUtilityValues();
     void ReadWebServiceValues();
@@ -68,6 +69,7 @@ private:
     void SaveSystemValues();
     void SaveUIValues();
     void SaveUIGameListValues();
+    void SaveSeenValues();
     void SaveUILayoutValues();
     void SaveUtilityValues();
     void SaveWebServiceValues();

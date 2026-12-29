@@ -127,11 +127,8 @@
     <string name="input_binding_description_horizontal_axis">Tryk HØJRE på dit joystick.</string>
     <string name="button_home">HOME</string>
     <string name="button_swap">Byt skærme</string>
-    <string name="button_turbo">Turbo</string>
     <string name="input_message_analog_only">Denne kontrol skal være bundet til et gamepad analogt greb eller akse D-Pad!</string>
     <string name="input_message_button_only">Denne kontrol skal være bundet til en gamepad knap!</string>
-    <string name="turbo_enabled_toast">Turbohastighed aktiveret</string>
-    <string name="turbo_disabled_toast">Turbohastighed deaktiveret</string>
     <!-- System files strings -->
     <string name="setup_system_files">Systemfiler</string>
     <string name="setup_system_files_description">Udfør handlinger som installation af systemfiler eller opstart af startmenu</string>
@@ -240,13 +237,10 @@
     <string name="asynchronous_gpu">Aktiver asynkron GPU-emulering</string>
     <string name="asynchronous_gpu_description">Bruger en separat tråd til at emulere GPU\'en asynkront. Når den er aktiveret, vil ydeevnen blive forbedret.</string>
     <string name="frame_limit_enable">Begræns hastighed</string>
-    <string name="frame_limit_enable_description">Når aktiveret, vil emuleringshastigheden være begrænset til en specificeret procentdel af normal hastighed. Hvis deaktiveret, vil emuleringshastigheden være ubegrænset, og genvejstasten for turbohastighed vil ikke fungere.</string>
     <string name="frame_limit_slider">Begræns hastighedsprocent</string>
     <string name="frame_limit_slider_description">Angiver procentdelen emuleringshastigheden skal begrænses til. Med standardværdien på 100% vil emulering være begrænset til normal hastighed. Værdier højere eller lavere vil øge eller mindske hastighedsgrænsen.</string>
     <string name="android_hide_images">Skjul 3DS-afbildninger fra Android</string>
     <string name="android_hide_images_description">Forhindre at Android indekserer og viser billeder fra 3DS-kamera, skærmbilleder og brugerdefinerede teksturer i galleriet. Din enhed skal muligvis genstartes, efter at du har ændret denne indstilling, for at den træder i kraft.</string>
-    <string name="turbo_limit">Turbohastighedsgrænse</string>
-    <string name="turbo_limit_description">Grænse for emuleringens hastighed bruges, når turbo-genvejstasten er aktiv.</string>
     <string name="expand_to_cutout_area">Anvend området ved frontkamera</string>
     <string name="expand_to_cutout_area_description">Udvider visningsområdet til at omfatte området ved frontkameraet (eller indhakket).</string>
     <string name="internal_resolution">Intern opløsning</string>

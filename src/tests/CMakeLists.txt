@@ -2,14 +2,19 @@ add_executable(tests
     common/bit_field.cpp
     common/file_util.cpp
     common/param_package.cpp
+    common/settings.cpp
     common/slot_vector.cpp
+    core/arm/fastinterp_cache.cpp
     core/core_timing.cpp
     core/file_sys/path_parser.cpp
+    core/file_sys/state_paths.cpp
     core/hle/kernel/hle_ipc.cpp
     core/memory/memory.cpp
     core/memory/vm_manager.cpp
     fusion/launcher_arrangement.cpp
     fusion/launcher_files.cpp
+    fusion/news.cpp
+    fusion/pack_files.cpp
     ../fusion/launcher/arrangement.cpp
     ../fusion/launcher/arrangement.h
     ../fusion/launcher/sound.h
@@ -17,12 +22,16 @@ add_executable(tests
     ../fusion/launcher/theme_file.h
     ../fusion/launcher/wave_file.cpp
     ../fusion/launcher/wave_file.h
+    ../fusion/news/news.cpp
+    ../fusion/news/news.h
     precompiled_headers.h
     audio_core/hle/hle.cpp
     audio_core/hle/source.cpp
     audio_core/lle/lle.cpp
     audio_core/audio_fixures.h
     audio_core/decoder_tests.cpp
+    audio_core/fast_forward.cpp
+    video_core/custom_textures.cpp
     video_core/pica_types.cpp
     video_core/shader.cpp
     audio_core/merryhime_3ds_audio/merry_audio/merry_audio.cpp
@@ -41,6 +50,14 @@ endif()
 
 target_link_libraries(tests PRIVATE citra_common citra_core video_core audio_core)
 target_link_libraries(tests PRIVATE ${PLATFORM_LIBRARIES} catch2 json-headers lodepng nihstro-headers Threads::Threads)
+
+if (ENABLE_OPENGL)
+    target_link_libraries(tests PRIVATE glad)
+endif()
+
+if (ENABLE_VULKAN)
+    target_link_libraries(tests PRIVATE vulkan-headers vma tsl::robin_map)
+endif()
 
 if (ENABLE_LIBRETRO)
     target_link_libraries(tests PRIVATE $<TARGET_OBJECTS:citra_libretro_common>)

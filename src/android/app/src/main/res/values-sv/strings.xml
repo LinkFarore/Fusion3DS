@@ -152,14 +152,9 @@
     <string name="input_binding_description_horizontal_axis">Tryck HÖGER på din styrspak.</string>
     <string name="button_home">HOME</string>
     <string name="button_swap">Byt skärm</string>
-    <string name="button_turbo">Turbo</string>
     <string name="button_combo">Kombinationsknapp</string>
     <string name="input_message_analog_only">Den här kontrollen måste vara bunden till en gamepad-analog spak eller D-pad-axel! </string>
     <string name="input_message_button_only">Den här kontrollen måste vara bunden till en gamepad-knapp! </string>
-    <string name="turbo_toggle_hotkey">Turbo (växla)</string>
-    <string name="turbo_hold_hotkey">Turbo (håll nedtryckt)</string>
-    <string name="turbo_enabled_toast">Turbohastighet aktiverad</string>
-    <string name="turbo_disabled_toast">Turbohastighet inaktiverad</string>
     <string name="combo_button_settings">Konfigurera kombinationsknapp</string>
     <string name="combo_button_settings_description">Välj vilka knappar som aktiveras av kombinationsknappen.</string>
 
@@ -277,13 +272,10 @@
     <string name="asynchronous_gpu">Aktivera asynkron GPU-emulering</string>
     <string name="asynchronous_gpu_description">Använder en separat tråd för att emulera GPU:n asynkront. När detta är aktiverat kommer prestandan att förbättras.</string>
     <string name="frame_limit_enable">Begränsa hastighet</string>
-    <string name="frame_limit_enable_description">När funktionen är aktiverad begränsas emuleringshastigheten till en angiven procentandel av normal hastighet. Om funktionen är inaktiverad är emuleringshastigheten obegränsad och snabbtangenten för turbohastighet fungerar inte.</string>
     <string name="frame_limit_slider">Gränsa hastigheten i procent</string>
     <string name="frame_limit_slider_description">Anger procentsatsen för att begränsa emuleringshastigheten. Med standardvärdet 100% kommer emuleringen att begränsas till normal hastighet. Värden som är högre eller lägre ökar eller minskar hastighetsgränsen.</string>
     <string name="android_hide_images">Dölj 3DS-bilder från Android</string>
     <string name="android_hide_images_description">Förhindra att 3DS-kamera, skärmdumpar och anpassade texturbilder indexeras av Android och visas i galleriet. Enheten kan behöva startas om efter att denna inställning har ändrats för att den ska träda i kraft.</string>
-    <string name="turbo_limit">Begränsning för turbohastighet</string>
-    <string name="turbo_limit_description">Begränsning för emuleringshastighet som används när turbo-snabbtangenten är aktiv.</string>
     <string name="expand_to_cutout_area">Expandera till hela skärmen</string>
     <string name="expand_to_cutout_area_description">Expanderar visningsområdet till att inkludera sorgkanten (eller notch).</string>
     <string name="internal_resolution">Intern upplösning</string>

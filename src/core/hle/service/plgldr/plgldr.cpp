@@ -24,6 +24,7 @@
 #include <boost/serialization/weak_ptr.hpp>
 #include <fmt/format.h>
 #include "common/archives.h"
+#include "common/file_util.h"
 #include "common/logging/log.h"
 #include "common/settings.h"
 #include "core/core.h"
@@ -71,7 +72,7 @@ void PLG_LDR::PluginLoaderContext::serialize(Archive& ar, const unsigned int) {
     ar & allow_game_change;
     ar & plugin_loaded;
     ar & is_default_path;
-    ar & plugin_path;
+    ar& FileUtil::Path::make(plugin_path);
     ar & memory_region;
     ar & memory_block;
     ar & plugin_process_id;

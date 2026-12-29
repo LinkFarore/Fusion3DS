@@ -33,7 +33,7 @@ void NfcDevice::serialize(Archive& ar, const unsigned int) {
     ar & device_state;
     ar & connection_state;
     ar & communication_state;
-    ar & amiibo_filename;
+    ar& FileUtil::Path::make(amiibo_filename);
     ar & tag;
     ar & encrypted_tag;
 }

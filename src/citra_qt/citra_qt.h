@@ -6,6 +6,7 @@
 
 #include <array>
 #include <deque>
+#include <functional>
 #include <memory>
 #include <optional>
 #include <set>
@@ -105,6 +106,13 @@ public:
     /** Holds a pointer to the hotkey registry so we can catch held hotkeys */
     HotkeyRegistry* hotkey_registry = nullptr;
 
+    /// Whether what is typed is for the game. Keys to hold only start something then.
+    std::function<bool()> game_has_keyboard;
+
+    /// Ends what is held, as when the keys are let go. That is not told while another program is in
+    /// front.
+    void ReleaseHeldHotkeys();
+
 signals:
     void FileOpen(const QFileOpenEvent* event);
     void SequencePressCaught(QKeySequence seq);
@@ -153,6 +161,7 @@ public:
 
 public slots:
     void OnAppFocusStateChanged(Qt::ApplicationState state);
+    bool GameHasKeyboard() const;
     void OnLoadComplete();
 
 signals:
@@ -315,6 +324,7 @@ private slots:
     void ChangeSmallScreenPosition();
     bool IsTurboEnabled();
     void SetTurboEnabled(bool);
+    void SetTurboHeld(bool);
     void ReloadTurbo();
     void AdjustSpeedLimit(bool increase);
     void UpdateSecondaryWindowVisibility();
@@ -365,6 +375,7 @@ private slots:
 private:
     Q_INVOKABLE void OnMoviePlaybackCompleted();
     void UpdateStatusBar();
+    void TellOfDamagedPack();
     void UpdateBootHomeMenuState();
     void LoadTranslation();
     void UpdateWindowTitle();
@@ -408,6 +419,7 @@ private:
     QSlider* volume_slider = nullptr;
     QTimer status_bar_update_timer;
     bool message_label_used_for_movie = false;
+    std::string damaged_pack_told; ///< Not told again when a save state reads the pack again
 
     MultiplayerState* multiplayer_state = nullptr;
 
@@ -422,8 +434,9 @@ private:
     UserDataMigrator user_data_migrator;
     std::unique_ptr<QtConfig> config;
 
-    // Hotkeys
+    // Fast forward: on until it is switched off, and on while a key is held
     bool turbo_mode_active = false;
+    bool turbo_mode_held = false;
 
     // Whether emulation is currently running in Citra.
     bool emulation_running = false;

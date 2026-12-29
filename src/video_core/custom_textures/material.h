@@ -48,21 +48,21 @@ public:
     }
 
 private:
-    void LoadPNG(std::span<const u8> input, bool flip_png);
+    bool LoadPNG(std::span<const u8> input);
 
-    void LoadDDS(std::span<const u8> input);
+    bool LoadDDS(std::span<const u8> input);
 
 public:
     Frontend::ImageInterface& image_interface;
     std::string path;
-    u32 width;
-    u32 height;
+    u32 width{};
+    u32 height{};
     std::vector<u64> hashes;
     std::mutex decode_mutex;
-    CustomPixelFormat format;
-    CustomFileFormat file_format;
+    CustomPixelFormat format{};
+    CustomFileFormat file_format{};
     std::vector<u8> data;
-    MapType type;
+    MapType type{};
 };
 
 struct Material {

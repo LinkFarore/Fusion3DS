@@ -761,7 +761,8 @@ typename T::Surface& RasterizerCache<T>::GetTextureCube(const TextureCubeConfig&
         }
         cube.ticks[i] = surface.modification_tick;
         boost::container::small_vector<TextureCopy, 8> upload_copies;
-        for (u32 level = 0; level < config.levels; level++) {
+        const u32 levels = std::min(config.levels, surface.ImageLevels());
+        for (u32 level = 0; level < levels; level++) {
             const u32 width_lod = surface.GetScaledWidth() >> level;
             upload_copies.push_back({
                 .src_level = level,
@@ -1129,9 +1130,9 @@ void RasterizerCache<T>::ValidateSurface(SurfaceId surface_id, PAddr addr, u32 s
     }
 
     // Filtered mipmaps often look really bad. We can achieve better quality by
-    // generating them from the base level.
+    // generating them from the base level. A pack has its own.
     Surface& surface = slot_surfaces[surface_id];
-    if (surface.res_scale != 1 && level != 0) {
+    if (surface.res_scale != 1 && level != 0 && !surface.IsCustom()) {
         runtime.GenerateMipmaps(surface);
     }
 }
@@ -1206,6 +1207,9 @@ bool RasterizerCache<T>::UploadCustomSurface(SurfaceId surface_id, SurfaceInterv
     const u32 level = surface.LevelOf(load_info.addr);
     Material* material = custom_tex_manager.GetMaterial(hash);
 
+    if (level == 0) {
+        surface.base_material = material;
+    }
     if (!material) {
         return surface.IsCustom();
     }
@@ -1239,6 +1243,12 @@ bool RasterizerCache<T>::UploadCustomSurface(SurfaceId surface_id, SurfaceInterv
             !runtime.SupportsCustomFormat(material->format)) {
             return false;
         }
+        if (!runtime.SupportsCustomSize(material->width, material->height,
+                                        material->textures[0]->data.size())) {
+            LOG_ERROR(HW_GPU, "{} is too large for this graphics card",
+                      material->textures[0]->path);
+            return false;
+        }
 
         // Guest pixels can change without a new surface. Drop the material when they no longer
         // match the hash captured at queue time
@@ -1254,7 +1264,7 @@ bool RasterizerCache<T>::UploadCustomSurface(SurfaceId surface_id, SurfaceInterv
         // Each mip is its own material and only the base material may allocate the image. A mip
         // that arrives first would size that image to the mip
         if (level != 0) {
-            if (!target.IsCustom()) {
+            if (!target.IsCustom() || level >= target.ImageLevels()) {
                 return false;
             }
             u32 mip_width = target.material->width >> level;
@@ -1277,7 +1287,8 @@ bool RasterizerCache<T>::UploadCustomSurface(SurfaceId surface_id, SurfaceInterv
         target.flags |= SurfaceFlagBits::Custom;
         // A new base material replaces the image in this slot. The previous image is sentenced
         // and the page table keeps surface_id
-        if (!target.IsCustom() || (level == 0 && target.material != material)) {
+        const bool is_new_image = !target.IsCustom() || (level == 0 && target.material != material);
+        if (is_new_image) {
             const SurfaceBase old_surface{target};
             const SurfaceId old_id =
                 slot_surfaces.swap_and_insert(surface_id, runtime, old_surface, material);
@@ -1293,12 +1304,18 @@ bool RasterizerCache<T>::UploadCustomSurface(SurfaceId surface_id, SurfaceInterv
         // swap_and_insert can grow slot_surfaces, so the reference above may be dangling
         Surface& custom_surface = slot_surfaces[surface_id];
         custom_surface.UploadCustom(material, level);
-        if (custom_tex_manager.SkipMipmaps()) {
+        // The pack may lack some of the smaller pictures. Those that it has come after this one
+        if (custom_tex_manager.SkipMipmaps() ||
+            (is_new_image && runtime.CanGenerateMipmaps(custom_surface))) {
             runtime.GenerateMipmaps(custom_surface);
         }
         return true;
     };
-    return custom_tex_manager.Decode(material, std::move(upload));
+    // The game's own picture does not fit into the image of a pack's picture, so that one stays
+    // until the next is ready
+    const Material* const base = level != 0 ? surface.base_material : nullptr;
+    return custom_tex_manager.Decode(material, std::move(upload), base) ||
+           slot_surfaces[surface_id].IsCustom();
 }
 
 template <class T>

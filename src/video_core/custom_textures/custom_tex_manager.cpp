@@ -2,6 +2,7 @@
 // Licensed under GPLv2 or any later version
 // Refer to the misc/licenses/gplv2.txt file included.
 
+#include <utility>
 #include <json.hpp>
 #include "common/file_util.h"
 #include "common/literals.h"
@@ -14,6 +15,7 @@
 #include "core/frontend/image_interface.h"
 #include "core/hle/kernel/kernel.h"
 #include "core/hle/kernel/process.h"
+#include "fusion/gfx/pack_files.h"
 #include "video_core/custom_textures/custom_tex_manager.h"
 #include "video_core/rasterizer_cache/surface_params.h"
 #include "video_core/rasterizer_cache/utils.h"
@@ -66,9 +68,15 @@ void CustomTexManager::TickFrame() {
         return;
     }
     std::size_t num_uploads = 0;
+    std::unordered_set<const Material*> waiting;
     for (auto it = async_uploads.begin(); it != async_uploads.end();) {
         if (num_uploads >= MAX_UPLOADS_PER_TICK) {
             return;
+        }
+        // A smaller picture goes into the image that the largest one makes
+        if (it->base && waiting.contains(it->base)) {
+            it++;
+            continue;
         }
         switch (it->material->state) {
         case DecodeState::Decoded:
@@ -79,6 +87,7 @@ void CustomTexManager::TickFrame() {
             it = async_uploads.erase(it);
             continue;
         default:
+            waiting.insert(it->material);
             it++;
             break;
         }
@@ -89,11 +98,14 @@ void CustomTexManager::FindCustomTextures() {
     if (textures_loaded) {
         return;
     }
+    FindCustomTextures(system.Kernel().GetCurrentProcess()->codeset->program_id);
+}
+
+void CustomTexManager::FindCustomTextures(u64 title_id) {
     if (!workers) {
         CreateWorkers();
     }
 
-    const u64 title_id = system.Kernel().GetCurrentProcess()->codeset->program_id;
     const auto textures = GetTextures(title_id);
     if (!ReadConfig(title_id)) {
         use_new_hash = false;
@@ -137,8 +149,12 @@ bool CustomTexManager::ParseFilename(const FileUtil::FSTEntry& file, CustomTextu
         LOG_ERROR(Render, "Mipmap skip is incompatible with DDS textures, skipping!");
         return false;
     }
-    texture->file_format = file_format;
     parts.pop_back();
+    if (parts.empty()) {
+        LOG_ERROR(Render, "Invalid filename {}, ignoring", file.virtualName);
+        return false;
+    }
+    texture->file_format = file_format;
 
     // This means the texture is a material type other than color.
     texture->type = MapType::Color;
@@ -296,10 +312,12 @@ Material* CustomTexManager::GetMaterial(u64 data_hash) {
     return it->second.get();
 }
 
-bool CustomTexManager::Decode(Material* material, std::function<bool()>&& upload) {
+bool CustomTexManager::Decode(Material* material, std::function<bool()>&& upload,
+                              const Material* base) {
     if (!async_custom_loading) {
         material->LoadFromDisk(flip_png_files);
-        return upload();
+        // The game's own picture is shown in place of a damaged one
+        return material->IsDecoded() && upload();
     }
     if (material->IsUnloaded()) {
         material->state = DecodeState::Pending;
@@ -307,6 +325,7 @@ bool CustomTexManager::Decode(Material* material, std::function<bool()>&& upload
     }
     async_uploads.push_back({
         .material = material,
+        .base = base,
         .func = std::move(upload),
     });
     return false;
@@ -325,50 +344,24 @@ bool CustomTexManager::ReadConfig(u64 title_id, bool options_only) {
         LOG_INFO(Render, "Unable to find pack config file, using legacy defaults");
         return false;
     }
-    std::string config(config_file.GetSize(), '\0');
-    const std::size_t read_size = config_file.ReadBytes(config.data(), config.size());
-    if (!read_size) {
-        return false;
+    std::string text(config_file.GetSize(), '\0');
+    text.resize(config_file.ReadBytes(text.data(), text.size()));
+
+    auto config = Fusion::PackFiles::ReadConfig(text);
+    // The file is read twice when textures are also dumped
+    if (!config.problem.empty() && !std::exchange(is_config_reported, true)) {
+        LOG_ERROR(Render, "{} is damaged: {}. {}", config_path, config.problem,
+                  config.has_options ? "The entry is left out" : "Using legacy defaults");
+        Fusion::PackFiles::ReportDamaged(config_path);
     }
+    skip_mipmap = config.options.skip_mipmap;
+    flip_png_files = config.options.flip_png_files;
+    use_new_hash = config.options.use_new_hash;
 
-    nlohmann::json json = nlohmann::json::parse(config, nullptr, false, true);
-
-    const auto& options = json["options"];
-    skip_mipmap = options["skip_mipmap"].get<bool>();
-    flip_png_files = options["flip_png_files"].get<bool>();
-    use_new_hash = options["use_new_hash"].get<bool>();
-
-    if (options_only) {
-        return true;
+    if (!options_only) {
+        path_to_hash_map = std::move(config.hashes);
     }
-
-    const auto& textures = json["textures"];
-    for (const auto& material : textures.items()) {
-        std::size_t idx{};
-        const u64 hash = std::stoull(material.key(), &idx, 16);
-        if (!idx) {
-            LOG_ERROR(Render, "Key {} is invalid, skipping", material.key());
-            continue;
-        }
-        const auto parse = [&](const std::string& file) {
-            const std::string filename{FileUtil::GetFilename(file)};
-            auto [it, new_hash] = path_to_hash_map.try_emplace(filename);
-            it->second.push_back(hash);
-        };
-        const auto value = material.value();
-        if (value.is_string()) {
-            const auto file = value.get<std::string>();
-            parse(file);
-        } else if (value.is_array()) {
-            const auto files = value.get<std::vector<std::string>>();
-            for (const std::string& file : files) {
-                parse(file);
-            }
-        } else {
-            LOG_ERROR(Render, "Material with key {} is invalid", material.key());
-        }
-    }
-    return true;
+    return config.has_options;
 }
 
 std::vector<FileUtil::FSTEntry> CustomTexManager::GetTextures(u64 title_id) {

@@ -1,0 +1,86 @@
+// Copyright 2026 Fusion3DS Project
+// Licensed under GPLv3 or any later version
+// Refer to the LICENSE.txt file included.
+
+#include <string>
+#include <tuple>
+#include <vector>
+#include <catch2/catch_test_macros.hpp>
+#include "common/settings.h"
+
+namespace {
+
+/// Every setting that the desktop program reads from a game's own settings file
+auto PerGameSettings() {
+    auto& v = Settings::values;
+    return std::tie(
+        // Audio
+        v.audio_emulation, v.enable_audio_stretching, v.enable_realtime_audio,
+        v.simulate_headphones_plugged, v.volume,
+        // Core and system
+        v.cpu_clock_percentage, v.is_new_3ds, v.lle_applets, v.enable_required_online_lle_modules,
+        v.region_value,
+        // Renderer
+        v.graphics_api, v.physical_device, v.spirv_shader_gen, v.disable_spirv_optimizer,
+        v.async_shader_compilation, v.async_presentation, v.use_hw_shader, v.shaders_accurate_mul,
+        v.use_disk_shader_cache, v.use_vsync, v.use_limit_frames_ahead_of_gpu,
+        v.use_skip_duplicate_frames, v.use_display_refresh_rate_detection, v.resolution_factor,
+        v.antialiasing, v.use_integer_scaling, v.frame_limit, v.turbo_limit, v.bg_red, v.bg_green,
+        v.bg_blue, v.texture_filter, v.texture_sampling, v.delay_game_render_thread_us,
+        v.disable_right_eye_render, v.smooth_motion, v.smooth_models, v.widescreen,
+        v.ambient_occlusion, v.rim_light, v.sun_shadows, v.screen_look, v.simulate_3ds_gpu_timings,
+        // Layout
+        v.render_3d, v.swap_eyes_3d, v.factor_3d, v.filter_mode, v.pp_shader_name,
+        v.anaglyph_shader_name, v.layout_option, v.swap_screen, v.upright_screen,
+        v.large_screen_proportion, v.screen_gap, v.small_screen_position, v.layouts_to_cycle,
+        // Texture packs
+        v.dump_textures, v.custom_textures, v.preload_textures, v.async_custom_loading);
+}
+
+/// The names of the settings that use a game's own value now
+std::vector<std::string> OwnSettings() {
+    std::vector<std::string> names;
+    std::apply(
+        [&names](auto&... setting) {
+            ((setting.UsingGlobal() ? void() : names.push_back(setting.GetLabel())), ...);
+        },
+        PerGameSettings());
+    return names;
+}
+
+} // namespace
+
+TEST_CASE("A game's own settings end with the game", "[common]") {
+    REQUIRE(OwnSettings().empty());
+
+    std::apply([](auto&... setting) { (setting.SetGlobal(false), ...); }, PerGameSettings());
+    const auto all = OwnSettings();
+    REQUIRE(all.size() == std::tuple_size_v<decltype(PerGameSettings())>);
+
+    // While the game runs, it keeps them
+    Settings::RestoreGlobalState(true);
+    CHECK(OwnSettings() == all);
+
+    Settings::RestoreGlobalState(false);
+    CHECK(OwnSettings() == std::vector<std::string>{});
+
+    std::apply([](auto&... setting) { (setting.SetGlobal(true), ...); }, PerGameSettings());
+}
+
+TEST_CASE("The value for all games comes back after a game with its own", "[common]") {
+    auto& loading = Settings::values.async_custom_loading;
+    auto& region = Settings::values.region_value;
+    const bool old_loading = loading.GetValue();
+    const s32 old_region = region.GetValue();
+
+    loading.SetGlobal(false);
+    loading.SetValue(!old_loading);
+    region.SetGlobal(false);
+    region.SetValue(old_region + 1);
+    CHECK(loading.GetValue() == !old_loading);
+    CHECK(region.GetValue() == old_region + 1);
+
+    Settings::RestoreGlobalState(false);
+    CHECK(loading.GetValue() == old_loading);
+    CHECK(region.GetValue() == old_region);
+}

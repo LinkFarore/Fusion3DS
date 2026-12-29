@@ -74,6 +74,9 @@ public:
     const FormatTuple& GetFormatTuple(VideoCore::CustomPixelFormat pixel_format);
     bool SupportsCustomFormat(VideoCore::CustomPixelFormat pixel_format) const;
 
+    /// Returns true if there can be a texture of that size
+    bool SupportsCustomSize(u32 width, u32 height, u64 data_size) const;
+
     /// Attempts to reinterpret a rectangle of source to another rectangle of dest
     bool Reinterpret(Surface& source, Surface& dest, const VideoCore::TextureCopy& copy);
 
@@ -93,6 +96,9 @@ public:
 
     /// Generates mipmaps for all the available levels of the texture
     void GenerateMipmaps(Surface& surface);
+
+    /// Returns true if mipmaps can be generated for the texture
+    bool CanGenerateMipmaps(const Surface& surface) const;
 
     /// Resolve a surface's MSAA texture into the surface's appropriate non-MSAA texture
     void ResolveTexture(Surface& surface, u32 level = 0, u32 layer = 0) {

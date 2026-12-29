@@ -1270,10 +1270,12 @@ void Java_org_citra_citra_1emu_NativeLibrary_setTemporaryFrameLimit(JNIEnv* env,
                                                                     jdouble speed) {
     Settings::temporary_frame_limit = speed;
     Settings::is_temporary_frame_limit = true;
+    Settings::is_fast_forward = true;
 }
 
 void Java_org_citra_citra_1emu_NativeLibrary_disableTemporaryFrameLimit(JNIEnv* env, jobject obj) {
     Settings::is_temporary_frame_limit = false;
+    Settings::is_fast_forward = false;
 }
 
 void Java_org_citra_citra_1emu_NativeLibrary_playTimeManagerInit(JNIEnv* env, jobject obj) {

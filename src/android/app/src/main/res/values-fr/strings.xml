@@ -152,14 +152,9 @@
     <string name="input_binding_description_horizontal_axis">Déplacez votre joystick vers la DROITE.</string>
     <string name="button_home">HOME</string>
     <string name="button_swap">Permuter les écrans</string>
-    <string name="button_turbo">Turbo</string>
     <string name="button_combo">Bouton combo</string>
     <string name="input_message_analog_only">Cette commande doit être rattachée à un stick analogique de manette ou à un axe de la manette + !</string>
     <string name="input_message_button_only">Cette commande doit être rattachée à un bouton de la manette !</string>
-    <string name="turbo_toggle_hotkey">Turbo (activer/désactiver)</string>
-    <string name="turbo_hold_hotkey">Turbo (maintenir)</string>
-    <string name="turbo_enabled_toast">Turbo Speed activé</string>
-    <string name="turbo_disabled_toast">Turbo Speed désactivé</string>
     <string name="combo_button_settings">Configurer le bouton combo</string>
     <string name="combo_button_settings_description">Sélectionnez quels sont les boutons qui seront pressés par le bouton combo</string>
 
@@ -277,13 +272,10 @@
     <string name="asynchronous_gpu">Activer l\'émulation asynchrone du GPU</string>
     <string name="asynchronous_gpu_description">Utilise une unité d’exécution séparée pour émuler le GPU de manière asynchrone. La performance sera améliorée.</string>
     <string name="frame_limit_enable">Limite de vitesse</string>
-    <string name="frame_limit_enable_description">Une fois activée, la vitesse d\'émulation sera limitée à un pourcentage spécifié de la vitesse normale. Si elle est désactivée, la vitesse d\'émulation ne sera pas limitée et le raccourci clavier turbo ne fonctionnera pas.</string>
     <string name="frame_limit_slider">Limiter le pourcentage de vitesse</string>
     <string name="frame_limit_slider_description">Définit le taux de limitation de la vitesse d\'émulation. À 100%, par défaut, l\'émulation sera limitée à la vitesse normale. Des valeurs supérieures ou inférieures augmenteront ou diminueront  la limite de la vitesse.</string>
     <string name="android_hide_images">Cacher à Android les images 3DS</string>
     <string name="android_hide_images_description">Empêche les photos, captures d\'écran et textures personnalisées 3DS d\'être indexées par Android et affichées dans la galerie. Votre appareil pourrait nécessiter un redémarrage pour que ce paramètre prenne effet après son changement.</string>
-    <string name="turbo_limit">Turbo Speed Limite</string>
-    <string name="turbo_limit_description">Limite de vitesse d\'émulation utilisée lorsque la touche de raccourci turbo est active.</string>
     <string name="expand_to_cutout_area">Étendre à la zone de découpe</string>
     <string name="expand_to_cutout_area_description">Agrandit la zone d\'affichage pour inclure la zone découpée (ou encoche).</string>
     <string name="internal_resolution">Résolution interne</string>

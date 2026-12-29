@@ -8,6 +8,7 @@
 #include <memory>
 #include <mutex>
 #include <span>
+#include <vector>
 #include <boost/serialization/access.hpp>
 #include "audio_core/audio_types.h"
 #include "audio_core/time_stretch.h"
@@ -115,10 +116,10 @@ public:
 protected:
     void OutputFrame(StereoFrame16 frame);
     void OutputSample(std::array<s16, 2> sample);
+    void OutputCallback(s16* buffer, std::size_t num_frames);
 
 private:
     void FlushResidualStretcherAudio();
-    void OutputCallback(s16* buffer, std::size_t num_frames);
     void DrainFifoBacklog(std::size_t num_frames);
     void MixCsnd(std::span<std::array<s16, 2>> samples);
     void PushSamples(std::span<const std::array<s16, 2>> samples);
@@ -133,6 +134,7 @@ private:
     std::size_t fifo_low_fill = std::numeric_limits<std::size_t>::max();
     std::size_t backlog_window_frames = 0;
     TimeStretcher time_stretcher;
+    std::vector<s16> fade_out; ///< The rest of the stretched sound, once it is over
     std::unique_ptr<Sink> sink;
 
     std::mutex csnd_mutex;

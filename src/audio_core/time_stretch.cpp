@@ -107,6 +107,8 @@ std::size_t TimeStretcher::Process(const s16* in, std::size_t num_in, s16* out,
 
 void TimeStretcher::Clear() {
     sound_touch->clear();
+    // How fast the game was before says nothing about the next time
+    stretch_ratio = 1.0;
 }
 
 void TimeStretcher::Flush() {

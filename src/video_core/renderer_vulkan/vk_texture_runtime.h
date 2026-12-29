@@ -123,6 +123,12 @@ public:
         return instance.GetTraits(pixel_format).transfer_support;
     }
 
+    /// Returns true if there can be an image of that size, and its data can be uploaded
+    bool SupportsCustomSize(u32 width, u32 height, u64 data_size) const {
+        return width <= instance.MaxImageSize() && height <= instance.MaxImageSize() &&
+               data_size <= upload_buffer.Size();
+    }
+
     Scheduler& GetScheduler() const {
         return scheduler;
     }
@@ -169,6 +175,9 @@ public:
 
     /// Generates mipmaps for all the available levels of the texture
     void GenerateMipmaps(Surface& surface);
+
+    /// Returns true if mipmaps can be generated for the texture
+    bool CanGenerateMipmaps(const Surface& surface) const;
 
     /// Returns true if the provided pixel format needs convertion
     bool NeedsConversion(const Surface& surface) const;

@@ -231,6 +231,11 @@ public:
         return properties.pipelineCacheUUID;
     }
 
+    /// Returns the largest width and height of an image
+    u32 MaxImageSize() const {
+        return properties.limits.maxImageDimension2D;
+    }
+
     /// Returns the minimum required alignment for uniforms
     vk::DeviceSize UniformMinAlignment() const {
         return properties.limits.minUniformBufferOffsetAlignment;

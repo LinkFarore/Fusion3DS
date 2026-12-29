@@ -9,6 +9,7 @@
 #include "common/common_types.h"
 
 namespace Settings {
+enum class GraphicsAPI;
 enum class StereoRenderOption : u32;
 }
 
@@ -32,6 +33,9 @@ public:
     void SetConfiguration();
 
     void SetupPerGameUI();
+
+    /// Shows the list of shaders with the only renderer that uses them.
+    void UpdateShaderVisibility(Settings::GraphicsAPI graphics_api);
 
 private:
     void updateShaders(Settings::StereoRenderOption stereo_option);

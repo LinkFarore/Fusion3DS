@@ -92,7 +92,6 @@
     <string name="input_binding_description_vertical_axis">Нажмите ВВЕРХ на джойстике.</string>
     <string name="input_binding_description_horizontal_axis">Нажмите ВПРАВО на вашем джойстике.</string>
     <string name="button_home">HOME</string>
-    <string name="button_turbo">Турбо</string>
     <string name="input_message_analog_only">Данный элемент управления должен быть привязан к аналоговому стику или крестовине геймпада!</string>
     <string name="input_message_button_only">Данный элемент управления должен быть привязан к кнопке геймпада!</string>
     <!-- System files strings -->

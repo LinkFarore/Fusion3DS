@@ -33,4 +33,7 @@ std::string_view CustomPixelFormatAsString(CustomPixelFormat format);
 
 bool IsCustomFormatCompressed(CustomPixelFormat format);
 
+/// The bytes that a picture takes in a format
+u64 CustomFormatDataSize(CustomPixelFormat format, u32 width, u32 height);
+
 } // namespace VideoCore

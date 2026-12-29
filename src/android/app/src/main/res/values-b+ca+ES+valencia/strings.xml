@@ -152,14 +152,9 @@
     <string name="input_binding_description_horizontal_axis">Pressiona DRETA en el teu joystick.</string>
     <string name="button_home">HOME</string>
     <string name="button_swap">Intercanviar Pantalles</string>
-    <string name="button_turbo">Turbo</string>
     <string name="button_combo">Botó Combo</string>
     <string name="input_message_analog_only">Aquest control s\'ha d\'assignar a un estic analògic del comandament o a un eix del Pad de Control!</string>
     <string name="input_message_button_only">Aquest control s\'ha d\'assignar a un botó del comandament!</string>
-    <string name="turbo_toggle_hotkey">Turbo (Alternar)</string>
-    <string name="turbo_hold_hotkey">Turbo (Mantindre)</string>
-    <string name="turbo_enabled_toast">Velocitat Turbo Activada</string>
-    <string name="turbo_disabled_toast">Velocitat Turbo Desactivada</string>
     <string name="combo_button_settings">Configurar Botó Combo</string>
     <string name="combo_button_settings_description">Selecciona quins botons s\'activen pel Botó Combo.</string>
 
@@ -277,13 +272,10 @@
     <string name="asynchronous_gpu">Activar Emulació Asíncrona de la GPU</string>
     <string name="asynchronous_gpu_description">Usa un fil separat per a emular la GPU de manera asíncrona. Quan s\'active, el rendiment millorarà.</string>
     <string name="frame_limit_enable">Límit de velocitat</string>
-    <string name="frame_limit_enable_description">Quan s\'active, la velocitat d\'emulació estarà limitada a un percentatge determinat de la velocitat normal. Quan es desactive, la velocitat d\'emulació no tindrà límit i la tecla d\'accés ràpid de velocitat turbo no funcionarà.</string>
     <string name="frame_limit_slider">Limitar percentatge de velocitat</string>
     <string name="frame_limit_slider_description">Especifica el valor al qual es limita la velocitat d\'emulació. Amb el valor per defecte del 100%, l\'emulació es limitarà a la velocitat normal. Els valors alts o baixos incrementaran o reduiran el límit de velocitat.</string>
     <string name="android_hide_images">Ocultar les imatges de 3DS en Android</string>
     <string name="android_hide_images_description">Evita que Android indexe les imatges de la càmera, captures de pantalla i textures personalitzades de la 3DS i les mostre en la galeria. És possible que hages de reiniciar el dispositiu després de canviar esta configuració perquè tinga efecte.</string>
-    <string name="turbo_limit">Límit de Velocitat Turbo</string>
-    <string name="turbo_limit_description">Límit de velocitat d\'emulació utilitzat mentres la tecla d\'accés ràpid turbo està activa.</string>
     <string name="expand_to_cutout_area">Expandir a l\'àrea de retallada</string>
     <string name="expand_to_cutout_area_description">Amplia l\'àrea de visualització per a incloure l\'àrea de retallada (o osca).</string>
     <string name="internal_resolution">Resolució interna</string>

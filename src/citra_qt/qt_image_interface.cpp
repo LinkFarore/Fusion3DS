@@ -2,11 +2,13 @@
 // Licensed under GPLv2 or any later version
 // Refer to the misc/licenses/gplv2.txt file included.
 
+#include <QBuffer>
 #include <QImage>
 #include <QImageReader>
 #include <QString>
 #include "citra_qt/qt_image_interface.h"
 #include "common/logging/log.h"
+#include "fusion/gfx/pack_files.h"
 
 QtImageInterface::QtImageInterface() {
     QImageReader::setAllocationLimit(0);
@@ -14,7 +16,21 @@ QtImageInterface::QtImageInterface() {
 
 bool QtImageInterface::DecodePNG(std::vector<u8>& dst, u32& width, u32& height,
                                  std::span<const u8> src) {
-    QImage image(QImage::fromData(src.data(), static_cast<int>(src.size())));
+    const auto data = QByteArray::fromRawData(reinterpret_cast<const char*>(src.data()),
+                                              static_cast<qsizetype>(src.size()));
+    QBuffer buffer;
+    buffer.setData(data);
+    buffer.open(QIODevice::ReadOnly);
+    QImageReader reader(&buffer);
+    // A damaged file may ask for any amount of memory, and there is no other limit
+    constexpr int MAX_SIZE = static_cast<int>(Fusion::PackFiles::MAX_PICTURE_SIZE);
+    const QSize size = reader.size();
+    if (size.width() > MAX_SIZE || size.height() > MAX_SIZE) {
+        LOG_ERROR(Frontend, "Failed to decode png because {}x{} is too large", size.width(),
+                  size.height());
+        return false;
+    }
+    const QImage image = reader.read().convertToFormat(QImage::Format_RGBA8888);
     if (image.isNull()) {
         LOG_ERROR(Frontend, "Failed to decode png because image is null");
         return false;
@@ -22,10 +38,8 @@ bool QtImageInterface::DecodePNG(std::vector<u8>& dst, u32& width, u32& height,
     width = image.width();
     height = image.height();
 
-    image = image.convertToFormat(QImage::Format_RGBA8888);
-
     // Write RGBA8 to vector
-    const std::size_t image_size = width * height * 4;
+    const std::size_t image_size = static_cast<std::size_t>(width) * height * 4;
     dst.resize(image_size);
     std::memcpy(dst.data(), image.constBits(), image_size);
 

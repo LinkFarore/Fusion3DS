@@ -247,6 +247,7 @@ void Config::ReadValues() {
     ReadSetting("Renderer", Settings::values.ambient_occlusion);
     ReadSetting("Renderer", Settings::values.rim_light);
     ReadSetting("Renderer", Settings::values.sun_shadows);
+    ReadSetting("Renderer", Settings::values.screen_look);
     ReadSetting("Renderer", Settings::values.swap_eyes_3d);
     ReadSetting("Renderer", Settings::values.render_3d_which_display);
     // Layout

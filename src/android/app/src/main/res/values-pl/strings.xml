@@ -127,11 +127,8 @@
     <string name="input_binding_description_horizontal_axis">Naciśnij joystick w prawo.</string>
     <string name="button_home">HOME</string>
     <string name="button_swap">Zamień ekrany</string>
-    <string name="button_turbo">Turbo</string>
     <string name="input_message_analog_only">Ten kontroler musi być powiązany z drążkiem analogowym gamepada lub z krzyżakiem!</string>
     <string name="input_message_button_only">Ten kontroler musi być powiązany z przyciskiem gamepada!</string>
-    <string name="turbo_enabled_toast">Prędkość Turbo włączona</string>
-    <string name="turbo_disabled_toast">Prędkość Turbo wyłączona</string>
     <!-- System files strings -->
     <string name="setup_system_files">Pliki systemowe</string>
     <string name="setup_system_files_description">Wykonywanie operacji na plikach systemowych, takich jak instalowanie plików systemowych lub uruchamianie Home Menu</string>
@@ -240,13 +237,10 @@
     <string name="asynchronous_gpu">Włącz Asynchroniczną Emulację GPU</string>
     <string name="asynchronous_gpu_description">Używa oddzielnego wątku do asynchronicznej emulacji GPU. Po włączeniu, wydajność zostanie poprawiona.</string>
     <string name="frame_limit_enable">Ogranicz prędkość</string>
-    <string name="frame_limit_enable_description">Po włączeniu prędkość emulacji zostanie ograniczona do określonego procentu normalnej prędkości. Jeśli opcja ta jest wyłączona, prędkość emulacji nie zostanie ograniczona, a klawisz skrótu prędkości turbo nie będzie działał.</string>
     <string name="frame_limit_slider">Ogranicz procent prędkości</string>
     <string name="frame_limit_slider_description">Określa wartość procentową ograniczenia prędkości emulacji. Przy domyślnej wartości 100% emulacja będzie ograniczona do normalnej prędkości. Wyższe lub niższe wartości zwiększają lub zmniejszają ograniczenie prędkości.</string>
     <string name="android_hide_images">Ukryj obrazy 3DS z systemu Android</string>
     <string name="android_hide_images_description">Zapobiega indeksowaniu przez system Android zdjęć wykonanych aparatem 3DS, zrzutów ekranu i niestandardowych tekstur oraz wyświetlaniu ich w galerii. Aby zmiany ustawień zaczęły obowiązywać, może być konieczne ponowne uruchomienie urządzenia.</string>
-    <string name="turbo_limit">Limit prędkości Turbo</string>
-    <string name="turbo_limit_description">Limit prędkości emulacji wykorzystywany, gdy aktywny jest klawisz skrótu turbo.</string>
     <string name="expand_to_cutout_area">Rozszerz do obszaru wycięcia</string>
     <string name="expand_to_cutout_area_description">Rozszerza obszar wyświetlania o obszar wycięcia.</string>
     <string name="internal_resolution">Rozdzielczość Wewnętrzna</string>

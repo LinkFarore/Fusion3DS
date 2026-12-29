@@ -26,6 +26,7 @@ class SurfaceParams;
 
 struct AsyncUpload {
     const Material* material;
+    const Material* base; ///< The largest picture of the texture, if this is a smaller one
     std::function<bool()> func;
 };
 
@@ -39,6 +40,7 @@ public:
 
     /// Searches the load directory assigned to program_id for any custom textures and loads them
     void FindCustomTextures();
+    void FindCustomTextures(u64 title_id);
 
     /// Reads the pack configuration file
     bool ReadConfig(u64 title_id, bool options_only = false);
@@ -56,8 +58,9 @@ public:
     /// Returns the material assigned to the provided data hash
     Material* GetMaterial(u64 data_hash);
 
-    /// Decodes the textures in material to a consumable format and uploads it.
-    bool Decode(Material* material, std::function<bool()>&& upload);
+    /// Decodes the textures in material to a consumable format and uploads it. If a base is given
+    /// that is still to be uploaded, it is uploaded first.
+    bool Decode(Material* material, std::function<bool()>&& upload, const Material* base = nullptr);
 
     /// True when mipmap uploads should be skipped (legacy packs only)
     bool SkipMipmaps() const noexcept {
@@ -93,6 +96,7 @@ private:
     bool skip_mipmap{false};
     bool flip_png_files{true};
     bool use_new_hash{true};
+    bool is_config_reported{false};
 };
 
 } // namespace VideoCore

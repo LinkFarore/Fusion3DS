@@ -97,6 +97,16 @@ Spirit Camera needs its paper book in front of the camera to go on after the tut
 
 Not tested yet: long play, mods, and most games with OpenGL and Vulkan.
 
+### Loading modules
+
+The Pokémon games of the 3DS load parts of themselves, such as a battle, as modules, and tell the
+processor about each word that they change. For each call the interpreter looked through all of its
+decoded code, 16,384 places, so a recompiled game stood still for up to half a second when a battle began
+or ended. Now the first call for a page removes all decoded code that starts in it, and the others have
+nothing left to do. On a PC the longest system call of Ultra Sun went from 501 to 10 ms. Memory and
+pictures stayed the same in six games. `src/tests/core/arm/fastinterp_cache.cpp` compares the cache with a
+simple model over random changes.
+
 ## The home screen
 
 `src/fusion/launcher` is what the program shows when no game runs: a grid of tiles with the icons of
@@ -141,6 +151,25 @@ start.
 Not tested yet: a game controller (only a virtual one), a real encrypted theme (it has to be refused
 with a message that says so), a dump of the console's own theme data (`BodyCache.bin`), and themes
 with several background pictures from other sources than these 27.
+
+### What is remembered for later versions
+
+0.2.0 shows neither first steps nor news, but it writes down what a player has seen, because that cannot
+be found out later. `src/fusion/news` decides it while the settings are read, `src/tests/fusion/news.cpp`
+has a table of cases.
+
+| Player | `setup_seen` | `news_seen` | What 0.3.0 can show |
+| --- | --- | --- | --- |
+| New with 0.2.0, also with settings from Azahar | false | 0.2 | The news of 0.3, with an offer of the first steps |
+| Began with a beta, with 0.2.0 in between or not | true | 0.1 | The news of 0.2 and 0.3 |
+| New with 0.3.0 | nothing stored | nothing stored | The first steps |
+
+- Both are in the section `UI` of `qt-config.ini`. A player from a beta is known by the setting of the home
+  screen, which every beta wrote and Azahar never does. Whoever brings settings over from Azahar must
+  not add that key.
+- A value that is missing or damaged is decided anew, so nobody gets the first steps twice for it. A value
+  from a newer version stays.
+- On Android `NewsSeen` is beside `FirstApplicationLaunch`, which has the part of `setup_seen`.
 
 ## Pictures between the game's pictures
 
@@ -333,6 +362,109 @@ models that are near look round instead of angular.
   bits, which left thin gaps between models that the game draws in parts.
 - Known limit: what lies on a surface as a mesh of its own, like eyes on a face, keeps its straight outer
   edge while the surface below is bent.
+
+## Fast forward
+
+Azahar's Turbo under the name that most players know. Its speed is in Settings > General, 200% by default.
+In the settings file the hotkeys keep their old names ("Turbo Mode (Hold)"), so what a player has chosen
+stays. The new texts have no translations yet: other languages show them in English.
+
+- Hold **Tab** while a game runs. The key only starts it while the game has the keyboard, so Tab still goes
+  from one control to the next in settings, dialogs and on the home screen. It ends when the key is let go,
+  the window loses the focus or the game stops.
+- Emulation > **Fast forward** switches it on and off. Its check mark always shows what is true, whichever
+  of the menu, the keys and the controller did it. After a game that started itself anew this takes up to
+  a second.
+- Whoever has a button of the 3DS or another hotkey on Tab keeps it, and gets no key for fast forward.
+  There is no default key to switch it on and off, because Ctrl+Z (*Toggle Per-Application Speed*) only works
+  without one, and none for controllers.
+
+Sound keeps its pitch and has no gaps, whatever "Enable Audio Stretching" says. That setting is not changed.
+Before, more sound was made than fits, and a tone at 200% was torn about 45 times a second.
+`src/tests/audio_core/fast_forward.cpp` plays a tone of 440 Hz through the real classes, at 105% to 800%:
+
+- no gaps and no jumps, neither while it lasts nor when it ends, and a pitch within 1%;
+- one second after its end the sound is as close to the picture as before.
+
+Above 400% a sound card that asks for more than 1,000 samples at a time still gets a few jumps. When a
+plugin raises the speed, the sound is as before.
+
+On Android it is in the menu of a running game, too, where the entry says "Back to Normal Speed" while it is
+on. The button on the touch screen and the controller's hotkeys are the same as before. The app's Kotlin code
+and resources build, but it was tried on no device yet.
+
+Not measured: with Vulkan and vertical sync the picture may hold fast forward back to the refresh rate of the
+monitor, so that 200% stay near 100% at 60 Hz.
+
+## Save states
+
+A state no longer holds the path of the user folder, which has the name of the player's account in it. It
+also goes on in the right place when the user folder has moved since. States made by the same build load as
+before. A state of a small program was saved, its folder renamed and the state loaded: same pictures, and
+nothing was written to the old place. `src/tests/core/file_sys/state_paths.cpp` tests the paths.
+
+An Amiibo that was loaded from another folder is still in the state with its full path.
+## Texture packs
+
+`src/tests/video_core/custom_textures.cpp` shows made-up packs through the real texture cache, without a
+game. `tests "[vulkan]"` runs it on a graphics card or on lavapipe.
+
+- With Vulkan, a texture filter and a raised resolution, the pictures of a pack were invisible. They are
+  shown now, as they are in the pack. OpenGL also puts the filter over them, as before.
+- When a game changes a texture but not its smaller copies, the last picture of the pack stays until the next
+  one is read. Before, the game's own small picture was put into a corner of it.
+- A pack may have its own smaller pictures for what is far away. With a texture filter and a raised resolution
+  they were not used: Vulkan made them from the largest picture, and OpenGL showed them black or did the same.
+  They are used now. Those that a pack lacks are made from the largest, where there was black or anything before.
+- With asynchronous loading, a smaller picture that was read before the largest one was lost. It waits now.
+- A picture that is too small for all levels of a texture, like one of a single pixel to hide something, was
+  not shown on OpenGL.
+- A `pack.json` that is empty, cut off or lacks one of its three options ended the program. Now it counts as
+  if there was none, and a message names the file. An entry that is not a hexadecimal hash with file names
+  is left out, and the others are used. `src/fusion/gfx/pack_files.*` reads the file.
+- A damaged picture is left out, and the game's own is shown. PNG files were read safely before. For DDS and
+  KTX files nothing looked whether the file is as long as its header says, and a file that was cut off was
+  read past its end. Pictures over 16384 pixels, or larger than the graphics card takes, are left out too.
+- KTX files with ASTC 6x6 or 8x6 blocks were read past their end even when they were fine.
+- Known limit: on Android the damaged file is only named in the log.
+- Known limit: smaller pictures that a pack with compressed files (DDS, KTX) lacks cannot be made, except on
+  OpenGL with a filter.
+- Known limit: pictures for the faces of cube maps, and for textures whose smallest level has 4 pixels, are
+  cut to the size of the game's own.
+
+## Shaders for the whole screen
+
+Enhancements > **Post-Processing Shader** lists the `.glsl` files of the shaders folder. Only OpenGL uses them.
+
+- The list is shown only while OpenGL is the renderer. It appears and goes away as soon as another one is
+  chosen on the Graphics page. With Vulkan it was there but did nothing.
+- The choice is kept with side by side, full width side by side and Cardboard VR, too. There it was shown
+  and used, but never stored.
+- With another renderer the last choice stays stored. Before, OK could replace it with "None".
+- Known limit: when only one game uses OpenGL by its own settings, the list appears while that game runs, or
+  after OpenGL is chosen for all games. There is one choice for all games.
+
+## Settings of one game
+
+A game's own settings end with the game. `src/tests/common/settings.cpp` checks that none is left.
+
+- Eight of them stayed: asynchronous loading of texture packs, the limit of turbo speed, the region, the
+  system modules for online play, the simulated headphones, the optimizer for Vulkan shaders, the detection of
+  the display's refresh rate, and the folder for screenshots. They were shown for all games, and homebrew,
+  which has no settings of its own, ran with them.
+- None of the game's own settings was taken back when it could not start, or when it ended through an error
+  message or because the next game was started.
+- After such an end the button for the renderer in the status bar stayed gray. It can be used again.
+
+## Encrypted files
+
+A game or a CIA file that is still encrypted cannot be played or installed. The message says so, asks to dump
+the file again from the player's own 3DS without encryption, and links to the help page. The list of games
+says the same in place of the title. No tools or keys are named.
+
+- Known limit: these texts are English in every language, as they are new. The two titles were kept, and are
+  still translated.
+- Known limit: the link needs a mouse. A controller only reaches the button.
 
 ## Mac
 

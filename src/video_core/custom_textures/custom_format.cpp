@@ -33,4 +33,23 @@ bool IsCustomFormatCompressed(CustomPixelFormat format) {
     return format != CustomPixelFormat::RGBA8 && format != CustomPixelFormat::Invalid;
 }
 
+u64 CustomFormatDataSize(CustomPixelFormat format, u32 width, u32 height) {
+    const auto blocks = [width, height](u64 block_width, u64 block_height) {
+        return (width + block_width - 1) / block_width *
+               ((height + block_height - 1) / block_height);
+    };
+    switch (format) {
+    case CustomPixelFormat::RGBA8:
+        return blocks(1, 1) * 4;
+    case CustomPixelFormat::BC1:
+        return blocks(4, 4) * 8;
+    case CustomPixelFormat::ASTC6:
+        return blocks(6, 6) * 16;
+    case CustomPixelFormat::ASTC8:
+        return blocks(8, 6) * 16;
+    default:
+        return blocks(4, 4) * 16;
+    }
+}
+
 } // namespace VideoCore

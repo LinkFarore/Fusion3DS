@@ -152,14 +152,9 @@
     <string name="input_binding_description_horizontal_axis">Presiona DERECHA en tu palanca.</string>
     <string name="button_home">HOME</string>
     <string name="button_swap">Intercambiar pantallas</string>
-    <string name="button_turbo">Turbo</string>
     <string name="button_combo">Botón combo</string>
     <string name="input_message_analog_only">¡Este control debe asignarse a una palanca analógica o a un eje de la Cruceta!</string>
     <string name="input_message_button_only">¡Este control debe asignarse a un botón!</string>
-    <string name="turbo_toggle_hotkey">Turbo (Alternar)</string>
-    <string name="turbo_hold_hotkey">Turbo (Mantener)</string>
-    <string name="turbo_enabled_toast">Velocidad turbo activada</string>
-    <string name="turbo_disabled_toast">Velocidad turbo desactivada</string>
     <string name="combo_button_settings">Configurar botón combo</string>
     <string name="combo_button_settings_description">Selecciona qué botones se activan con el botón combo.</string>
 
@@ -277,13 +272,10 @@
     <string name="asynchronous_gpu">Activar emulación asíncrona de la GPU</string>
     <string name="asynchronous_gpu_description">Usa un hilo separado para emular la GPU de manera asíncrona. Al activarse, el rendimiento mejorará.</string>
     <string name="frame_limit_enable">Límite de velocidad</string>
-    <string name="frame_limit_enable_description">Si se activa, la velocidad de emulación se limitará a un porcentaje determinado de velocidad normal. Si se desactiva, la velocidad no tendrá límite y el atajo para la velocidad turbo no funcionará.</string>
     <string name="frame_limit_slider">Limitar porcentaje de velocidad</string>
     <string name="frame_limit_slider_description">Especifica el valor al que se limita la velocidad de emulación. Con el valor por defecto del 100%, la emulación se limitará a la velocidad normal. Los valores altos o bajos aumentarán o reducirán el límite de velocidad.</string>
     <string name="android_hide_images">Ocultar las imágenes de 3DS de la galería de Android</string>
     <string name="android_hide_images_description">Evita que Android indexe las imágenes de la cámara, capturas de pantalla y texturas personalizadas de la 3DS y las muestre en la galería. Es posible que tengas que reiniciar el dispositivo después de cambiar esta configuración para que surta efecto.</string>
-    <string name="turbo_limit">Límite de velocidad turbo</string>
-    <string name="turbo_limit_description">Límite de velocidad de emulación que se aplica al activar el turbo.</string>
     <string name="expand_to_cutout_area">Expandir al área de recorte</string>
     <string name="expand_to_cutout_area_description">Amplía la pantalla para incluir el recorte de la cámara (o notch).</string>
     <string name="internal_resolution">Resolución interna</string>

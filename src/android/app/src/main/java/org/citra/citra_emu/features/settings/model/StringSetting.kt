@@ -35,7 +35,8 @@ enum class StringSetting(
         "_back"
     ),
     WEB_API_URL(SettingKeys.web_api_url(), CitraSettings.SECTION_NETWORK, ""),
-    NETWORK_TOKEN(SettingKeys.network_token(), CitraSettings.SECTION_NETWORK, "");
+    NETWORK_TOKEN(SettingKeys.network_token(), CitraSettings.SECTION_NETWORK, ""),
+    SCREEN_LOOK(SettingKeys.screen_look(), CitraSettings.SECTION_RENDERER, "off");
 
     override fun valueFromString(string: String) = string
 

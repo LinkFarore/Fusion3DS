@@ -145,11 +145,17 @@ void DspInterface::OutputCallback(s16* buffer, std::size_t num_frames) {
     // Determine if we should stretch based on the current emulation speed.
     // TODO: Only activate audio stretching when emulation speed goes below 95% threshold
     //       (see #2487) -OS
-    if (performing_time_stretching && !enable_time_stretching) {
+    // Fast forward makes more sound than can be played, so it always stretches, as soon as enough
+    // has piled up for the stretcher to go on without a pause.
+    const bool fast_forwarding = Settings::IsFastForwarding();
+    const bool stretch =
+        enable_time_stretching ||
+        (fast_forwarding && (performing_time_stretching || fifo.Size() >= fifo.Capacity() / 2));
+    if (performing_time_stretching && !stretch) {
         // If we just stopped stretching, flush the stretcher before returning to normal output.
         flushing_time_stretcher = true;
     }
-    performing_time_stretching = enable_time_stretching.load();
+    performing_time_stretching = stretch;
 
     std::size_t frames_written = 0;
     if (performing_time_stretching) {
@@ -162,12 +168,25 @@ void DspInterface::OutputCallback(s16* buffer, std::size_t num_frames) {
             frames_written = time_stretcher.Process(nullptr, 0, buffer, num_frames);
             flushing_time_stretcher = false;
 
+            // What comes next is newer than the stretched sound, and jumping to it would click.
+            fade_out.resize(2 * num_frames);
+            fade_out.resize(2 * time_stretcher.Process(nullptr, 0, fade_out.data(), num_frames));
+
             // Make sure any frames that did not fit are cleared from the time stretcher,
             // so that they do not bleed into the next time the stretcher is enabled.
             time_stretcher.Clear();
+        } else if (!fade_out.empty()) {
+            frames_written = fifo.Pop(buffer, std::min(num_frames, fade_out.size() / 2));
+            for (std::size_t i = 0; i < 2 * frames_written; i++) {
+                const float share = static_cast<float>(i / 2 + 1) / frames_written;
+                buffer[i] = static_cast<s16>(fade_out[i] + (buffer[i] - fade_out[i]) * share);
+            }
+            fade_out.clear();
         }
-        frames_written += fifo.Pop(buffer, num_frames - frames_written);
-        DrainFifoBacklog(num_frames);
+        frames_written += fifo.Pop(buffer + 2 * frames_written, num_frames - frames_written);
+        if (!fast_forwarding) {
+            DrainFifoBacklog(num_frames);
+        }
     }
 
     if (frames_written > 0) {

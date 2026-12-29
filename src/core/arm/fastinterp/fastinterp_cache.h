@@ -48,40 +48,53 @@ public:
         pages_.reset();
     }
 
-    /// Invalidate cache entries whose decoded range intersects [start_addr, start_addr+length)
-    void InvalidateRange(u32 start_addr, u32 length) {
+    /// Invalidate cache entries whose decoded range intersects [start_addr, start_addr+length), and
+    /// all others that start in the same pages or in the one before.
+    /// Returns whether it had to walk the whole cache. Only the tests look at that.
+    bool InvalidateRange(u32 start_addr, u32 length) {
         // Loading a module calls this for every word it relocates, nearly always where nothing was
         // decoded. Blocks are shorter than a page, so one that reaches the range starts at most a
         // page before it.
         if (length == 0) {
-            return;
+            return false;
         }
         const u32 first_page = start_addr >> PAGE_BITS;
         const u32 last_page =
             static_cast<u32>((static_cast<u64>(start_addr) + length - 1) >> PAGE_BITS);
         bool decoded = last_page >= PAGE_COUNT || last_page - first_page > 64;
-        for (u32 page = first_page == 0 ? 0 : first_page - 1; !decoded && page <= last_page;
-             ++page) {
+        const u32 from_page = first_page == 0 ? 0 : first_page - 1;
+        for (u32 page = from_page; !decoded && page <= last_page; ++page) {
             decoded = pages_[page];
         }
         if (!decoded) {
-            return;
+            return false;
         }
         // Set indices are hashed, so an address range does not map to a set
         // range: walk every entry and match on the block's own address range.
         // inst_count is zeroed so surviving pointers to the entry (chain
         // targets) fizzle instead of executing the stale decode.
+        // Everything that starts in these pages goes, so that their marks can go as well. The next
+        // word of the module then finds nothing here instead of walking the whole cache again.
+        // The block that is being executed can be among them, as a system call can lead here. That
+        // is fine: a system call ends its block, and only what is found in the cache or has
+        // instructions is entered afterwards.
         const u64 end_addr = static_cast<u64>(start_addr) + length;
         for (size_t i = 0; i < CACHE_SIZE; ++i) {
             if (tags_[i] == INVALID_TAG) {
                 continue;
             }
-            if (blocks_[i].start_pc < end_addr && blocks_[i].end_pc > start_addr) {
+            const u32 page = blocks_[i].start_pc >> PAGE_BITS;
+            if ((page >= from_page && page <= last_page) ||
+                (blocks_[i].start_pc < end_addr && blocks_[i].end_pc > start_addr)) {
                 tags_[i] = INVALID_TAG;
                 blocks_[i].inst_count = 0;
                 blocks_[i].chain_target = nullptr;
             }
         }
+        for (u32 page = from_page; page <= last_page && page < PAGE_COUNT; ++page) {
+            pages_[page] = false;
+        }
+        return true;
     }
 
     /// Look up a block by PC (returns nullptr if not found)
@@ -172,7 +185,7 @@ private:
 
     static constexpr u32 PAGE_BITS = 12;
     static constexpr u32 PAGE_COUNT = 1u << (32 - PAGE_BITS);
-    /// Pages a block started in since the last Clear
+    /// Pages that blocks start in, or started in before others took their place
     std::bitset<PAGE_COUNT> pages_;
 };
 

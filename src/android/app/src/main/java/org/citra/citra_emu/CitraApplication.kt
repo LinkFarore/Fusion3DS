@@ -12,6 +12,7 @@ import android.content.Context
 import android.os.Build
 import org.citra.citra_emu.fusion.CrashReport
 import org.citra.citra_emu.fusion.HomeSound
+import org.citra.citra_emu.fusion.News
 import org.citra.citra_emu.fusion.Recompiler
 import org.citra.citra_emu.utils.DirectoryInitialization
 import org.citra.citra_emu.utils.DocumentsTree
@@ -64,6 +65,7 @@ class CitraApplication : Application() {
         super.onCreate()
         application = this
         CrashReport.initialize(this)
+        News.initialize(this)
         documentsTree = DocumentsTree()
         if (PermissionsHandler.hasWriteAccess(applicationContext)) {
             DirectoryInitialization.start()

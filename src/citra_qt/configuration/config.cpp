@@ -11,11 +11,39 @@
 #include "citra_qt/configuration/config.h"
 #include "citra_qt/setting_qkeys.h"
 #include "common/file_util.h"
+#include "common/param_package.h"
 #include "common/settings.h"
 #include "core/hle/service/service.h"
 #include "input_common/main.h"
 #include "input_common/udp/client.h"
 #include "network/network.h"
+
+namespace {
+
+/// Whether the 3DS's buttons and sticks, or places on its touch screen, use this key.
+bool IsKeyOfInput(const QKeySequence& key) {
+    const auto uses_key = [&key](const std::string& text) {
+        const Common::ParamPackage param{text};
+        return param.Get("engine", "") == "keyboard" && QKeySequence(param.Get("code", 0)) == key;
+    };
+    const Settings::InputProfile& profile = Settings::values.current_input_profile;
+    if (std::ranges::any_of(profile.buttons, uses_key)) {
+        return true;
+    }
+    for (const std::string& analog : profile.analogs) {
+        const Common::ParamPackage param{analog};
+        for (const char* const part : {"up", "down", "left", "right", "modifier"}) {
+            if (uses_key(param.Get(part, ""))) {
+                return true;
+            }
+        }
+    }
+    const auto map = static_cast<std::size_t>(profile.touch_from_button_map_index);
+    return profile.use_touch_from_button && map < Settings::values.touch_from_button_maps.size() &&
+           std::ranges::any_of(Settings::values.touch_from_button_maps[map].buttons, uses_key);
+}
+
+} // namespace
 
 QtConfig::QtConfig(const std::string& config_name, ConfigType config_type) : type{config_type} {
     global = config_type == ConfigType::GlobalConfig;
@@ -104,7 +132,7 @@ const std::vector<UISettings::Shortcut> QtConfig::default_hotkeys{ {
      {QStringLiteral("Toggle Status Bar"),        QStringLiteral("Main Window"), {QStringLiteral("Ctrl+S"), QStringLiteral(""), Qt::ApplicationShortcut}},
      {QStringLiteral("Toggle Texture Dumping"),   QStringLiteral("Main Window"), {QStringLiteral(""),       QStringLiteral(""), Qt::ApplicationShortcut}},
      {QStringLiteral("Toggle Turbo Mode"),        QStringLiteral("Main Window"), {QStringLiteral(""),      QStringLiteral(""), Qt::ApplicationShortcut}},
-     {QStringLiteral("Turbo Mode (Hold)"),        QStringLiteral("Main Window"), {QStringLiteral(""),       QStringLiteral(""), Qt::ApplicationShortcut}},
+     {QStringLiteral("Turbo Mode (Hold)"),        QStringLiteral("Main Window"), {QStringLiteral("Tab"),    QStringLiteral(""), Qt::ApplicationShortcut}},
     } };
 // clang-format on
 
@@ -762,6 +790,7 @@ void QtConfig::ReadRendererValues() {
     ReadGlobalSetting(Settings::values.ambient_occlusion);
     ReadGlobalSetting(Settings::values.rim_light);
     ReadGlobalSetting(Settings::values.sun_shadows);
+    ReadGlobalSetting(Settings::values.screen_look);
 
     ReadGlobalSetting(Settings::values.simulate_3ds_gpu_timings);
 
@@ -793,6 +822,18 @@ void QtConfig::ReadShortcutValues() {
     }
 
     qt_config->endGroup();
+
+    // The key to hold for fast forward came later than the others. Whatever the player has put on
+    // it stays there.
+    auto& shortcuts = UISettings::values.shortcuts;
+    const auto hold = std::ranges::find(shortcuts, QStringLiteral("Turbo Mode (Hold)"),
+                                        &UISettings::Shortcut::name);
+    const QString key = hold->shortcut.keyseq;
+    const auto uses_key = [&key](const auto& entry) { return entry.shortcut.keyseq == key; };
+    if (!key.isEmpty() && (IsKeyOfInput(QKeySequence::fromString(key)) ||
+                           std::ranges::count_if(shortcuts, uses_key) > 1)) {
+        hold->shortcut.keyseq.clear();
+    }
 }
 
 void QtConfig::ReadSystemValues() {
@@ -892,6 +933,7 @@ void QtConfig::ReadUIValues() {
         ReadBasicSetting(UISettings::values.confirm_before_closing);
         ReadBasicSetting(UISettings::values.save_state_warning);
         ReadBasicSetting(UISettings::values.first_start);
+        ReadSeenValues();
         ReadBasicSetting(UISettings::values.callout_flags);
         ReadBasicSetting(UISettings::values.show_console);
         ReadBasicSetting(UISettings::values.pause_when_in_background);
@@ -901,6 +943,23 @@ void QtConfig::ReadUIValues() {
     }
 
     qt_config->endGroup();
+}
+
+void QtConfig::ReadSeenValues() {
+    // This has to be decided here, because reading the settings ends with saving them all
+    const auto read = [this](const QString& name) -> std::optional<std::string> {
+        if (!qt_config->contains(name)) {
+            return std::nullopt;
+        }
+        return ReadSetting(name).toString().toStdString();
+    };
+    // Every release since the first beta has written the setting for the home screen
+    const QString ours = QStringLiteral("GameList/") + Settings::QKeys::home_screen;
+    UISettings::values.seen = Fusion::News::Decide({
+        .setup_seen = read(Settings::QKeys::setup_seen),
+        .news_seen = read(Settings::QKeys::news_seen),
+        .from_fusion = qt_config->contains(ours),
+    });
 }
 
 void QtConfig::ReadUIGameListValues() {
@@ -1337,6 +1396,7 @@ void QtConfig::SaveRendererValues() {
     WriteGlobalSetting(Settings::values.ambient_occlusion);
     WriteGlobalSetting(Settings::values.rim_light);
     WriteGlobalSetting(Settings::values.sun_shadows);
+    WriteGlobalSetting(Settings::values.screen_look);
 
     WriteGlobalSetting(Settings::values.simulate_3ds_gpu_timings);
 
@@ -1450,6 +1510,7 @@ void QtConfig::SaveUIValues() {
         WriteBasicSetting(UISettings::values.confirm_before_closing);
         WriteBasicSetting(UISettings::values.save_state_warning);
         WriteBasicSetting(UISettings::values.first_start);
+        SaveSeenValues();
         WriteBasicSetting(UISettings::values.callout_flags);
         WriteBasicSetting(UISettings::values.show_console);
         WriteBasicSetting(UISettings::values.pause_when_in_background);
@@ -1459,6 +1520,12 @@ void QtConfig::SaveUIValues() {
     }
 
     qt_config->endGroup();
+}
+
+void QtConfig::SaveSeenValues() {
+    // Without a mark for "default", as that would be another release in the next version
+    WriteSetting(Settings::QKeys::setup_seen, UISettings::values.seen.setup);
+    WriteSetting(Settings::QKeys::news_seen, QString::fromStdString(UISettings::values.seen.news));
 }
 
 void QtConfig::SaveUIGameListValues() {

@@ -2,6 +2,8 @@
 // Licensed under GPLv2 or any later version
 // Refer to the misc/licenses/gplv2.txt file included.
 
+#include <algorithm>
+#include <bit>
 #include "common/alignment.h"
 #include "video_core/custom_textures/material.h"
 #include "video_core/rasterizer_cache/surface_base.h"
@@ -121,6 +123,11 @@ Extent SurfaceBase::RealExtent(bool scaled) const {
         .width = real_width,
         .height = real_height,
     };
+}
+
+u32 SurfaceBase::ImageLevels() const {
+    const auto [real_width, real_height] = RealExtent(false);
+    return std::min<u32>(levels, std::bit_width(std::max(real_width, real_height)));
 }
 
 bool SurfaceBase::HasNormalMap() const noexcept {

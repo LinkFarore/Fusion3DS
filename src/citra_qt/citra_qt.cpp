@@ -9,6 +9,7 @@
 #include <optional>
 #include <thread>
 #include <unordered_map>
+#include <utility>
 #include <QFileDialog>
 #include <QFutureWatcher>
 #include <QIcon>
@@ -121,6 +122,7 @@
 #include "core/system_titles.h"
 #include "fusion/cpu/arm_recomp.h"
 #include "fusion/cpu/recomp_store.h"
+#include "fusion/gfx/pack_files.h"
 #include "fusion/launcher/style.h"
 #include "input_common/main.h"
 #include "ui_main.h"
@@ -902,6 +904,7 @@ void GMainWindow::InitializeHotkeys() {
     link_action_shortcut(ui->action_Restart, QStringLiteral("Restart Emulation"));
     link_action_shortcut(ui->action_Pause, QStringLiteral("Continue/Pause Emulation"));
     link_action_shortcut(ui->action_Stop, QStringLiteral("Stop Emulation"));
+    link_action_shortcut(ui->action_Fast_Forward, QStringLiteral("Toggle Turbo Mode"));
     link_action_shortcut(ui->action_Configure, QStringLiteral("Configure"));
     link_action_shortcut(ui->action_Configure_Current_Game,
                          QStringLiteral("Configure Current Application"));
@@ -969,9 +972,6 @@ void GMainWindow::InitializeHotkeys() {
     connect_shortcut(QStringLiteral("Toggle Custom Textures"),
                      [&] { Settings::values.custom_textures = !Settings::values.custom_textures; });
 
-    connect_shortcut(QStringLiteral("Toggle Turbo Mode"),
-                     [&] { GMainWindow::SetTurboEnabled(!GMainWindow::IsTurboEnabled()); });
-
     connect_shortcut(QStringLiteral("Enable Turbo"), [&] { GMainWindow::SetTurboEnabled(true); });
 
     connect_shortcut(QStringLiteral("Disable Turbo"), [&] { GMainWindow::SetTurboEnabled(false); });
@@ -1013,12 +1013,7 @@ void GMainWindow::InitializeHotkeys() {
     // handle the Turbo Hold hotkey (use the same pattern for others!)
     const QString turbo_hold = QStringLiteral("Turbo Mode (Hold)");
     const QKeySequence turbo_seq = hotkey_registry.GetKeySequence(main_window, turbo_hold);
-    auto turbo_callback = [this](bool held) {
-        if (held && !emulation_running) {
-            return;
-        }
-        SetTurboEnabled(held);
-    };
+    auto turbo_callback = [this](bool held) { SetTurboHeld(held); };
     hotkey_registry.SetHoldCallback(main_window, turbo_hold, turbo_callback);
 }
 
@@ -1070,6 +1065,9 @@ void GMainWindow::OnAppFocusStateChanged(Qt::ApplicationState state) {
     if (state != Qt::ApplicationHidden && state != Qt::ApplicationInactive &&
         state != Qt::ApplicationActive) {
         LOG_DEBUG(Frontend, "ApplicationState unusual flag: {} ", state);
+    }
+    if (state != Qt::ApplicationActive) {
+        filter->ReleaseHeldHotkeys();
     }
     if (!emulation_running) {
         return;
@@ -1128,6 +1126,8 @@ static bool releaseBreaksSequence(const QKeyEvent* event, const QKeySequence& se
         return mods.testFlag(Qt::AltModifier);
     case Qt::Key_Meta:
         return mods.testFlag(Qt::MetaModifier);
+    case Qt::Key_Backtab: // Tab, when Shift went down in the meantime
+        return main_key == Qt::Key_Tab || main_key == Qt::Key_Backtab;
     default:
         return event->key() == main_key;
     }
@@ -1148,9 +1148,14 @@ bool GApplicationEventFilter::eventFilter(QObject* object, QEvent* event) {
             if (seq.isEmpty() || !hk->hold_callback)
                 continue;
             if (matchesKeyEvent(key, seq)) {
-                if (hotkeys_currently_held.insert(hk).second) {
-                    hk->hold_callback(true);
+                if (hotkeys_currently_held.contains(hk)) {
+                    return true; // It repeats, also when a dialog has opened since
                 }
+                if (!game_has_keyboard || !game_has_keyboard()) {
+                    continue; // Tab goes from one control to the next, for example
+                }
+                hotkeys_currently_held.insert(hk);
+                hk->hold_callback(true);
                 return true;
             }
         }
@@ -1175,8 +1180,39 @@ bool GApplicationEventFilter::eventFilter(QObject* object, QEvent* event) {
     return false;
 }
 
+void GApplicationEventFilter::ReleaseHeldHotkeys() {
+    for (Hotkey* const hk : std::exchange(hotkeys_currently_held, {})) {
+        if (hk->hold_callback) {
+            hk->hold_callback(false);
+        }
+    }
+}
+
+bool GMainWindow::GameHasKeyboard() const {
+    if (!emulation_running || Popups::IsOpen() || QApplication::activeModalWidget() ||
+        QApplication::activePopupWidget()) {
+        return false;
+    }
+    const QWidget* const window = QApplication::activeWindow();
+    if (window != this) {
+        return window && (window == render_window || window == secondary_window);
+    }
+    // The list of games stays in this window when the game has one of its own, and the debugger's
+    // parts can be docked here
+    const QWidget* widget = QApplication::focusWidget();
+    while (widget && widget != this) {
+        if (widget == game_list || widget == game_list_placeholder ||
+            qobject_cast<const QDockWidget*>(widget)) {
+            return false;
+        }
+        widget = widget->parentWidget();
+    }
+    return true;
+}
+
 void GMainWindow::ConnectAppEvents() {
     filter->hotkey_registry = &hotkey_registry;
+    filter->game_has_keyboard = [this] { return GameHasKeyboard(); };
     QGuiApplication::instance()->installEventFilter(filter);
 
     connect(filter, &GApplicationEventFilter::FileOpen, this, &GMainWindow::OnFileOpen);
@@ -1224,6 +1260,7 @@ void GMainWindow::ConnectWidgetEvents() {
             &GRenderWindow::OnEmulationStopping);
 
     connect(&status_bar_update_timer, &QTimer::timeout, this, &GMainWindow::UpdateStatusBar);
+    connect(&status_bar_update_timer, &QTimer::timeout, this, &GMainWindow::TellOfDamagedPack);
 
     connect(this, &GMainWindow::UpdateProgress, this, &GMainWindow::OnUpdateProgress);
     connect(this, &GMainWindow::CIAInstallReport, this, &GMainWindow::OnCIAInstallReport);
@@ -1265,6 +1302,7 @@ void GMainWindow::ConnectMenuEvents() {
     connect_menu(ui->action_Pause, &GMainWindow::OnPauseContinueGame);
     connect_menu(ui->action_Stop, &GMainWindow::OnStopGame);
     connect_menu(ui->action_Restart, [this] { BootGame(QString(game_path)); });
+    connect_menu(ui->action_Fast_Forward, [this] { SetTurboEnabled(!IsTurboEnabled()); });
     connect_menu(ui->action_Report_Compatibility,
                  []() { QDesktopServices::openUrl(QUrl(QStringLiteral(FUSION3DS_LINK_REPORT))); });
     connect_menu(ui->action_Configure, &GMainWindow::OnConfigure, QAction::PreferencesRole);
@@ -1376,6 +1414,7 @@ void GMainWindow::UpdateMenuState() {
         ui->action_Load_Amiibo,
         ui->action_Remove_Amiibo,
         ui->action_Pause,
+        ui->action_Fast_Forward,
         ui->action_Advance_Frame,
     };
 
@@ -1528,9 +1567,12 @@ bool GMainWindow::LoadROM(const QString& filename) {
             break;
 
         case Core::System::ResultStatus::ErrorLoader_ErrorEncrypted: {
-            Popups::Critical(this, tr("Encrypted application"),
-                             tr("Encrypted applications are not supported.<br/>"
-                                "Please dump it from your console again without encryption."));
+            Popups::Critical(
+                this, tr("Encrypted application"),
+                tr("This file is still locked: it is encrypted, so Fusion3DS cannot play it.<br/>"
+                   "<br/>Please dump it again from your own 3DS, without encryption. Our "
+                   "<a href='%1'>help page</a> tells you more.")
+                    .arg(QStringLiteral(FUSION3DS_LINK_HELP)));
             break;
         }
         case Core::System::ResultStatus::ErrorLoader_ErrorInvalidFormat:
@@ -1677,6 +1719,8 @@ void GMainWindow::BootGame(const QString& filename) {
     if (!LoadROM(filename)) {
         render_window->ReleaseRenderTarget();
         secondary_window->ReleaseRenderTarget();
+        UISettings::RestoreGlobalState(system.IsPoweredOn());
+        UpdateStatusButtons();
         return;
     }
 
@@ -1847,6 +1891,8 @@ void GMainWindow::ShutdownGame() {
 
     // Disable status bar updates
     status_bar_update_timer.stop();
+    Fusion::PackFiles::TakeDamaged();
+    damaged_pack_told.clear();
     message_label_used_for_movie = false;
     show_artic_label = false;
     loading_shaders_label->setVisible(false);
@@ -1858,6 +1904,9 @@ void GMainWindow::ShutdownGame() {
     notification_led->setColor(QColor(0, 0, 0));
 
     emulation_running = false;
+    // Not every end of a game goes through OnStopGame, and the next one starts at normal speed
+    filter->ReleaseHeldHotkeys();
+    SetTurboEnabled(false);
     Popups::SetGameRunning(false);
     auto_paused = false;
     if (auto_muted) {
@@ -1882,6 +1931,11 @@ void GMainWindow::ShutdownGame() {
     // When closing the game, destroy the GLWindow to clear the context after the game is closed
     render_window->ReleaseRenderTarget();
     secondary_window->ReleaseRenderTarget();
+
+    // The game's own settings are not for the next game, however this one ended
+    graphics_api_button->setEnabled(true);
+    UISettings::RestoreGlobalState(false);
+    UpdateStatusButtons();
 }
 
 #ifdef ENABLE_DEVELOPER_OPTIONS
@@ -2779,9 +2833,12 @@ void GMainWindow::OnCIAInstallReport(Service::AM::InstallStatus status, QString 
         Popups::Critical(this, tr("Invalid File"), tr("%1 is not a valid CIA").arg(filename));
         break;
     case Service::AM::InstallStatus::ErrorEncrypted:
-        Popups::Critical(this, tr("CIA Encrypted"),
-                         tr("Your CIA file is encrypted.<br/>"
-                            "Please dump it from your console again without encryption."));
+        Popups::Critical(
+            this, tr("CIA Encrypted"),
+            tr("%1 is still locked: it is encrypted, so Fusion3DS cannot install it.<br/><br/>"
+               "Please dump it again from your own 3DS, without encryption. Our "
+               "<a href='%2'>help page</a> tells you more.")
+                .arg(filename.toHtmlEscaped(), QStringLiteral(FUSION3DS_LINK_HELP)));
         break;
     case Service::AM::InstallStatus::ErrorFileNotFound:
         Popups::Critical(this, tr("Unable to find File"), tr("Could not find %1").arg(filename));
@@ -2989,9 +3046,6 @@ void GMainWindow::OnStopGame() {
     game_list->PopulateAsync(UISettings::values.game_dirs);
 
     ShutdownGame();
-    graphics_api_button->setEnabled(true);
-    Settings::RestoreGlobalState(false);
-    UpdateStatusButtons();
 }
 
 void GMainWindow::OnLoadComplete() {
@@ -3170,11 +3224,20 @@ void GMainWindow::ChangeSmallScreenPosition() {
 }
 
 bool GMainWindow::IsTurboEnabled() {
-    return turbo_mode_active;
+    return turbo_mode_active || turbo_mode_held;
 }
 
 void GMainWindow::SetTurboEnabled(bool state) {
-    turbo_mode_active = state;
+    turbo_mode_active = state && emulation_running;
+    if (!state) {
+        turbo_mode_held = false;
+    }
+    GMainWindow::ReloadTurbo();
+}
+
+void GMainWindow::SetTurboHeld(bool held) {
+    // When the key is let go, it goes on if it was switched on before or in the meantime
+    turbo_mode_held = held && emulation_running;
     GMainWindow::ReloadTurbo();
 }
 
@@ -3185,7 +3248,9 @@ void GMainWindow::ReloadTurbo() {
     } else {
         Settings::is_temporary_frame_limit = false;
     }
+    Settings::is_fast_forward = IsTurboEnabled();
 
+    ui->action_Fast_Forward->setChecked(IsTurboEnabled());
     UpdateStatusBar();
 }
 
@@ -4084,6 +4149,12 @@ void GMainWindow::UpdateStatusBar() {
         return;
     }
 
+    // A game that starts anew by itself, or one that starts another, does so at normal speed
+    if (IsTurboEnabled() && !Settings::is_fast_forward) {
+        turbo_mode_active = turbo_mode_held = false;
+        ui->action_Fast_Forward->setChecked(false);
+    }
+
     // Update movie status
     const u64 current = movie.GetCurrentInputIndex();
     const u64 total = movie.GetTotalInputCount();
@@ -4190,6 +4261,20 @@ void GMainWindow::UpdateStatusBar() {
     emu_speed_label->setVisible(true);
     game_fps_label->setVisible(true);
     emu_frametime_label->setVisible(true);
+}
+
+void GMainWindow::TellOfDamagedPack() {
+    const std::string path = Fusion::PackFiles::TakeDamaged();
+    if (path.empty() || path == damaged_pack_told) {
+        return;
+    }
+    damaged_pack_told = path;
+    Popups::Warning(
+        this, tr("Texture Pack"),
+        tr("This file of the game's texture pack is damaged:<br/><br/>%1<br/><br/>The game goes "
+           "on, but pictures of the pack may be missing or look wrong. Copy the pack into the "
+           "folder again.")
+            .arg(QDir::toNativeSeparators(QString::fromStdString(path)).toHtmlEscaped()));
 }
 
 void GMainWindow::UpdateBootHomeMenuState() {
@@ -4845,7 +4930,7 @@ void GMainWindow::OpenPerGameConfiguration(u64 title_id, const QString& file_nam
     const auto result = Popups::Exec(dialog, Popups::Shape::Page);
 
     if (result != QDialog::Accepted) {
-        Settings::RestoreGlobalState(system.IsPoweredOn());
+        UISettings::RestoreGlobalState(system.IsPoweredOn());
         return;
     } else if (result == QDialog::Accepted) {
         dialog.ApplyConfiguration();
@@ -4853,7 +4938,7 @@ void GMainWindow::OpenPerGameConfiguration(u64 title_id, const QString& file_nam
 
     // Do not cause the global config to write local settings into the config file
     const bool is_powered_on = system.IsPoweredOn();
-    Settings::RestoreGlobalState(system.IsPoweredOn());
+    UISettings::RestoreGlobalState(system.IsPoweredOn());
 
     if (!is_powered_on) {
         config->Save();

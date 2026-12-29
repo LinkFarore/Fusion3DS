@@ -79,6 +79,7 @@ Values values = {};
 static bool configuring_global = true;
 bool is_temporary_frame_limit;
 double temporary_frame_limit;
+bool is_fast_forward;
 
 u32 GetTopScreenWidth() {
     switch (values.widescreen.GetValue()) {
@@ -140,6 +141,7 @@ void LogSettings() {
     log_setting("Renderer_AmbientOcclusion", values.ambient_occlusion.GetValue());
     log_setting("Renderer_RimLight", values.rim_light.GetValue());
     log_setting("Renderer_SunShadows", values.sun_shadows.GetValue());
+    log_setting("Renderer_ScreenLook", values.screen_look.GetValue());
     log_setting("Stereoscopy_Render3d", values.render_3d.GetValue());
     log_setting("Stereoscopy_Factor3d", values.factor_3d.GetValue());
     log_setting("Stereoscopy_Swap_Eyes", values.swap_eyes_3d.GetValue());
@@ -231,17 +233,21 @@ void RestoreGlobalState(bool is_powered_on) {
     values.audio_emulation.SetGlobal(true);
     values.enable_audio_stretching.SetGlobal(true);
     values.enable_realtime_audio.SetGlobal(true);
+    values.simulate_headphones_plugged.SetGlobal(true);
     values.volume.SetGlobal(true);
 
     // Core
     values.cpu_clock_percentage.SetGlobal(true);
     values.is_new_3ds.SetGlobal(true);
     values.lle_applets.SetGlobal(true);
+    values.enable_required_online_lle_modules.SetGlobal(true);
+    values.region_value.SetGlobal(true);
 
     // Renderer
     values.graphics_api.SetGlobal(true);
     values.physical_device.SetGlobal(true);
     values.spirv_shader_gen.SetGlobal(true);
+    values.disable_spirv_optimizer.SetGlobal(true);
     values.async_shader_compilation.SetGlobal(true);
     values.async_presentation.SetGlobal(true);
     values.use_hw_shader.SetGlobal(true);
@@ -250,10 +256,12 @@ void RestoreGlobalState(bool is_powered_on) {
     values.use_vsync.SetGlobal(true);
     values.use_skip_duplicate_frames.SetGlobal(true);
     values.use_limit_frames_ahead_of_gpu.SetGlobal(true);
+    values.use_display_refresh_rate_detection.SetGlobal(true);
     values.resolution_factor.SetGlobal(true);
     values.antialiasing.SetGlobal(true);
     values.use_integer_scaling.SetGlobal(true);
     values.frame_limit.SetGlobal(true);
+    values.turbo_limit.SetGlobal(true);
     values.texture_filter.SetGlobal(true);
     values.texture_sampling.SetGlobal(true);
     values.delay_game_render_thread_us.SetGlobal(true);
@@ -279,6 +287,7 @@ void RestoreGlobalState(bool is_powered_on) {
     values.dump_textures.SetGlobal(true);
     values.custom_textures.SetGlobal(true);
     values.preload_textures.SetGlobal(true);
+    values.async_custom_loading.SetGlobal(true);
     values.disable_right_eye_render.SetGlobal(true);
     values.smooth_motion.SetGlobal(true);
     values.smooth_models.SetGlobal(true);
@@ -286,6 +295,7 @@ void RestoreGlobalState(bool is_powered_on) {
     values.ambient_occlusion.SetGlobal(true);
     values.rim_light.SetGlobal(true);
     values.sun_shadows.SetGlobal(true);
+    values.screen_look.SetGlobal(true);
 }
 
 /// Gets the graphics API that should be used; not necessarily one set in settings

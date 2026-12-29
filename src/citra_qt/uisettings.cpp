@@ -16,4 +16,12 @@ const Themes themes{{
 }};
 
 Values values = {};
+
+void RestoreGlobalState(bool is_powered_on) {
+    Settings::RestoreGlobalState(is_powered_on);
+    if (!is_powered_on) {
+        values.screenshot_path.SetGlobal(true);
+    }
+}
+
 } // namespace UISettings

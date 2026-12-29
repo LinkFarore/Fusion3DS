@@ -41,6 +41,12 @@ struct TempTexture {
     OGLFramebuffer fbo;
 };
 
+/// The size of the level that a filter reads.
+VideoCore::Extent LevelExtent(const Surface& surface, u32 level) {
+    const VideoCore::Extent extent = surface.RealExtent(false);
+    return {std::max(extent.width >> level, 1u), std::max(extent.height >> level, 1u)};
+}
+
 OGLSampler CreateSampler(GLenum filter) {
     OGLSampler sampler;
     sampler.Create();
@@ -231,7 +237,8 @@ bool BlitHelper::Filter(Surface& surface, const VideoCore::TextureBlit& blit) {
     if (filter == Settings::TextureFilter::NoFilter || is_depth) {
         return false;
     }
-    if (blit.src_level != 0) {
+    // The cache makes smaller pictures from the largest. Only those of a pack are filtered.
+    if (blit.src_level != 0 && !surface.IsCustom()) {
         return true;
     }
 
@@ -290,7 +297,7 @@ void BlitHelper::FilterAnime4K(Surface& surface, const VideoCore::TextureBlit& b
     auto LUMAD = setup_temp_tex(GL_R16F, GL_RED, temp_rect.GetWidth(), temp_rect.GetHeight());
 
     // Copy to SRC
-    glCopyImageSubData(surface.Handle(0), GL_TEXTURE_2D, 0, blit.src_rect.left,
+    glCopyImageSubData(surface.Handle(0), GL_TEXTURE_2D, blit.src_level, blit.src_rect.left,
                        blit.src_rect.bottom, 0, SRC.tex.handle, GL_TEXTURE_2D, 0, 0, 0, 0,
                        src_width, src_height, 1);
 
@@ -324,7 +331,7 @@ void BlitHelper::FilterBicubic(Surface& surface, const VideoCore::TextureBlit& b
     SCOPE_EXIT({ prev_state.Apply(); });
     state.texture_units[0].texture_2d = surface.Handle(0);
     state.texture_units[0].target = GL_TEXTURE_2D;
-    SetParams(bicubic_program, surface.RealExtent(false), blit.src_rect);
+    SetParams(bicubic_program, LevelExtent(surface, blit.src_level), blit.src_rect);
     Draw(bicubic_program, surface.Handle(), draw_fbo.handle, blit.dst_level, blit.dst_rect);
 }
 
@@ -333,7 +340,7 @@ void BlitHelper::FilterScaleForce(Surface& surface, const VideoCore::TextureBlit
     SCOPE_EXIT({ prev_state.Apply(); });
     state.texture_units[0].texture_2d = surface.Handle(0);
     state.texture_units[0].target = GL_TEXTURE_2D;
-    SetParams(scale_force_program, surface.RealExtent(false), blit.src_rect);
+    SetParams(scale_force_program, LevelExtent(surface, blit.src_level), blit.src_rect);
     Draw(scale_force_program, surface.Handle(), draw_fbo.handle, blit.dst_level, blit.dst_rect);
 }
 
@@ -343,7 +350,7 @@ void BlitHelper::FilterXbrz(Surface& surface, const VideoCore::TextureBlit& blit
     state.texture_units[0].texture_2d = surface.Handle(0);
     state.texture_units[0].target = GL_TEXTURE_2D;
     glProgramUniform1f(xbrz_program.handle, 2, static_cast<GLfloat>(surface.res_scale));
-    SetParams(xbrz_program, surface.RealExtent(false), blit.src_rect);
+    SetParams(xbrz_program, LevelExtent(surface, blit.src_level), blit.src_rect);
     Draw(xbrz_program, surface.Handle(), draw_fbo.handle, blit.dst_level, blit.dst_rect);
 }
 
@@ -352,7 +359,7 @@ void BlitHelper::FilterMMPX(Surface& surface, const VideoCore::TextureBlit& blit
     SCOPE_EXIT({ prev_state.Apply(); });
     state.texture_units[0].texture_2d = surface.Handle(0);
     state.texture_units[0].target = GL_TEXTURE_2D;
-    SetParams(mmpx_program, surface.RealExtent(false), blit.src_rect);
+    SetParams(mmpx_program, LevelExtent(surface, blit.src_level), blit.src_rect);
     Draw(mmpx_program, surface.Handle(), draw_fbo.handle, blit.dst_level, blit.dst_rect);
 }
 

@@ -14,6 +14,9 @@ import org.citra.citra_emu.features.settings.model.IntSetting
 object TurboHelper {
     private var turboSpeedEnabled = false
 
+    /** Fusion3DS: runs each time it is switched on or off, so that the menu shows it. */
+    var onChange: Runnable? = null
+
     fun isTurboSpeedEnabled(): Boolean = turboSpeedEnabled
 
     fun reloadTurbo(showToast: Boolean) {
@@ -38,6 +41,7 @@ object TurboHelper {
     fun setTurboEnabled(state: Boolean, showToast: Boolean) {
         turboSpeedEnabled = state
         reloadTurbo(showToast)
+        onChange?.run()
     }
 
     fun toggleTurbo(showToast: Boolean) {

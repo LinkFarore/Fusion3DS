@@ -190,7 +190,7 @@ public:
                 UISettings::GameListIconSize::NoIcon)
                 setData(GetDefaultIcon(large), Qt::DecorationRole);
             if (is_encrypted) {
-                setData(QObject::tr("Unsupported encrypted application"), TitleRole);
+                setData(QObject::tr("Still locked, dump it again without encryption"), TitleRole);
             }
             return;
         }

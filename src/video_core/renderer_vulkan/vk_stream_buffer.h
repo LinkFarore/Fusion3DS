@@ -44,6 +44,11 @@ public:
         return buffer;
     }
 
+    /// Fusion3DS: the most that fits into the buffer at once.
+    u64 Size() const noexcept {
+        return stream_buffer_size;
+    }
+
     /// Fusion3DS: how much was put into the buffer in all. What was put there at a position is
     /// still there until the buffer's size was passed since.
     u64 Position() const noexcept {

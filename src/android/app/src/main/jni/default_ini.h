@@ -286,6 +286,10 @@ static const char* android_config_default_file_content = (BOOST_HANA_STRING(R"(
 # 0 (default): Off, 1: Normal, 2: Strong
 )") DECLARE_KEY(sun_shadows) BOOST_HANA_STRING(R"(
 
+# Fusion3DS: the look of the screen, for example an LCD grid. Set it in the app
+# off (default)
+)") DECLARE_KEY(screen_look) BOOST_HANA_STRING(R"(
+
 # Perform presentation on separate threads
 # Improves performance when using Vulkan in most applications.
 # Adds ~1 frame of input lag.

@@ -726,8 +726,12 @@ bool TextureRuntime::BlitTextures(Surface& source, Surface& dest,
     return true;
 }
 
+bool TextureRuntime::CanGenerateMipmaps(const Surface& surface) const {
+    return !VideoCore::IsCustomFormatCompressed(surface.custom_format);
+}
+
 void TextureRuntime::GenerateMipmaps(Surface& surface) {
-    if (VideoCore::IsCustomFormatCompressed(surface.custom_format)) {
+    if (!CanGenerateMipmaps(surface)) {
         LOG_ERROR(Render_Vulkan, "Generating mipmaps for compressed formats unsupported!");
         return;
     }
@@ -735,7 +739,7 @@ void TextureRuntime::GenerateMipmaps(Surface& surface) {
     renderpass_cache.EndRendering();
 
     auto [width, height] = surface.RealExtent();
-    const u32 levels = surface.levels;
+    const u32 levels = surface.ImageLevels();
     for (u32 i = 1; i < levels; i++) {
         const Common::Rectangle<u32> src_rect{0, height, width, 0};
         width = width > 1 ? width >> 1 : 1;
@@ -854,6 +858,10 @@ Surface::Surface(TextureRuntime& runtime_, const VideoCore::SurfaceBase& surface
         return;
     }
 
+    custom_format = mat->format;
+    material = mat;
+
+    const u32 image_levels = ImageLevels();
     const bool has_normal = mat && mat->Map(MapType::Normal);
     const vk::Format format = traits.native;
 
@@ -865,17 +873,12 @@ Surface::Surface(TextureRuntime& runtime_, const VideoCore::SurfaceBase& surface
     }
 
     const std::string debug_name = DebugName(false, true);
-    handles[Type::Base].Create(mat->width, mat->height, levels, texture_type, format,
+    handles[Type::Base].Create(mat->width, mat->height, image_levels, texture_type, format,
                                vk::SampleCountFlagBits::e1, traits.usage, flags, traits.aspect,
                                false, debug_name);
     raw_images.emplace_back(handles[Type::Base].image);
 
-    if (res_scale != 1) {
-        handles[Type::Scaled].Create(mat->width, mat->height, levels, texture_type,
-                                     vk::Format::eR8G8B8A8Unorm, vk::SampleCountFlagBits::e1,
-                                     traits.usage, flags, traits.aspect, false, debug_name);
-        raw_images.emplace_back(handles[Type::Scaled].image);
-    }
+    // A pack's picture is shown as it is, whatever res_scale says. It has no scaled image
     if (sample_count > 1) {
         handles[Type::MultiSampled].Create(
             GetScaledWidth(), GetScaledHeight(), levels, texture_type, format,
@@ -884,13 +887,13 @@ Surface::Surface(TextureRuntime& runtime_, const VideoCore::SurfaceBase& surface
         raw_images.emplace_back(handles[Type::MultiSampled].image);
     }
     if (has_normal) {
-        handles[Type::Custom].Create(mat->width, mat->height, levels, texture_type, format,
+        handles[Type::Custom].Create(mat->width, mat->height, image_levels, texture_type, format,
                                      vk::SampleCountFlagBits::e1, traits.usage, flags,
                                      traits.aspect, false, debug_name);
         raw_images.emplace_back(handles[Type::Custom].image);
     }
 
-    current = res_scale != 1 ? Type::Scaled : Type::Base;
+    current = Type::Base;
 
     runtime.renderpass_cache.EndRendering();
     scheduler.Record([raw_images, aspect = traits.aspect](vk::CommandBuffer cmdbuf) {
@@ -901,9 +904,6 @@ Surface::Surface(TextureRuntime& runtime_, const VideoCore::SurfaceBase& surface
                                vk::DependencyFlagBits::eByRegion, 0, nullptr, 0, nullptr,
                                raw_images.size(), barriers.data());
     });
-
-    custom_format = mat->format;
-    material = mat;
 }
 
 void Surface::Upload(const VideoCore::BufferTextureCopy& upload,
@@ -979,9 +979,7 @@ void Surface::Upload(const VideoCore::BufferTextureCopy& upload,
 
     runtime.upload_buffer.Commit(staging.size);
 
-    if (res_scale != 1) {
-        ASSERT_MSG(handles[Type::Scaled], "Scaled allocation missing during upload");
-
+    if (current == Type::Scaled) {
         const VideoCore::TextureBlit blit = {
             .src_level = upload.texture_level,
             .dst_level = upload.texture_level,
@@ -1082,7 +1080,7 @@ void Surface::Download(const VideoCore::BufferTextureCopy& download,
         return;
     }
 
-    if (res_scale != 1) {
+    if (current == Type::Scaled) {
         const VideoCore::TextureBlit blit = {
             .src_level = download.texture_level,
             .dst_level = download.texture_level,

@@ -9,6 +9,10 @@
 #include <QString>
 #include <QWidget>
 
+namespace Settings {
+enum class GraphicsAPI;
+}
+
 namespace Ui {
 class ConfigureGraphics;
 }
@@ -30,6 +34,10 @@ public:
     void SetConfiguration();
 
     void UpdateBackgroundColorButton(const QColor& color);
+
+signals:
+    /// The renderer was chosen on this page. It is not in the settings yet.
+    void GraphicsAPIChanged(Settings::GraphicsAPI graphics_api);
 
 private:
     void SetupPerGameUI();

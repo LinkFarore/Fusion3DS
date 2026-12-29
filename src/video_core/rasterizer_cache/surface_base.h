@@ -44,6 +44,9 @@ public:
     /// Returns the internal surface extent.
     Extent RealExtent(bool scaled = true) const;
 
+    /// Returns the levels of the image. A pack's picture may be too small for all of the texture's.
+    u32 ImageLevels() const;
+
     /// Returns true if the surface contains a custom material with a normal map.
     bool HasNormalMap() const noexcept;
 
@@ -86,6 +89,7 @@ private:
 public:
     SurfaceFlagBits flags{};
     const Material* material = nullptr;
+    const Material* base_material = nullptr; ///< What a pack has for level 0, maybe not shown yet
     SurfaceRegions invalid_regions;
     u32 fill_size = 0;
     std::array<u8, 4> fill_data{};

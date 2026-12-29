@@ -15,6 +15,7 @@
 #include <QVector>
 #include "citra_qt/setting_qkeys.h"
 #include "common/settings.h"
+#include "fusion/news/news.h"
 
 namespace UISettings {
 
@@ -89,6 +90,8 @@ struct Values {
     Settings::Setting<bool> confirm_before_closing{true, Settings::Keys::confirmClose};
     Settings::Setting<bool> save_state_warning{true, Settings::Keys::saveStateWarning};
     Settings::Setting<bool> first_start{true, Settings::Keys::firstStart};
+    /// What the player has been shown, see fusion/news/news.h
+    Fusion::News::Seen seen;
     Settings::Setting<bool> pause_when_in_background{false, Settings::Keys::pauseWhenInBackground};
     Settings::Setting<bool> mute_when_in_background{false, Settings::Keys::muteWhenInBackground};
     Settings::Setting<bool> hide_mouse{false, Settings::Keys::hideInactiveMouse};
@@ -188,6 +191,9 @@ struct Values {
 };
 
 extern Values values;
+
+/// Restores the settings for all games, including those that only this program has
+void RestoreGlobalState(bool is_powered_on);
 } // namespace UISettings
 
 Q_DECLARE_METATYPE(UISettings::GameDir*);

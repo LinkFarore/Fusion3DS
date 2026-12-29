@@ -110,11 +110,8 @@
     <string name="input_binding_description">Drücke eine Taste, oder bewege einen Stick, um diesen als %1$s einzustellen.</string>
     <string name="button_home">HOME</string>
     <string name="button_swap">Bildschirme tauschen</string>
-    <string name="button_turbo">Turbo</string>
     <string name="input_message_analog_only">Diese Eingabe muss an einen Analogstick oder eine Steuerkreuz-Achse gebunden sein!</string>
     <string name="input_message_button_only">Diese Eingabe muss an einen Gamepad-Knopf gebunden sein!</string>
-    <string name="turbo_enabled_toast">Turbogeschwindigkeit aktiviert</string>
-    <string name="turbo_disabled_toast">Turbogeschwindigkeit deaktiviert</string>
     <!-- System files strings -->
     <string name="setup_system_files">Systemdateien</string>
     <string name="setup_system_files_description">Systemdateivorgänge wie die Installation von Systemdateien oder das Booten des HOME-Menüs durchführen</string>
@@ -213,11 +210,8 @@
     <string name="asynchronous_gpu">Aktiviere Asynchrone GPU-Emulation</string>
     <string name="asynchronous_gpu_description">Verwendet einen separaten Thread, um die GPU asynchron zu emulieren. Wenn aktiviert, wird die Leistung verbessert.</string>
     <string name="frame_limit_enable">Höchstgeschwindigkeit</string>
-    <string name="frame_limit_enable_description">Wenn aktiviert, wird die Emulationsgeschwindigkeit auf einen angegebenen Prozentsatz der normalen Geschwindigkeit begrenzt.  Wenn diese Option deaktiviert ist, wird die Emulationsgeschwindigkeit nicht begrenzt und der Hotkey für die Turbogeschwindigkeit funktioniert nicht.</string>
     <string name="frame_limit_slider">Höchstgeschwindigkeit in Prozent</string>
     <string name="frame_limit_slider_description">Gibt den Prozentsatz zur Begrenzung der Emulationsgeschwindigkeit an. Mit der Voreinstellung von 100% wird die Emulation auf normale Geschwindigkeit begrenzt. Höhere oder niedrigere Werte erhöhen oder verringern die Geschwindigkeitsbeschränkung.</string>
-    <string name="turbo_limit">Turbogeschwindigkeitslimit</string>
-    <string name="turbo_limit_description">Emulationsgeschwindigkeit wird genutzt, während der Turbo-Hotkey aktiviert ist.</string>
     <string name="expand_to_cutout_area">Zum Ausschnitbereich erweitern</string>
     <string name="expand_to_cutout_area_description">Erweitert den Displaybereich, um den Ausschnitt- oder Einkerbungsbereich einzuschließen.</string>
     <string name="internal_resolution">Interne Auflösung</string>

@@ -64,7 +64,6 @@
     <string name="input_binding_description_horizontal_axis">スティックを右に倒してください</string>
     <string name="button_home">ホームボタン</string>
     <string name="button_swap">画面切り替え</string>
-    <string name="button_turbo">ボタン連射</string>
     <string name="button_combo">ボタンコンボ</string>
     <!-- System files strings -->
     <string name="setup_system_files">システムのファイル</string>

@@ -2,10 +2,12 @@
 // Licensed under GPLv2 or any later version
 // Refer to the misc/licenses/gplv2.txt file included.
 
+#include <new>
 #include "common/file_util.h"
 #include "common/logging/log.h"
 #include "common/texture.h"
 #include "core/frontend/image_interface.h"
+#include "fusion/gfx/pack_files.h"
 #include "video_core/custom_textures/material.h"
 
 namespace VideoCore {
@@ -60,44 +62,58 @@ void CustomTexture::LoadFromDisk(bool flip_png) {
         return;
     }
 
-    FileUtil::IOFile file{path, "rb"};
-    std::vector<u8> input(file.GetSize());
-    if (file.ReadBytes(input.data(), input.size()) != input.size()) {
-        LOG_CRITICAL(Render, "Failed to open custom texture: {}", path);
-        return;
+    bool is_read = false;
+    try {
+        FileUtil::IOFile file{path, "rb"};
+        std::vector<u8> input(file.GetSize());
+        if (file.ReadBytes(input.data(), input.size()) != input.size()) {
+            LOG_CRITICAL(Render, "Failed to open custom texture: {}", path);
+            return;
+        }
+        switch (file_format) {
+        case CustomFileFormat::PNG:
+            is_read = LoadPNG(input);
+            break;
+        case CustomFileFormat::DDS:
+        case CustomFileFormat::KTX:
+            is_read = LoadDDS(input);
+            break;
+        default:
+            LOG_ERROR(Render, "Unknown file format {}", file_format);
+        }
+    } catch (const std::bad_alloc&) {
+        LOG_ERROR(Render, "Not enough memory for {}", path);
     }
-    switch (file_format) {
-    case CustomFileFormat::PNG:
-        LoadPNG(input, flip_png);
-        break;
-    case CustomFileFormat::DDS:
-    case CustomFileFormat::KTX:
-        LoadDDS(input);
-        break;
-    default:
-        LOG_ERROR(Render, "Unknown file format {}", file_format);
-    }
-}
 
-void CustomTexture::LoadPNG(std::span<const u8> input, bool flip_png) {
-    if (!image_interface.DecodePNG(data, width, height, input)) {
-        LOG_ERROR(Render, "Failed to decode png: {}", path);
+    // The graphics card reads as much as the format takes, whatever is there
+    constexpr u32 MAX_SIZE = Fusion::PackFiles::MAX_PICTURE_SIZE;
+    if (!is_read || width == 0 || height == 0 || width > MAX_SIZE || height > MAX_SIZE ||
+        data.size() < CustomFormatDataSize(format, width, height)) {
+        LOG_ERROR(Render, "{} is damaged or of a kind that cannot be shown, ignoring it", path);
+        data = {};
         return;
     }
-    if (flip_png) {
+    if (flip_png && file_format == CustomFileFormat::PNG) {
         Common::FlipRGBA8Texture(data, width, height);
     }
-    format = CustomPixelFormat::RGBA8;
 }
 
-void CustomTexture::LoadDDS(std::span<const u8> input) {
+bool CustomTexture::LoadPNG(std::span<const u8> input) {
+    format = CustomPixelFormat::RGBA8;
+    return image_interface.DecodePNG(data, width, height, input);
+}
+
+bool CustomTexture::LoadDDS(std::span<const u8> input) {
     ddsktx_format dds_format{};
-    image_interface.DecodeDDS(data, width, height, dds_format, input);
+    if (!image_interface.DecodeDDS(data, width, height, dds_format, input)) {
+        return false;
+    }
     format = ToCustomPixelFormat(dds_format);
+    return true;
 }
 
 void Material::LoadFromDisk(bool flip_png) noexcept {
-    if (IsDecoded()) {
+    if (IsDecoded() || IsFailed()) {
         return;
     }
     for (CustomTexture* const texture : textures) {
@@ -105,6 +121,10 @@ void Material::LoadFromDisk(bool flip_png) noexcept {
             continue;
         }
         texture->LoadFromDisk(flip_png);
+        if (!texture->IsLoaded()) {
+            state = DecodeState::Failed;
+            return;
+        }
         size += texture->data.size();
         LOG_DEBUG(Render, "Loading {} map {}", MapTypeName(texture->type), texture->path);
     }

@@ -3,6 +3,7 @@
 // Refer to the LICENSE.txt file included.
 
 #include <QAction>
+#include <QCoreApplication>
 #include <QShortcut>
 #include <QtGlobal>
 #include "citra_qt/hotkeys.h"
@@ -109,4 +110,20 @@ QString HotkeyRegistry::SequenceToString(QString controller_keyseq) {
         output.append(QString::fromStdString(InputCommon::ButtonToText(p1)));
     }
     return output;
+}
+
+QString HotkeyRegistry::DisplayName(const QString& action) {
+    if (action == QStringLiteral("Disable Turbo")) {
+        return QCoreApplication::translate("Hotkeys", "Disable Fast Forward");
+    }
+    if (action == QStringLiteral("Enable Turbo")) {
+        return QCoreApplication::translate("Hotkeys", "Enable Fast Forward");
+    }
+    if (action == QStringLiteral("Toggle Turbo Mode")) {
+        return QCoreApplication::translate("Hotkeys", "Toggle Fast Forward");
+    }
+    if (action == QStringLiteral("Turbo Mode (Hold)")) {
+        return QCoreApplication::translate("Hotkeys", "Fast Forward (Hold)");
+    }
+    return action;
 }

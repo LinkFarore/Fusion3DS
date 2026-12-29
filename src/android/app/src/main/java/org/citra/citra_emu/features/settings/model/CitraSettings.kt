@@ -166,6 +166,7 @@ class CitraSettings {
 
         // TODO: Move these in with the other setting keys in GenerateSettingKeys.cmake
         const val PREF_FIRST_APP_LAUNCH = "FirstApplicationLaunch"
+        const val PREF_NEWS_SEEN = "NewsSeen" // Fusion3DS: a release like "0.2"
         const val PREF_SHOW_HOME_APPS = "ShowHomeApps"
 
         private val configFileSectionsMap: MutableMap<String, List<String>> = HashMap()

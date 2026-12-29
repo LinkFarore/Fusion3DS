@@ -716,6 +716,9 @@ struct Values {
                                                 Keys::rim_light};
     SwitchableSetting<SunShadows, true> sun_shadows{SunShadows::Off, SunShadows::Off,
                                                     SunShadows::Strong, Keys::sun_shadows};
+    /// Fusion3DS: the look of the screen as text, for example "pattern=lcd colors=3ds gap=18".
+    /// See src/fusion/gfx/screen_look.h.
+    SwitchableSetting<std::string> screen_look{"off", Keys::screen_look};
 
     // Audio
     bool audio_muted;
@@ -799,12 +802,20 @@ void RenameCurrentProfile(std::string new_name);
 
 extern bool is_temporary_frame_limit;
 extern double temporary_frame_limit;
+/// Whether the player's fast forward set the temporary limit. A plugin can set one, too.
+extern bool is_fast_forward;
 static inline void ResetTemporaryFrameLimit() {
     is_temporary_frame_limit = false;
     temporary_frame_limit = 0;
+    is_fast_forward = false;
 }
 static inline double GetFrameLimit() {
     return is_temporary_frame_limit ? temporary_frame_limit : values.frame_limit.GetValue();
+}
+/// Whether the game may run faster than normal because of the player's fast forward. 0 is no limit.
+static inline bool IsFastForwarding() {
+    return is_fast_forward && is_temporary_frame_limit &&
+           (temporary_frame_limit == 0 || temporary_frame_limit > 100);
 }
 
 } // namespace Settings

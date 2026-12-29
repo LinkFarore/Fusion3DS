@@ -17,6 +17,8 @@
 constexpr int name_column = 0;
 constexpr int readable_hotkey_column = 1;
 constexpr int hotkey_column = 2;
+/// The first column shows a name for the player. This holds the one in the settings file.
+constexpr int real_name_role = Qt::UserRole + 1;
 
 ConfigureControllerHotkeys::ConfigureControllerHotkeys(QWidget* parent)
     : QWidget(parent), ui(std::make_unique<Ui::ConfigureControllerHotkeys>()) {
@@ -48,7 +50,8 @@ void ConfigureControllerHotkeys::Populate(const HotkeyRegistry& registry) {
         QStandardItem* parent_item = new QStandardItem(group.first);
         parent_item->setEditable(false);
         for (const auto& hotkey : group.second) {
-            QStandardItem* action = new QStandardItem(hotkey.first);
+            QStandardItem* action = new QStandardItem(HotkeyRegistry::DisplayName(hotkey.first));
+            action->setData(hotkey.first, real_name_role);
             QStandardItem* controller_keyseq = new QStandardItem(hotkey.second.controller_keyseq);
             QStandardItem* readable_keyseq = new QStandardItem(
                 HotkeyRegistry::SequenceToString(hotkey.second.controller_keyseq));
@@ -127,7 +130,7 @@ void ConfigureControllerHotkeys::ApplyConfiguration(HotkeyRegistry& registry) {
                 if (group != parent->text())
                     continue;
                 for (auto& [action_name, hotkey] : sub_actions) {
-                    if (action_name == action->text()) {
+                    if (action_name == action->data(real_name_role).toString()) {
                         if (controller_keyseq->text().isEmpty()) {
                             hotkey.controller_keyseq = QStringLiteral("");
                         } else {
