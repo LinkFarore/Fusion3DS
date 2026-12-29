@@ -128,11 +128,19 @@ void main() {
     // distance.
     float limit = reach.x * depth_scale;
     float hidden = smoothstep(0.05, 0.3, facing) * Hidden(there, false, 1e-9, 0.5 * limit, limit);
-    if (facing > 0.2) {
+    // A low sun hardly faces the ground, but people still need a shadow there. The row in the middle
+    // points as much upwards as it can.
+    float least = 1.0;
+    if (reach.z != 0.0) {
+        vec3 up = normalize(rows[1].xyz) * sqrt(1.0 - reach.z * reach.z) -
+                  normalize(rows[2].xyz) * reach.z;
+        least = mix(1.0, reach.z / 0.82, smoothstep(0.7, 0.9, dot(normal, up)));
+    }
+    if (facing > 0.2 * least) {
         float near = 0.02 * distance * depth_scale;
         float round_limit = reach.y * depth_scale;
         float high = round_limit - 0.5 * limit;
-        hidden = max(hidden, smoothstep(0.3, 0.9, facing) * Hidden(there, true, near, high, round_limit));
+        hidden = max(hidden, smoothstep(0.3 * least, 0.9 * least, facing) * Hidden(there, true, near, high, round_limit));
     }
 
     float seen = mix(1.0, fog.z, clamp((distance - fog.x) / (fog.y - fog.x), 0.0, 1.0));

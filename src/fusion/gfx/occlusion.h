@@ -8,6 +8,7 @@
 #include <optional>
 #include <vector>
 #include "common/common_types.h"
+#include "common/settings.h"
 #include "fusion/gfx/sun.h"
 #include "video_core/pica/regs_framebuffer.h"
 #include "video_core/pica/regs_rasterizer.h"
@@ -128,6 +129,7 @@ private:
         std::optional<u32> casters; ///< Which of the two places for shadow casters it has
         u64 casters_since = 0;
         bool has_no_sun = false; ///< Another scene needed the place
+        Settings::Sun sun;       ///< It cannot change before the scene is complete.
     };
 
     static bool IsMostOf(u64 part, u64 whole) {

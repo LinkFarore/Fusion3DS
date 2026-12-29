@@ -18,6 +18,7 @@
 
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>
+#include <fmt/format.h>
 
 #include "common/file_util.h"
 #include "common/settings.h"
@@ -158,6 +159,133 @@ TEST_CASE("Each effect is in every picture of the test scene", "[.driver]") {
             CHECK(shares[i] < std::min(effect.most, mean * 1.2));
         }
     }
+}
+
+namespace {
+
+/// Where the shadows are that a picture has and the one without them has not
+struct Shade {
+    double amount = 0.0; ///< How dark all of them are together, in steps of 255 for each pixel
+    double x = 0.0;      ///< Where they are on average, from the left and the top
+    double y = 0.0;
+    double share = 0.0; ///< Of the pixels, in percent
+};
+
+Shade ShadeIn(const Picture& with, const Picture& without) {
+    Shade shade{.share = Changed(with, without, 8) * 100};
+    for (u32 y = 0; y < with.height; ++y) {
+        for (u32 x = 0; x < with.width; ++x) {
+            const auto a = without.At(x, y);
+            const auto b = with.At(x, y);
+            const double darker = (a[0] + a[1] + a[2] - b[0] - b[1] - b[2]) / 3.0;
+            shade.amount += darker;
+            shade.x += darker * x;
+            shade.y += darker * y;
+        }
+    }
+    shade.x /= shade.amount;
+    shade.y /= shade.amount;
+    shade.amount /= with.width * with.height;
+    return shade;
+}
+
+} // Anonymous namespace
+
+TEST_CASE("The sliders move the sun of the test scene", "[.driver]") {
+    // The first still view, from the front of the isle. Nothing but the fox and the sails moves.
+    constexpr const char* Isle = "40 press right 4\n";
+    struct Choice {
+        s32 direction;
+        s32 height;
+        s32 darkness;
+    };
+    // The isle's own x axis points to the right here, where the directions begin. From there they
+    // go clockwise: 90 is behind the camera, 180 on the left.
+    enum : std::size_t { Right, Behind, Left, Ahead, Low, High, Dark, Light, Usual };
+    static constexpr std::array choices{
+        Choice{360, 0, 100}, Choice{90, 0, 100},    Choice{180, 0, 100},
+        Choice{270, 0, 100}, Choice{180, -30, 100}, Choice{180, 25, 100},
+        Choice{180, 0, 150}, Choice{180, 0, 50},    Choice{0, 0, 100},
+    };
+    const Api api = GENERATE(Api::Vulkan, Api::OpenGL, Api::OpenGLES);
+    INFO(NameOf(api));
+    // Each choice is made while the game runs, and is there a few pictures later.
+    const auto draw = [&](const char* name, Settings::SunShadows shadows, bool with_choices) {
+        const auto bench = Start(api, Isle, [&] {
+            ChooseOriginal();
+            values.sun_shadows = shadows;
+        });
+        std::vector<Picture> pictures;
+        for (std::size_t i = 0; i < choices.size(); ++i) {
+            const u64 then = 100 + i * 6;
+            bench->PlayTo(then - 6);
+            if (with_choices) {
+                values.sun_direction = choices[i].direction;
+                values.sun_height = choices[i].height;
+                values.sun_darkness = choices[i].darkness;
+                bench->ApplySettings();
+            }
+            pictures.push_back(Play(*bench, then, then).front());
+            Save(pictures.back(), fmt::format("sun-{}-{}-{}-{}-{}", name, choices[i].direction,
+                                              choices[i].height, choices[i].darkness, NameOf(api)));
+        }
+        return pictures;
+    };
+    const auto off = draw("off", Settings::SunShadows::Off, false);
+    const auto usual = draw("usual", Settings::SunShadows::Normal, false);
+    const auto moved = draw("moved", Settings::SunShadows::Normal, true);
+
+    // With zeros it is back where it was, as if nobody had touched it.
+    CHECK(moved[Usual] == usual[Usual]);
+    CHECK(moved[Left] != usual[Left]);
+
+    std::array<Shade, choices.size()> shades;
+    for (std::size_t i = 0; i < shades.size(); ++i) {
+        shades[i] = ShadeIn(moved[i], off[i]);
+        UNSCOPED_INFO(choices[i].direction << ", " << choices[i].height << ", "
+                                           << choices[i].darkness << ": " << shades[i].share
+                                           << " % darker by " << shades[i].amount << " around "
+                                           << shades[i].x << ", " << shades[i].y);
+    }
+    // Shadows fall to the other side.
+    CHECK(shades[Right].x + 5 < shades[Left].x);
+    CHECK(shades[Behind].y + 2 < shades[Ahead].y);
+    // A low sun throws longer shadows, a high one shorter ones.
+    CHECK(shades[Low].share > shades[Left].share * 1.1);
+    CHECK(shades[High].share < shades[Left].share * 0.9);
+    CHECK(shades[Low].amount > shades[Left].amount * 1.3); // Those of the fox and the trees too
+    CHECK(std::abs(shades[Dark].amount / shades[Left].amount - 1.5) < 0.1);
+    CHECK(std::abs(shades[Light].amount / shades[Left].amount - 0.5) < 0.05);
+}
+
+TEST_CASE("A direction of the sun is the same, whatever the camera saw first", "[.driver]") {
+    // Both end in the first still view. One goes there at once, the other one looks at the pond
+    // first, from 39 degrees farther to the right.
+    constexpr const char* AtOnce = "40 press right 4\n";
+    constexpr const char* FirstThePond = "40 press left 4\n160 press right 4\n";
+    constexpr u64 Then = 260;
+    const Api api = GENERATE(Api::Vulkan, Api::OpenGL);
+    INFO(NameOf(api));
+    const auto draw = [&](const char* buttons, s32 direction) {
+        const auto bench = Start(api, buttons, ChooseOriginal);
+        bench->PlayTo(100);
+        values.sun_shadows = Settings::SunShadows::Normal;
+        values.sun_direction = direction;
+        bench->ApplySettings();
+        const Picture picture = Play(*bench, Then, Then).front();
+        Save(picture, fmt::format("sun-first-{}-{}-{}", buttons == AtOnce ? "isle" : "pond",
+                                  direction, NameOf(api)));
+        return picture;
+    };
+    for (const s32 direction : {30, 200, 330}) {
+        const double off = Changed(draw(AtOnce, direction), draw(FirstThePond, direction), 8);
+        INFO("direction " << direction << ": " << off * 100 << " % differ");
+        CHECK(off < 0.005);
+    }
+    // Automatic is about the camera.
+    const double automatic = Changed(draw(AtOnce, 0), draw(FirstThePond, 0), 8);
+    INFO("automatic: " << automatic * 100 << " % differ");
+    CHECK(automatic > 0.02);
 }
 
 TEST_CASE("Original after Enhanced is as before", "[.driver]") {
