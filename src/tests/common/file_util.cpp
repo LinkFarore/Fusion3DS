@@ -76,30 +76,30 @@ TEST_CASE("A file is replaced as a whole or not at all", "[common]") {
     both.insert(both.end(), rest.begin(), rest.end());
 
     // Nothing was there
-    CHECK(FileUtil::ReplaceFile(path, {old}));
+    CHECK(FileUtil::ReplaceWhole(path, {old}));
     CHECK(ReadAll(path) == old);
     CHECK_FALSE(fs::exists(beside));
 
     SECTION("The new one takes its place") {
-        CHECK(FileUtil::ReplaceFile(path, {front, {}, rest}));
+        CHECK(FileUtil::ReplaceWhole(path, {front, {}, rest}));
         CHECK((ReadAll(path) == both)); // In brackets, so that Catch does not print it all
         CHECK_FALSE(fs::exists(beside));
     }
     SECTION("What an ended program has left does not matter") {
         FileUtil::IOFile{beside, "wb"}.WriteBytes(both.data(), both.size());
-        CHECK(FileUtil::ReplaceFile(path, {front}));
+        CHECK(FileUtil::ReplaceWhole(path, {front}));
         CHECK(ReadAll(path) == front);
         CHECK_FALSE(fs::exists(beside));
     }
     SECTION("It cannot be opened") {
         fs::create_directory(beside);
-        CHECK_FALSE(FileUtil::ReplaceFile(path, {front, rest}));
+        CHECK_FALSE(FileUtil::ReplaceWhole(path, {front, rest}));
         CHECK(ReadAll(path) == old);
     }
     SECTION("It cannot take the place") {
         fs::remove(path);
         fs::create_directories(fs::path{path} / "full");
-        CHECK_FALSE(FileUtil::ReplaceFile(path, {front, rest}));
+        CHECK_FALSE(FileUtil::ReplaceWhole(path, {front, rest}));
         CHECK(fs::exists(fs::path{path} / "full"));
         CHECK_FALSE(fs::exists(beside));
     }
@@ -107,11 +107,11 @@ TEST_CASE("A file is replaced as a whole or not at all", "[common]") {
     SECTION("The drive is full") {
         // Everything can be written to this, but nothing arrives.
         fs::create_symlink("/dev/full", beside);
-        CHECK_FALSE(FileUtil::ReplaceFile(path, {front}));
+        CHECK_FALSE(FileUtil::ReplaceWhole(path, {front}));
         CHECK(ReadAll(path) == old);
         CHECK_FALSE(fs::is_symlink(beside));
         fs::create_symlink("/dev/full", beside);
-        CHECK_FALSE(FileUtil::ReplaceFile(path, {front, rest}));
+        CHECK_FALSE(FileUtil::ReplaceWhole(path, {front, rest}));
         CHECK(ReadAll(path) == old);
         CHECK_FALSE(fs::is_symlink(beside));
     }
@@ -123,7 +123,7 @@ TEST_CASE("A program that is killed while it replaces a file leaves a whole one"
     const OwnFolder folder;
     const std::string path = (folder.path / "state.cst").generic_string();
     constexpr std::size_t Size = 8 * 1024 * 1024;
-    REQUIRE(FileUtil::ReplaceFile(path, {std::vector<u8>(Size, 0)}));
+    REQUIRE(FileUtil::ReplaceWhole(path, {std::vector<u8>(Size, 0)}));
 
     std::mt19937 random{1};
     for (int turn = 0; turn < 30; ++turn) {
@@ -134,7 +134,7 @@ TEST_CASE("A program that is killed while it replaces a file leaves a whole one"
             std::vector<u8> data(Size);
             for (u8 value = 0;; ++value) {
                 std::ranges::fill(data, value);
-                static_cast<void>(FileUtil::ReplaceFile(path, {data}));
+                static_cast<void>(FileUtil::ReplaceWhole(path, {data}));
             }
         }
         std::this_thread::sleep_for(std::chrono::microseconds{random() % 60'000});

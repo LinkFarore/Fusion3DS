@@ -474,7 +474,7 @@ static bool HoldsParts(const std::string& path, std::initializer_list<std::span<
     return true;
 }
 
-bool ReplaceFile(const std::string& path, std::initializer_list<std::span<const u8>> parts) {
+bool ReplaceWhole(const std::string& path, std::initializer_list<std::span<const u8>> parts) {
 #if defined(ANDROID) && !defined(HAVE_LIBRETRO_VFS)
     if (!AndroidUtils::CanUseRawFS()) {
         // It is not known what such a folder does when a file is renamed to one that is there.

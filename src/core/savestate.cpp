@@ -60,7 +60,7 @@ static std::string WriteError([[maybe_unused]] bool slot_had_one) {
     const std::string error = "The save state could not be written. The drive may be full.";
 #if defined(ANDROID) && !defined(HAVE_LIBRETRO_VFS)
     if (!AndroidUtils::CanUseRawFS()) {
-        return error; // It is written over the old one there, see ReplaceFile
+        return error; // It is written over the old one there, see ReplaceWhole
     }
 #endif
     return slot_had_one ? error + " The older one in this slot is still there." : error;
@@ -216,7 +216,7 @@ void System::SaveState(u32 slot) const {
     const bool slot_had_one = FileUtil::Exists(path);
     const auto made = std::chrono::steady_clock::now();
     const std::span header_bytes{reinterpret_cast<const u8*>(&header), sizeof(header)};
-    if (!FileUtil::CreateFullPath(path) || !FileUtil::ReplaceFile(path, {header_bytes, buffer})) {
+    if (!FileUtil::CreateFullPath(path) || !FileUtil::ReplaceWhole(path, {header_bytes, buffer})) {
         LOG_ERROR(Core, "Could not write the save state {}", path);
         throw std::runtime_error(WriteError(slot_had_one));
     }

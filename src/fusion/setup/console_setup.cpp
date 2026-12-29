@@ -294,7 +294,7 @@ bool Exchange::Write(const ConsoleData& data) {
         }
         FileUtil::CreateFullPath(path);
         files.emplace_back(path, std::move(old));
-        if (!FileUtil::ReplaceFile(path, {data.files[i]})) {
+        if (!FileUtil::ReplaceWhole(path, {data.files[i]})) {
             return false;
         }
     }
@@ -310,7 +310,7 @@ Exchange::~Exchange() {
             bool is_back;
             if (old) {
                 // It has the same size, so this can work on a full drive, where the first cannot
-                is_back = FileUtil::ReplaceFile(path, {*old}) ||
+                is_back = FileUtil::ReplaceWhole(path, {*old}) ||
                           FileUtil::WriteStringToFile(
                               false, path,
                               std::string_view{reinterpret_cast<const char*>(old->data()),

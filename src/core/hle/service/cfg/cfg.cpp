@@ -1116,7 +1116,7 @@ bool Module::SaveMacAddress() {
     const std::string path =
         fmt::format("{}/mac.txt", FileUtil::GetUserPath(FileUtil::UserPath::SysDataDir));
     const std::span mac{reinterpret_cast<const u8*>(mac_address.data()), mac_address.size()};
-    if (!FileUtil::ReplaceFile(path, {mac})) {
+    if (!FileUtil::ReplaceWhole(path, {mac})) {
         LOG_ERROR(Service_CFG, "Cannot write mac address file");
         return false;
     }
