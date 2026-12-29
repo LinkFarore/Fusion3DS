@@ -15,8 +15,11 @@
 #include <catch2/generators/catch_generators.hpp>
 #include <fmt/format.h>
 #include <nihstro/inline_assembly.h>
+#include "video_core/pica/regs_internal.h"
 #include "video_core/pica/shader_setup.h"
 #include "video_core/pica/shader_unit.h"
+#include "video_core/shader/generator/glsl_shader_gen.h"
+#include "video_core/shader/generator/shader_gen.h"
 #include "video_core/shader/shader_interpreter.h"
 #if CITRA_ARCH(x86_64)
 #include "video_core/shader/shader_jit_x64_compiler.h"
@@ -279,6 +282,29 @@ SHADER_TEST_CASE("DPH", "[video_core][shader]") {
 
     REQUIRE(shader.Run({vec4_one, vec4_one}).x == 4.0f);
     REQUIRE(shader.Run({vec4_zero, vec4_one}).x == 1.0f);
+}
+
+TEST_CASE("The graphics card takes 1 for w in DPH", "[video_core][shader]") {
+    using namespace Pica::Shader::Generator;
+    const auto sh_input1 = SourceRegister::MakeInput(0);
+    const auto sh_input2 = SourceRegister::MakeInput(1);
+    const auto sh_output = DestRegister::MakeOutput(0);
+    const auto setup = CompileShaderSetup({
+        {OpCode::Id::DPH, sh_output, sh_input1, sh_input2},
+        {OpCode::Id::END},
+    });
+    auto regs = std::make_unique<Pica::RegsInternal>();
+    regs->vs.output_mask.Assign(1);
+    regs->rasterizer.vs_output_total.Assign(1);
+    const PicaVSConfig config{*regs, *setup};
+    ExtraVSConfig extra{};
+    extra.separable_shader = true;
+    for (const bool accurate : {false, true}) {
+        CAPTURE(accurate);
+        extra.sanitize_mul = accurate;
+        const std::string code = GLSL::GenerateVertexShader(*setup, config, extra);
+        REQUIRE(code.find(".xyz, 1.0)") != std::string::npos);
+    }
 }
 
 SHADER_TEST_CASE("LG2", "[video_core][shader]") {
