@@ -36,8 +36,6 @@ add_executable(tests
     fusion/slow_game.cpp
     fusion/sun.cpp
     fusion/picture_compare.h
-    fusion/screen_look.cpp
-    fusion/screen_look_drawing.cpp
     fusion/test_scene.cpp
     ../fusion/headless/headless_input.cpp
     ../fusion/headless/headless_input.h
@@ -98,6 +96,7 @@ if ("x86_64" IN_LIST ARCHITECTURE OR "arm64" IN_LIST ARCHITECTURE)
         core/arm/fastinterp.cpp
         core/arm/random_code.h
         fusion/host_float.cpp
+        fusion/recomp_store.cpp
         fusion/recompiled_code.cpp
     )
     target_link_libraries(tests PRIVATE dynarmic)

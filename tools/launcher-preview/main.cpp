@@ -242,6 +242,7 @@ int main(int argc, char** argv) {
             game.program_id % 0x700 == 0 ? QString{} : QStringLiteral("12 h 40 min");
         details.can_recompile = true;
         details.recompiled = game.program_id % 0x200 == 0;
+        details.recompiled_before = game.program_id % 0x400 == 0;
         details.has_update = true;
         details.has_save_data = true;
         return details;

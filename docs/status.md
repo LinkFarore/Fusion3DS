@@ -163,6 +163,11 @@ of pc, or of a base register that is not the lowest one, writes. Known and left:
 FPSCR what went wrong in calculations, a calculation with pc as its destination never changes to Thumb code
 (nor does it on an ARM11), and nothing but the JIT knows big endian memory.
 
+A game that an older version recompiled goes on working, without these repairs. The recompiler writes the
+generation of its code to `recompiled/TITLE_ID.made`, and the page of a game says "Recompile again for the
+newest repairs" when that file is missing or older than `Generation` in `src/fusion/cpu/recomp_abi.h`.
+`tools/checks/recompiler.py` compares that number with the recompiler's own.
+
 ### Recompiled code counts time like the JIT
 
 Azahar's JIT counts what each instruction costs, and one tick for an instruction that its condition skips.

@@ -34,6 +34,10 @@ void SetEnabled(bool enabled);
 /// Whether there is a library to try for a title.
 bool HasLibrary(u64 title_id);
 
+/// Whether a title's library comes from an older recompiler. It still runs, but making it again
+/// brings what was improved since.
+bool IsLibraryOld(u64 title_id);
+
 /// Where a title's library is, whether there is one or not.
 std::string LibraryPath(u64 title_id);
 

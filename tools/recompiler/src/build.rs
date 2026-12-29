@@ -277,6 +277,8 @@ pub fn install(library: &Path, program_id: u64) -> Result<PathBuf, String> {
         .and_then(|_| step_aside(&target))
         .and_then(|()| std::fs::rename(&partial, &target))
         .map_err(|error| format!("could not install {}, {error}", target.display()))?;
+    // hosts read it to suggest a rebuild w/o loading the lib, no reason to fail when it can't be written
+    let _ = std::fs::write(dir.join(format!("{program_id:016X}.made")), format!("{}\n", abi::GENERATION));
     Ok(target)
 }
 

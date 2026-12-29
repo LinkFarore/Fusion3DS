@@ -18,8 +18,9 @@ pub const OLDEST_ABI: u32 = 4;
 /// codegen version, bumped when its code runs way better or does more
 /// 2 checked itself vs memory, 3 did that way faster, 4 ran svcs w/o leaving the code
 /// 5 divided on the host, 6 answers the clock and a mutex itself
+/// 7 pays only for what ran when a branch leaves early, and gives the bits a real cpu gives for nans and rounding
 /// older code still runs, rebuilding gets the goodies, hosts can nag about it
-pub const GENERATION: u32 = 6;
+pub const GENERATION: u32 = 7;
 
 /// why the code handed control back
 pub const EXIT_NONE: u32 = 0;

@@ -55,6 +55,8 @@ struct GameDetails {
     QString play_time; ///< Empty if it was never played
     bool can_recompile = false;
     bool recompiled = false;
+    /// An older recompiler made its code, so recompiling again brings something.
+    bool recompiled_before = false;
     bool has_update = false;
     bool has_dlc = false;
     bool has_save_data = false;

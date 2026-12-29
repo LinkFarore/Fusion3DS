@@ -91,6 +91,11 @@ std::vector<u8> ReadUpdateCode(u64 title_id) {
     return code;
 }
 
+/// Where the recompiler notes which generation of its code a library is.
+std::string MadePath(u64 title_id) {
+    return LibraryDirectory() + fmt::format("{:016X}.made", title_id);
+}
+
 } // namespace
 
 std::string LibraryDirectory() {
@@ -122,6 +127,16 @@ bool HasLibrary(u64 title_id) {
     return FileUtil::Exists(Direct(LibraryPath(title_id)));
 }
 
+bool IsLibraryOld(u64 title_id) {
+    if (!HasLibrary(title_id)) {
+        return false;
+    }
+    // The recompiler leaves this small file next to the library since generation 7
+    std::string text;
+    FileUtil::ReadFileToString(true, Direct(MadePath(title_id)), text);
+    return std::strtoul(text.c_str(), nullptr, 10) < Generation;
+}
+
 std::string LibraryPath(u64 title_id) {
     std::scoped_lock lock{store_mutex};
     return PathFor(title_id);
@@ -131,7 +146,11 @@ bool DeleteLibrary(u64 title_id) {
     std::scoped_lock lock{store_mutex};
     const std::string path = PathFor(title_id);
     DeleteReplaced(path);
-    return DeleteUnused(path);
+    if (!DeleteUnused(path)) {
+        return false;
+    }
+    DeleteUnused(MadePath(title_id));
+    return true;
 }
 
 bool ShouldRun(u64 title_id, Loader::AppLoader& loader) {

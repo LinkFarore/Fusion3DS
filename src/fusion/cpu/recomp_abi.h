@@ -15,6 +15,10 @@
 namespace Fusion::Recomp {
 
 constexpr uint32_t AbiVersion = 8;
+
+/// What the recompiler's code does by now (recomp_abi::GENERATION). Older code still runs, and
+/// recompiling the game again brings what was added.
+constexpr uint32_t Generation = 7;
 constexpr uint32_t TrailLength = 64;
 /// Marks an entry that runs handwritten code, which has no guest code to check.
 constexpr uint32_t NoOrigin = 0xFFFFFFFF;

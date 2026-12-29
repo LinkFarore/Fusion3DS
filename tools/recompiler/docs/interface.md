@@ -70,7 +70,11 @@ and 4 give nothing back and count calls in `depth`, and for 4 never call
 
 `recomp_generation` goes up when the generated code gets much faster or does
 more. Generation 3 added `recomp_origins`, generation 4, made for version 5
-of the interface, runs svcs in place, and generation 5 divides on the host.
+of the interface, runs svcs in place, generation 5 divides on the host, and
+generation 7 pays only for the instructions that ran and gives the same bits
+as an ARM11 for NaNs and rounding. `3dsrecomp build --install` also writes the
+number to `TITLE_ID.made` next to the library, for hosts that do not want to
+load it only to ask.
 A library of an older generation, or one without the symbol, still runs.
 Building it again brings the improvements, which a host can suggest. In Rust,
 `Library::generation` reads it, 0 when it is missing, and

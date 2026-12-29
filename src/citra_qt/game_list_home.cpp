@@ -263,6 +263,7 @@ GameDetails GameList::LookUpDetails(const Game& game) const {
     };
     details.can_recompile = true;
     details.recompiled = Fusion::Recomp::HasLibrary(program_id);
+    details.recompiled_before = Fusion::Recomp::IsLibraryOld(program_id);
     details.has_update = installed(program_id | 0xE00000000);
     details.has_dlc = installed(program_id | 0x8C00000000);
     details.has_save_data = FileUtil::Exists(FileSys::ArchiveSource_SDSaveData::GetSaveDataPathFor(
