@@ -3,6 +3,7 @@
 // Refer to the LICENSE.txt file included.
 
 #include <chrono>
+#include <memory>
 #include <optional>
 #include <thread>
 #include <catch2/catch_approx.hpp>
@@ -176,7 +177,9 @@ TEST_CASE("A slow game", "[fusion][slow_game]") {
 TEST_CASE("The ten seconds that PerfStats hands out", "[fusion][slow_game]") {
     // In real time, because PerfStats looks at the clock itself
     using Clock = PerfStats::Clock;
-    PerfStats stats{0};
+    // It keeps an hour of frame times, more than the stack of Windows' first thread can take.
+    const auto on_heap = std::make_unique<PerfStats>(0);
+    PerfStats& stats = *on_heap;
     int frames = 0;
     const auto play = [&] {
         stats.BeginSystemFrame();
