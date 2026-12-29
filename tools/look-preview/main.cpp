@@ -4,7 +4,8 @@
 
 // Starts Fusion3DS with a user folder of its own and goes through the pages with the look of the
 // screen by itself: saves pictures of them, and checks what is shown and written. Then it does the
-// same with the settings while a program ends or starts another one, and takes all settings back.
+// same with the buttons "Original" and "Enhanced", and with the settings while a program ends or
+// starts another one, and takes all settings back.
 //   fusion_look_preview <new folder> [--themes id,id] [--size 1280x720] [--api 2]
 //                       [--programs one.cxi,two.cxi,none.3dsx]
 // With the theme "none", it is the program without the home screen.
@@ -30,6 +31,8 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QKeyEvent>
+#include <QLabel>
+#include <QLayout>
 #include <QListWidget>
 #include <QMainWindow>
 #include <QPixmap>
@@ -42,6 +45,7 @@
 #include <fmt/format.h>
 #include "citra_qt/loading_screen.h"
 #include "citra_qt/screen_look.h"
+#include "citra_qt/uisettings.h"
 #include "common/detached_tasks.h"
 #include "common/settings.h"
 #include "core/core.h"
@@ -49,6 +53,7 @@
 #include "driver.h"
 #include "fusion/gfx/screen_look.h"
 #include "fusion/launcher/home_screen.h"
+#include "fusion/presets/presets.h"
 
 using namespace std::chrono_literals;
 using namespace Driver;
@@ -710,6 +715,163 @@ void GoThroughSettings() {
     Stop();
 }
 
+/// The buttons "Original" and "Enhanced" in the settings
+void GoThroughPresets() {
+    using namespace Fusion::Presets;
+    using Settings::AntiAliasingMethod;
+    auto& values = Settings::values;
+    const QString all = ConfigFile("qt-config.ini");
+    const auto press = [](const char* name) {
+        Do([name] { Visible<QPushButton>(QLatin1String(name))->click(); });
+    };
+    const auto note = [] {
+        const auto* const label = Visible<QLabel>(QStringLiteral("preset_note"));
+        return label ? label->text() : QString{};
+    };
+    const auto save = [](const char* name) {
+        Do([] {
+            QWidget* const row = Visible<QWidget>(QStringLiteral("widget_presets"));
+            for (QWidget* up = row; up; up = up->parentWidget()) {
+                if (auto* const area = qobject_cast<QScrollArea*>(up)) {
+                    area->ensureWidgetVisible(row);
+                }
+            }
+        });
+        SaveFront(QLatin1String(name));
+    };
+    /// Presses one of them in the settings, and returns the names of the settings that have changed
+    const auto choose = [&](const char* name, bool accept) {
+        Lines before = ReadFile(all);
+        OpenPage();
+        press(name);
+        ClosePage(accept);
+        const Lines now = ReadFile(all);
+        std::set<std::string> names;
+        before.merge(Lines(now));
+        for (const auto& [line, value] : before) {
+            const auto there = now.find(line);
+            if (there == now.end() || there->second != value) {
+                names.insert(line.substr(0, line.find('\\')));
+            }
+        }
+        return names;
+    };
+    const auto is_set = [](Choice choice, const std::string& what) {
+        Do([&] { Check(Current(Global()) == choice, what); });
+    };
+    const std::set<std::string> six{"Renderer/resolution_factor", "Renderer/smooth_motion",
+                                    "Renderer/smooth_models",     "Renderer/ambient_occlusion",
+                                    "Renderer/rim_light",         "Renderer/sun_shadows"};
+    std::set<std::string> with_watch = six;
+    with_watch.insert("UI/watch_speed");
+
+    Stop();
+    Do([&] {
+        Apply(Original());
+        UISettings::values.watch_speed = false;
+    });
+    OpenPage();
+    ClosePage(true); // Writes them
+    const Lines fresh = ReadFile(all);
+
+    Check(choose("preset_enhanced", false).empty(), "Enhanced and Cancel change nothing");
+    is_set(Choice::Original, "nor in the program");
+    Check(choose("preset_enhanced", true) == with_watch, "Enhanced and OK change the six settings");
+    is_set(Choice::Enhanced, "all is as Enhanced means it");
+    Do([&] {
+        Check(values.resolution_factor.GetValue() >= 2,
+              fmt::format("with {}x", values.resolution_factor.GetValue()));
+        Check(UISettings::values.watch_speed.GetValue(), "and the speed is watched");
+    });
+    Check(choose("preset_original", true) == with_watch, "Original and OK change them, too");
+    is_set(Choice::Original, "all is as Original means it");
+    Check(ReadFile(all) == fresh, "and the file is as before");
+
+    // What stays
+    for (const u32 resolution : {0U, 10U}) {
+        Do([&] { values.resolution_factor = resolution; });
+        choose("preset_enhanced", true);
+        Do([&] {
+            Check(values.resolution_factor.GetValue() == resolution,
+                  resolution == 0 ? "\"Auto\" stays" : "a higher resolution stays");
+        });
+    }
+    choose("preset_original", true);
+
+    // Hardware anti-aliasing, which can have come from Azahar
+    Do([&] { values.antialiasing = AntiAliasingMethod::MSAAx4; });
+    OpenPage();
+    press("preset_original");
+    Do([&] {
+        Check(note().isEmpty(), "Original has nothing to say about anti-aliasing");
+        auto* const row = Visible<QWidget>(QStringLiteral("widget_presets"));
+        QWidget* const box = row->parentWidget();
+        const int width = box->minimumSizeHint().width();
+        row->hide();
+        box->layout()->activate();
+        Check(box->minimumSizeHint().width() == width, "the buttons do not make the page wider");
+        row->show();
+    });
+    save("presets");
+    press("preset_enhanced");
+    Do([&] {
+        Check(note().contains(QStringLiteral("Hardware anti-aliasing was switched off")),
+              "Enhanced says that it switches off hardware anti-aliasing");
+        auto* const button = Visible<QPushButton>(QStringLiteral("preset_enhanced"));
+        Check(button->toolTip().contains(QStringLiteral("x. ")), button->toolTip().toStdString());
+    });
+    save("presets-antialiasing");
+    ClosePage(true);
+    Do([&] {
+        Check(values.antialiasing.GetValue() == AntiAliasingMethod::None, "and it does so");
+        Check(UISettings::values.watch_speed.GetValue(), "the button pressed last counts");
+    });
+    choose("preset_original", true);
+
+    // While a program with a resolution of its own runs
+    if (options.programs.size() == 3 && OpenPage(options.programs[0])) {
+        Do([] {
+            Check(!Visible<QWidget>(QStringLiteral("widget_presets")),
+                  "the properties of one program do not have the buttons");
+            Choose(Visible<QComboBox>(QStringLiteral("resolution_factor_combobox")),
+                   "3x Native (1200x720)");
+        });
+        ClosePage(true);
+        const Lines own = ReadFile(FileOf(0));
+        Run(0);
+        OpenPage();
+        press("preset_enhanced");
+        Do([&] {
+            Check(note().contains(QStringLiteral("Settings that the running game has for itself")),
+                  "it says that settings of the running game stay");
+        });
+        save("presets-game");
+        ClosePage(true);
+        Do([&] {
+            Check(values.resolution_factor.GetValue(true) == 1 &&
+                      values.resolution_factor.GetValue() == 3,
+                  "the resolution of the running program stays, and that of all others");
+            Check(values.smooth_motion.GetValue() && values.smooth_models.GetValue() &&
+                      Settings::HasSceneEffects(),
+                  "the effects are on, also in the running program");
+        });
+        Stop();
+        Check(OtherChanges(own, ReadFile(FileOf(0))).empty(), "its file has not changed");
+        choose("preset_original", true);
+        is_set(Choice::Original, "Original brings back everything");
+    }
+
+    Do([&] { values.graphics_api = Settings::GraphicsAPI::Software; });
+    OpenPage();
+    Do([] {
+        Check(!Visible<QPushButton>(QStringLiteral("preset_enhanced"))->isEnabled() &&
+                  Visible<QPushButton>(QStringLiteral("preset_original"))->isEnabled(),
+              "the software renderer has no Enhanced");
+    });
+    ClosePage(false);
+    Do([] { Settings::values.graphics_api = static_cast<Settings::GraphicsAPI>(options.api); });
+}
+
 /// Ends the program by "Reset All Settings". main() looks whether the files are gone.
 void ResetSettings() {
     if (!OpenPage()) {
@@ -736,6 +898,7 @@ void GoThroughAll() {
         GoBesideGames();
         GoThroughSettings();
     }
+    GoThroughPresets();
     ResetSettings();
 }
 

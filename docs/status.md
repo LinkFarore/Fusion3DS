@@ -317,20 +317,28 @@ The pages themselves are not built yet, so for now nothing opens.
 
 ### Original and Enhanced
 
-`src/fusion/presets/presets.*` has two sets of picture settings for the computer. Nothing offers them yet.
+`src/fusion/presets/presets.*` has two sets of picture settings for the computer. Two buttons at the top of
+Settings > Graphics > Enhancements choose one. They only change what is selected below them, so nothing is
+kept before "OK", and each setting can still be changed on its own. Neither is there for a single game, and
+Enhanced is off with the Software renderer.
+
 Original is what a new player has: 1x, and Smooth Motion, Smooth Models, Ambient Occlusion, Rim Light and
 Sun Shadows off. Enhanced turns the five on, the last three with Normal, and raises the resolution to what
 fits the screen: 2x at least and, by the kind of graphics card, 6x at most. It never lowers the resolution
 that is set, "Auto" stays, and hardware anti-aliasing goes off, because the light and shadow effects do not
-work with it. A game with settings of its own keeps them. The limits of the resolution are guesses. Only an
-RTX 4070 Ti was measured, at 3x and 4x.
+work with it, which the page then says. A game with settings of its own keeps them. The limits of the
+resolution are guesses. Only an RTX 4070 Ti was measured, at 3x and 4x.
+
+The kind of card comes from Vulkan, also with OpenGL, whose name for the card is looked for among those that
+Vulkan lists (`CardOf`). If it is not there, the limit is 3x. The log has a line with the result, such as
+`Enhanced: 4x for 2560x1440 on "NVIDIA GeForce RTX 4070 Ti"`.
 
 `slow_game.*` beside it finds out that a game stays slow, for the computer and Android alike. It takes the
 sums of ten seconds that the log has as "Speed". Three in a row below 90 % of the speed limit are a slow
 game, after a first minute that does not count. The time that a game waits for graphics pipelines is taken
 off, but only Vulkan can tell it. With a limit above 100 %, a game that reaches 90 % of normal speed is not
-slow. It cannot tell whether the effects are to blame. Nothing asks it yet, and `watch_speed` in
-`qt-config.ini`, which decides whether to ask, stays false.
+slow. It cannot tell whether the effects are to blame. Nothing asks it yet. `watch_speed` in
+`qt-config.ini`, which decides whether to ask, is true once Enhanced was chosen last.
 
 ## Pictures between the game's pictures
 

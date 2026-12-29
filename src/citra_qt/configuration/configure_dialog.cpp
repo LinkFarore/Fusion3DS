@@ -31,7 +31,7 @@
 
 ConfigureDialog::ConfigureDialog(QWidget* parent, HotkeyRegistry& registry_, Core::System& system_,
                                  QString gl_renderer, std::span<const QString> physical_devices,
-                                 bool enable_web_config)
+                                 u32 enhanced_scale, bool enable_web_config)
     : QDialog(parent), ui{std::make_unique<Ui::ConfigureDialog>()}, registry{registry_},
       system{system_}, is_powered_on{system.IsPoweredOn()},
       general_tab{std::make_unique<ConfigureGeneral>(this)},
@@ -68,6 +68,7 @@ ConfigureDialog::ConfigureDialog(QWidget* parent, HotkeyRegistry& registry_, Cor
     ui->tabWidget->addTab(ConfigurationShared::Scrollable(web_tab.get()), tr("Network"));
     ui->tabWidget->addTab(ConfigurationShared::Scrollable(ui_tab.get()), tr("UI"));
 
+    enhancements_tab->SetEnhancedScale(enhanced_scale);
     hotkeys_tab->Populate(registry);
     hotkeys_controller_tab->Populate(registry);
     PopulateSelectionList();

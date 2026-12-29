@@ -6,6 +6,7 @@
 
 #include <vector>
 #include <QString>
+#include "fusion/presets/presets.h"
 
 #ifdef ENABLE_OPENGL
 /// Returns the name of the OpenGL renderer.
@@ -14,5 +15,5 @@ QString GetOpenGLRenderer();
 
 #ifdef ENABLE_VULKAN
 /// Returns a list of all available vulkan GPUs.
-std::vector<QString> GetVulkanPhysicalDevices();
+std::vector<Fusion::Presets::Device> GetVulkanPhysicalDevices();
 #endif

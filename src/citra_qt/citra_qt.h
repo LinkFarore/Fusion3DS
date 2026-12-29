@@ -425,6 +425,7 @@ private:
     bool ShowFirstSteps(std::optional<Fusion::Guide::Page> only = {});
     /// The graphics card that draws the games with the settings as they are
     Fusion::Presets::Card GraphicsCard();
+    Fusion::Presets::Device GraphicsDevice() const;
     /// The resolution of Enhanced on this computer
     u32 EnhancedScale();
     /// Uses the settings that are in the file after `change`.
@@ -523,7 +524,7 @@ private:
 
     QString gl_renderer;
     /// Asked for in the background, because creating a Vulkan instance can take over a second
-    QFuture<std::vector<QString>> physical_devices;
+    QFuture<std::vector<Fusion::Presets::Device>> physical_devices;
     std::vector<QString> GetPhysicalDevices() const;
 
     // Debugger panes

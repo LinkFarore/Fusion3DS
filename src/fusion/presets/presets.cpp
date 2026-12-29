@@ -3,6 +3,8 @@
 // Refer to the LICENSE.txt file included.
 
 #include <algorithm>
+#include <array>
+#include "common/string_util.h"
 #include "core/3ds.h"
 #include "fusion/presets/presets.h"
 
@@ -46,6 +48,42 @@ void SetForThisGame(auto& setting, const auto& value) {
 }
 
 } // Anonymous namespace
+
+Card CardOf(std::string_view renderer, std::span<const Device> devices) {
+    const std::string text = Common::ToLower(std::string{renderer});
+    std::size_t longest = 0; // "RTX 4070" is also in the name of the "RTX 4070 Ti"
+    Card card = Card::Unknown;
+    for (const Device& device : devices) {
+        // On Linux the driver follows in brackets, and OpenGL has another one
+        const std::string name = Common::ToLower(device.name.substr(0, device.name.find(" (")));
+        if (name.size() > longest && text.find(name) != std::string::npos) {
+            longest = name.size();
+            card = device.card;
+        }
+    }
+    if (longest != 0) {
+        return card;
+    }
+    // Without Vulkan, or with a name of its own
+    struct Known {
+        const char* part;
+        Card card;
+    };
+    constexpr std::array known{
+        Known{"llvmpipe", Card::Software},
+        Known{"softpipe", Card::Software},
+        Known{"swiftshader", Card::Software},
+        Known{"gdi generic", Card::Software},
+        Known{"microsoft basic render", Card::Software},
+        Known{"apple", Card::Apple},
+        // Old ones by Intel, "Intel(R) HD Graphics 4600"
+        Known{"hd graphics", Card::Integrated},
+        Known{"iris", Card::Integrated},
+    };
+    const auto found = std::ranges::find_if(
+        known, [&](const Known& entry) { return text.find(entry.part) != std::string::npos; });
+    return found == known.end() ? Card::Unknown : found->card;
+}
 
 u32 ScaleFor(u32 width, u32 height, Card card) {
     // The top screen, which is the wider one. A screen that stands upright counts as a wide one.

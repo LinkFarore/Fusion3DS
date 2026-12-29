@@ -9,6 +9,7 @@
 #include "citra_qt/configuration/configure_enhancements.h"
 #include "citra_qt/popups.h"
 #include "citra_qt/screen_look.h"
+#include "citra_qt/uisettings.h"
 #include "common/settings.h"
 #include "ui_configure_enhancements.h"
 #ifdef ENABLE_OPENGL
@@ -30,7 +31,12 @@ ConfigureEnhancements::ConfigureEnhancements(QWidget* parent)
     UpdateShaderVisibility(graphics_api);
     ui->screen_look_combobox->setEnabled(hardware_graphics);
     ui->screen_look_adjust->setEnabled(hardware_graphics);
+    ui->preset_enhanced->setEnabled(hardware_graphics); // The effects need a graphics card
 
+    connect(ui->preset_original, &QPushButton::clicked, this,
+            [this] { ChoosePreset(Fusion::Presets::Choice::Original); });
+    connect(ui->preset_enhanced, &QPushButton::clicked, this,
+            [this] { ChoosePreset(Fusion::Presets::Choice::Enhanced); });
     connect(ui->screen_look_combobox, &QComboBox::currentIndexChanged, this,
             &ConfigureEnhancements::DescribeScreenLook);
     connect(ui->screen_look_combobox, &QComboBox::activated, this,
@@ -68,6 +74,7 @@ ConfigureEnhancements::ConfigureEnhancements(QWidget* parent)
 ConfigureEnhancements::~ConfigureEnhancements() = default;
 
 void ConfigureEnhancements::SetConfiguration() {
+    ShowPresetNote({});
 
     if (!Settings::IsConfiguringGlobal()) {
         ConfigurationShared::SetPerGameSetting(ui->resolution_factor_combobox,
@@ -188,6 +195,72 @@ void ConfigureEnhancements::RetranslateUI() {
     ui->retranslateUi(this);
     ScreenLooks::Retranslate(*ui->screen_look_combobox);
     DescribeScreenLook();
+    DescribePresets();
+}
+
+void ConfigureEnhancements::SetEnhancedScale(u32 scale) {
+    enhanced_scale = scale;
+    DescribePresets();
+}
+
+void ConfigureEnhancements::DescribePresets() {
+    ui->preset_enhanced->setToolTip(
+        tr("Turns on Smooth Motion, Smooth Models, Ambient Occlusion, Rim Light and Sun Shadows, "
+           "and raises the resolution to %1x. A higher one stays, and so does \"Auto\".")
+            .arg(enhanced_scale));
+}
+
+void ConfigureEnhancements::ShowPresetNote(const QString& text) {
+    ui->preset_note->setText(text);
+    ui->preset_note->setVisible(!text.isEmpty());
+}
+
+void ConfigureEnhancements::ChoosePreset(Fusion::Presets::Choice choice) {
+    using namespace Fusion::Presets;
+    const auto& values = Settings::values;
+    const bool enhanced = choice == Choice::Enhanced;
+    const auto resolution = static_cast<u32>(ui->resolution_factor_combobox->currentIndex());
+    const Values wanted = enhanced ? Enhanced(enhanced_scale, resolution) : Original();
+
+    // What the running game has for itself is not what is set for all games
+    bool all = true;
+    const auto select = [&all](const auto& setting, QComboBox* list, auto value) {
+        if (setting.UsingGlobal()) {
+            list->setCurrentIndex(static_cast<int>(value));
+        } else {
+            all = false;
+        }
+    };
+    const auto check = [&all](const auto& setting, QCheckBox* box, bool value) {
+        if (setting.UsingGlobal()) {
+            box->setChecked(value);
+        } else {
+            all = false;
+        }
+    };
+    select(values.resolution_factor, ui->resolution_factor_combobox, wanted.resolution);
+    check(values.smooth_motion, ui->smooth_motion, wanted.smooth_motion);
+    check(values.smooth_models, ui->smooth_models, wanted.smooth_models);
+    select(values.ambient_occlusion, ui->ambient_occlusion_combobox, wanted.ambient_occlusion);
+    select(values.rim_light, ui->rim_light_combobox, wanted.rim_light);
+    select(values.sun_shadows, ui->sun_shadows_combobox, wanted.sun_shadows);
+
+    QStringList notes;
+    const auto method =
+        static_cast<Settings::AntiAliasingMethod>(ui->antialiasing_combobox->currentIndex());
+    if (enhanced && values.antialiasing.UsingGlobal() &&
+        Settings::GetAntiAliasingSampleCount(method) > 1) {
+        ui->antialiasing_combobox->setCurrentIndex(
+            static_cast<int>(Settings::AntiAliasingMethod::None));
+        notes += tr("Hardware anti-aliasing was switched off, because the light and shadow effects "
+                    "do not work with it.");
+    }
+    if (!all) {
+        notes += tr("Settings that the running game has for itself stay as they are. To change all "
+                    "of them, do this without a game.");
+    }
+    ShowPresetNote(notes.join(QLatin1Char('\n')));
+    chosen_preset = choice;
 }
 
 Fusion::Look::ScreenLook ConfigureEnhancements::ChosenScreenLook() const {
@@ -271,6 +344,9 @@ void ConfigureEnhancements::ApplyConfiguration() {
                                              smooth_motion);
     ConfigurationShared::ApplyPerGameSetting(&Settings::values.smooth_models, ui->smooth_models,
                                              smooth_models);
+    if (const auto choice = std::exchange(chosen_preset, {})) {
+        UISettings::values.watch_speed = *choice == Fusion::Presets::Choice::Enhanced;
+    }
 }
 
 void ConfigureEnhancements::SetupPerGameUI() {
@@ -305,6 +381,7 @@ void ConfigureEnhancements::SetupPerGameUI() {
     ui->mono_rendering_eye->setEnabled(false);
 
     ui->widget_shader->setVisible(false);
+    ui->widget_presets->setVisible(false);
 
     ConfigurationShared::SetColoredTristate(ui->toggle_linear_filter, Settings::values.filter_mode,
                                             linear_filter);

@@ -4,6 +4,9 @@
 
 #pragma once
 
+#include <span>
+#include <string>
+#include <string_view>
 #include "common/common_types.h"
 #include "common/settings.h"
 
@@ -32,6 +35,16 @@ enum class Card {
     Dedicated,
     Apple,
 };
+
+/// A graphics card as Vulkan lists it
+struct Device {
+    std::string name;
+    Card card = Card::Unknown;
+};
+
+/// The card that OpenGL draws with. `renderer` is its text for GL_RENDERER. On a laptop with two
+/// cards that can be either of them, so it is looked for by its name.
+Card CardOf(std::string_view renderer, std::span<const Device> devices);
 
 enum class Choice {
     Original,

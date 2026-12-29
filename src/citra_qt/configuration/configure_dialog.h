@@ -8,6 +8,7 @@
 #include <span>
 #include <QDialog>
 #include <QString>
+#include "common/common_types.h"
 
 class HotkeyRegistry;
 
@@ -40,7 +41,7 @@ class ConfigureDialog : public QDialog {
 public:
     explicit ConfigureDialog(QWidget* parent, HotkeyRegistry& registry, Core::System& system,
                              QString gl_renderer, std::span<const QString> physical_devices,
-                             bool enable_web_config = true);
+                             u32 enhanced_scale, bool enable_web_config = true);
     ~ConfigureDialog() override;
 
     void ApplyConfiguration();

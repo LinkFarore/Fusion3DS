@@ -3,6 +3,7 @@
 // Refer to the LICENSE.txt file included.
 
 #include <clocale>
+#include <cmath>
 #include <format>
 #include <iostream>
 #include <memory>
@@ -1683,17 +1684,45 @@ bool GMainWindow::LoadROM(const QString& filename) {
 }
 
 std::vector<QString> GMainWindow::GetPhysicalDevices() const {
-    return physical_devices.isValid() ? physical_devices.result() : std::vector<QString>{};
+    std::vector<QString> names;
+    if (physical_devices.isValid()) {
+        for (const Fusion::Presets::Device& device : physical_devices.result()) {
+            names.push_back(QString::fromStdString(device.name));
+        }
+    }
+    return names;
+}
+
+Fusion::Presets::Device GMainWindow::GraphicsDevice() const {
+    using Fusion::Presets::Device;
+    const auto devices =
+        physical_devices.isValid() ? physical_devices.result() : std::vector<Device>{};
+    switch (Settings::GetWorkingGraphicsAPI()) {
+    case Settings::GraphicsAPI::Software:
+        return {"the processor", Fusion::Presets::Card::Software};
+    case Settings::GraphicsAPI::Vulkan: {
+        const u32 number = Settings::values.physical_device.GetValue();
+        return number < devices.size() ? devices[number] : Device{};
+    }
+    default:
+        const std::string renderer = gl_renderer.toStdString();
+        return {renderer, Fusion::Presets::CardOf(renderer, devices)};
+    }
 }
 
 Fusion::Presets::Card GMainWindow::GraphicsCard() {
-    return Fusion::Presets::Card::Unknown;
+    return GraphicsDevice().card;
 }
 
 u32 GMainWindow::EnhancedScale() {
-    const QSizeF size = QSizeF(screen()->size()) * screen()->devicePixelRatio();
-    return Fusion::Presets::ScaleFor(static_cast<u32>(size.width()),
-                                     static_cast<u32>(size.height()), GraphicsCard());
+    // The size is in points and has been rounded
+    const double ratio = screen()->devicePixelRatio();
+    const auto width = static_cast<u32>(std::lround(screen()->size().width() * ratio));
+    const auto height = static_cast<u32>(std::lround(screen()->size().height() * ratio));
+    const Fusion::Presets::Device device = GraphicsDevice();
+    const u32 scale = Fusion::Presets::ScaleFor(width, height, device.card);
+    LOG_INFO(Frontend, "Enhanced: {}x for {}x{} on \"{}\"", scale, width, height, device.name);
+    return scale;
 }
 
 void GMainWindow::BootGame(const QString& filename) {
@@ -3697,7 +3726,7 @@ void GMainWindow::OnConfigure() {
     Settings::SetConfiguringGlobal(true);
     const std::vector<QString> devices = GetPhysicalDevices();
     ConfigureDialog configureDialog(this, hotkey_registry, system, gl_renderer, devices,
-                                    !multiplayer_state->IsHostingPublicRoom());
+                                    EnhancedScale(), !multiplayer_state->IsHostingPublicRoom());
     connect(&configureDialog, &ConfigureDialog::LanguageChanged, this,
             &GMainWindow::OnLanguageChanged);
     auto old_theme = UISettings::values.theme;
