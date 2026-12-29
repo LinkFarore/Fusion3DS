@@ -200,17 +200,21 @@ class SystemFilesFragment : Fragment() {
             )
 
             CoroutineScope(Dispatchers.IO).launch {
+                // Fusion3DS: looking at all titles takes long, and is of no use without the keys
                 val missing = NativeLibrary.whySystemFilesCannotBeSetUp(false)
+                if (missing.isNotEmpty()) {
+                    withContext(Dispatchers.Main) {
+                        progressDialog?.dismiss()
+                        showMissing(missing)
+                    }
+                    return@launch
+                }
                 val setupState = setupStateCached ?: NativeLibrary.areSystemTitlesInstalled().also {
                     setupStateCached = it
                 }
 
                 withContext(Dispatchers.Main) {
                     progressDialog?.dismiss()
-                    if (missing.isNotEmpty()) {
-                        showMissing(missing)
-                        return@withContext
-                    }
 
                     inputBinding.editTextInput.setText(textInputValue)
                     inputBinding.editTextInput.doOnTextChanged { text, _, _, _ ->
