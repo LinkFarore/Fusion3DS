@@ -198,6 +198,26 @@ TEST_CASE("A save that fails leaves the old state", "[core]") {
     CHECK(console.Run() == Status::Success);
 }
 
+TEST_CASE("The speed after a save state was loaded", "[core]") {
+    using namespace std::chrono_literals;
+
+    Console console;
+    auto& system = console.system;
+    REQUIRE(console.Run() == Status::Success);
+    const auto saved_at = system.CoreTiming().GetGlobalTimeUs();
+    REQUIRE(console.Do(System::Signal::Save) == Status::Success);
+    while (system.CoreTiming().GetGlobalTimeUs() < saved_at + 3s) {
+        REQUIRE(console.Run() == Status::Success);
+    }
+    static_cast<void>(system.GetAndResetPerfStats());
+
+    // The clock goes back by three seconds, but the game never runs backwards.
+    REQUIRE(console.Do(System::Signal::Load) == Status::Success);
+    REQUIRE(console.Run() == Status::Success);
+    REQUIRE(system.CoreTiming().GetGlobalTimeUs() < saved_at + 2s);
+    CHECK(system.GetAndResetPerfStats().emulation_speed > 0.0);
+}
+
 TEST_CASE("A window can look at the console while save states are loaded", "[core]") {
     Console console;
     auto& system = console.system;

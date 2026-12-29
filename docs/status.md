@@ -511,6 +511,8 @@ did the same in the desktop app with Vulkan, OpenGL and the Software renderer, a
   `src/tests/common/file_util.cpp` kills a program 30 times while it writes, and gives it a full drive.
 - A new state has a checksum. If any bit of its data changed, it is refused and the game goes on. States of the
   same build without one load as before. A file that says it needs more than 1 GB unpacked is refused, too.
+- Right after loading a state the speed could show a negative number, or one that was much too high. Now it is
+  measured anew from the state on.
 - Known limit: on Android, if the app may use its folder only through the system's file picker, a state is still
   written in place of the old one.
 - Known limit: homebrew without a title ID, such as most `.3dsx` files, can save states on the desktop, but the

@@ -1119,6 +1119,9 @@ void System::serialize(Archive& ar, const unsigned int file_version) {
                 }
             }
         }
+
+        // The clock is that of the state now. Without this, the speed was negative for a moment.
+        perf_stats->Restart(timing->GetGlobalTimeUs());
     } else {
         u32 cheats_pid = cheat_engine.GetConnectedPID();
         ar & cheats_pid;

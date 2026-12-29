@@ -140,18 +140,19 @@ void PerfStats::EndSystemFrame() {
     LogSpeed(frame_end, frame_time);
 }
 
+void PerfStats::ResetSums(Clock::time_point now) {
+    sums = {.start = now,
+            .present_time_ns = present_time_ns.load(),
+            .presents_timed = presents_timed.load(),
+            .pipelines = pipelines_made.load(),
+            .pipeline_time_us = pipeline_time_us.load()};
+    static_cast<void>(Fusion::Readbacks::Take(0));
+}
+
 void PerfStats::LogSpeed(Clock::time_point now, Clock::duration frame_time) {
-    const auto reset = [this, now] {
-        sums = {.start = now,
-                .present_time_ns = present_time_ns.load(),
-                .presents_timed = presents_timed.load(),
-                .pipelines = pipelines_made.load(),
-                .pipeline_time_us = pipeline_time_us.load()};
-        static_cast<void>(Fusion::Readbacks::Take(0));
-    };
     // The emulation was paused, or has just started.
     if (previous_frame_length > 2s || current_index <= IgnoreFrames) {
-        reset();
+        ResetSums(now);
         return;
     }
 
@@ -193,7 +194,7 @@ void PerfStats::LogSpeed(Clock::time_point now, Clock::duration frame_time) {
     if (!readbacks.causes.empty()) {
         LOG_INFO(Core, "Readbacks per refresh: {}", readbacks.causes);
     }
-    reset();
+    ResetSums(now);
 }
 
 void PerfStats::EndGameFrame() {
@@ -270,9 +271,14 @@ PerfStats::Results PerfStats::GetAndResetStats(microseconds current_system_time_
     last_stats.artic_transmitted = static_cast<double>(artic_transmitted) / interval;
     last_stats.artic_events.raw = artic_events.raw | prev_artic_event.raw;
 
-    // Reset counters
+    ResetCounters(now, current_system_time_us);
+
+    return last_stats;
+}
+
+void PerfStats::ResetCounters(Clock::time_point now, microseconds system_time_us) {
     reset_point = now;
-    reset_point_system_us = current_system_time_us;
+    reset_point_system_us = system_time_us;
     accumulated_frametime = Clock::duration::zero();
     system_frames = 0;
     accumulated_svc_time = Clock::duration::zero();
@@ -282,8 +288,16 @@ PerfStats::Results PerfStats::GetAndResetStats(microseconds current_system_time_
     game_frames = 0;
     artic_transmitted = 0;
     prev_artic_event.raw &= artic_events.raw;
+}
 
-    return last_stats;
+void PerfStats::Restart(microseconds system_time_us) {
+    std::scoped_lock lock{object_mutex};
+
+    const auto now = Clock::now();
+    ResetCounters(now, system_time_us);
+    previous_frame_end = now;
+    frame_begin = now;
+    ResetSums(now);
 }
 
 PerfStats::Results PerfStats::GetLastStats() {
