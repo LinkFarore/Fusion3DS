@@ -1024,8 +1024,11 @@ std::vector<Picture> PlayIsle(const std::function<bool()>& choice, bool is_enhan
 void CheckSame(const std::vector<Picture>& pictures, const std::vector<Picture>& card) {
     REQUIRE(pictures.size() == card.size());
     for (std::size_t i = 0; i < card.size(); ++i) {
-        INFO("Picture " << i << ": " << Compare(pictures[i], card[i]).Text());
-        CHECK(pictures[i] == card[i]);
+        // Both have the same positions, but an RTX 4070 Ti rounded the color of one pixel in a few
+        // of these pictures to the next step.
+        const Difference difference = Compare(pictures[i], card[i]);
+        INFO("Picture " << i << ": " << difference.Text());
+        CHECK(difference.largest <= 1);
     }
 }
 
