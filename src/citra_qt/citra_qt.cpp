@@ -86,6 +86,7 @@
 #include "citra_qt/qt_swizzle.h"
 #include "citra_qt/recompile_dialog.h"
 #include "citra_qt/screen_look.h"
+#include "citra_qt/sun_window.h"
 #include "citra_qt/uisettings.h"
 #include "common/play_time_manager.h"
 #ifdef ENABLE_QT_UPDATE_CHECKER
@@ -1361,6 +1362,7 @@ void GMainWindow::ConnectMenuEvents() {
     connect(ui->action_Show_Status_Bar, &QAction::triggered, this, &GMainWindow::UpdateHomeChrome);
     connect_menu(ui->action_Home_Screen, &GMainWindow::OnToggleHomeScreen);
     connect_menu(ui->action_Screen_Look, &GMainWindow::OnScreenLook);
+    connect_menu(ui->action_Sun_Shadows, &GMainWindow::OnSunShadows);
 
     // Multiplayer
     connect(ui->action_View_Lobby, &QAction::triggered, multiplayer_state,
@@ -1466,6 +1468,7 @@ void GMainWindow::UpdateMenuState() {
         ui->action_Fast_Forward,
         ui->action_Advance_Frame,
         ui->action_Screen_Look,
+        ui->action_Sun_Shadows,
     };
 
     for (QAction* action : running_actions) {
@@ -1787,10 +1790,14 @@ void GMainWindow::BootGame(const QString& filename) {
     const std::string path = filename.toStdString();
     auto loader = Loader::GetLoader(path);
 
-    // Fusion3DS: a program without an ID has no settings of its own, so that the look of the game
-    // before would stay
+    // Fusion3DS: a program without an ID has no settings of its own, so that the look and the sun
+    // of the game before would stay
     game_config_name.clear();
     Settings::values.screen_look.SetGlobal(true);
+    Settings::values.sun_shadows.SetGlobal(true);
+    Settings::values.sun_direction.SetGlobal(true);
+    Settings::values.sun_height.SetGlobal(true);
+    Settings::values.sun_darkness.SetGlobal(true);
 
     u64 title_id{0};
     Loader::ResultStatus res =
@@ -1987,8 +1994,9 @@ void GMainWindow::ShutdownGame() {
     system.frame_limiter.SetFrameAdvancing(false);
 
     emit EmulationStopping();
-    // Fusion3DS: a look that was only tried out ends with the game
+    // Fusion3DS: a look and a sun that were only tried out end with the game
     Fusion::Look::EndTrial();
+    Settings::TrySun({});
 
     // Wait for emulation thread to complete and delete it
     WaitForEmulation();
@@ -2116,6 +2124,9 @@ void GMainWindow::OnSettingsClosed() {
         // A look was chosen in the settings, and this window would bring back the one before
         screen_look_window->reject();
         Fusion::Look::EndTrial();
+    }
+    if (sun_window) {
+        sun_window->OnSettingsClosed();
     }
 }
 
@@ -5415,6 +5426,36 @@ void GMainWindow::OnScreenLook() {
         screen_look_window->PlaceBeside(*render_window->window());
     }
     Popups::ShowBeside(screen_look_window);
+}
+
+void GMainWindow::OnSunShadows() {
+    if (!emulation_running) {
+        return;
+    }
+    if (!sun_window) {
+        SunWindow::Window::Game game;
+        game.can_have_own = !RunningConfigName().empty();
+        game.is_paused = [this] {
+            return !emu_thread || !emu_thread->IsRunning() ||
+                   system.frame_limiter.IsFrameAdvancing();
+        };
+        game.keep = [this](const Settings::Sun& sun, bool only_this_game) {
+            if (SunWindow::Keep(sun, only_this_game, RunningConfigName(), *config)) {
+                return;
+            }
+            // Once the window with the sliders is closed
+            QTimer::singleShot(0, this, [this] {
+                Popups::Warning(this, tr("Sun shadows"),
+                                tr("The sun could not be written to the settings. Look for a full "
+                                   "disk or a folder that cannot be written to."));
+            });
+        };
+        sun_window = new SunWindow::Window(std::move(game), render_window->window());
+        connect(this, &GMainWindow::EmulationStopping, sun_window, &QDialog::reject);
+        connect(sun_window, &QDialog::finished, sun_window, &QObject::deleteLater);
+        sun_window->PlaceBeside(*render_window->window());
+    }
+    Popups::ShowBeside(sun_window);
 }
 
 void GMainWindow::OnNextScreenLook() {

@@ -28,7 +28,8 @@ auto PerGameSettings() {
         v.antialiasing, v.use_integer_scaling, v.frame_limit, v.turbo_limit, v.bg_red, v.bg_green,
         v.bg_blue, v.texture_filter, v.texture_sampling, v.delay_game_render_thread_us,
         v.disable_right_eye_render, v.smooth_motion, v.smooth_models, v.widescreen,
-        v.ambient_occlusion, v.rim_light, v.sun_shadows, v.screen_look, v.simulate_3ds_gpu_timings,
+        v.ambient_occlusion, v.rim_light, v.sun_shadows, v.sun_direction, v.sun_height,
+        v.sun_darkness, v.screen_look, v.simulate_3ds_gpu_timings,
         // Layout
         v.render_3d, v.swap_eyes_3d, v.factor_3d, v.filter_mode, v.pp_shader_name,
         v.anaglyph_shader_name, v.layout_option, v.swap_screen, v.upright_screen,
@@ -103,4 +104,37 @@ TEST_CASE("A game with a movie goes the same way each time", "[common]") {
     Settings::SetRepeatable(false);
     CHECK_FALSE(Settings::HasDeterministicAsyncOperations());
     CHECK(Settings::HasAsyncFsOperations());
+}
+
+TEST_CASE("A sun that is tried changes no setting", "[common]") {
+    using Settings::Sun;
+    using Settings::SunShadows;
+    auto& v = Settings::values;
+    REQUIRE(Settings::GetSun() == Sun{SunShadows::Off, 0, 0, 100});
+    REQUIRE_FALSE(Settings::HasSceneEffects());
+
+    // The limits, too
+    for (const Sun& sun : {Sun{SunShadows::Strong, 360, -40, 150},
+                           Sun{SunShadows::Normal, 1, 30, 50}, Sun{SunShadows::Off, 0, 0, 100}}) {
+        Settings::TrySun(sun);
+        CHECK(Settings::IsTryingSun());
+        CHECK(Settings::GetSun() == sun);
+        CHECK(Settings::HasSceneEffects() == (sun.shadows != SunShadows::Off));
+        CHECK(v.sun_shadows.GetValue() == SunShadows::Off);
+        CHECK(v.sun_direction.GetValue() == 0);
+        CHECK(v.sun_height.GetValue() == 0);
+        CHECK(v.sun_darkness.GetValue() == 100);
+    }
+    Settings::TrySun({});
+    CHECK_FALSE(Settings::IsTryingSun());
+    CHECK(Settings::GetSun() == Sun{});
+
+    // Without a trial it is that of the settings, and those keep to their limits.
+    v.sun_shadows = SunShadows::Normal;
+    v.sun_direction = 400;
+    v.sun_height = -90;
+    v.sun_darkness = 0;
+    CHECK(Settings::GetSun() == Sun{SunShadows::Normal, 360, -40, 50});
+    const auto reset = [](auto&... settings) { ((settings = settings.GetDefault()), ...); };
+    reset(v.sun_shadows, v.sun_direction, v.sun_height, v.sun_darkness);
 }

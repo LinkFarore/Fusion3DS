@@ -17,6 +17,7 @@
 #include "citra_qt/loading_screen.h"
 #include "citra_qt/popups.h"
 #include "citra_qt/recompile_dialog.h"
+#include "citra_qt/sun_window.h"
 #include "citra_qt/uisettings.h"
 #include "common/logging/log.h"
 #include "common/settings.h"
@@ -240,6 +241,9 @@ void GMainWindow::AskAboutEffects(double speed) {
         if (answer == 0) {
             Presets::TurnOffEffectsForThisGame();
             system.ApplySettings();
+            if (sun_window) {
+                sun_window->OnSettingsClosed(); // Its next move would turn the shadows on again
+            }
             if (!name.empty() && !QtConfig::SaveEffectsOfGame(name)) {
                 Popups::Warning(this, tr("This game runs slowly"),
                                 tr("The effects are off, but that could not be written to the "

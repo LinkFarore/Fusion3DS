@@ -95,8 +95,33 @@ u32 GetTopScreenWidth() {
 
 bool HasSceneEffects() {
     return values.ambient_occlusion.GetValue() != AmbientOcclusion::Off ||
-           values.rim_light.GetValue() != RimLight::Off ||
-           values.sun_shadows.GetValue() != SunShadows::Off;
+           values.rim_light.GetValue() != RimLight::Off || GetSun().shadows != SunShadows::Off;
+}
+
+/// The sun that is tried, in one number, so that no thread ever sees half of it. 0 if there is
+/// none.
+static std::atomic<u64> tried_sun = 0;
+
+Sun GetSun() {
+    if (const u64 tried = tried_sun; tried != 0) {
+        const auto part = [tried](int place) { return static_cast<s16>(tried >> (place * 16)); };
+        return {static_cast<SunShadows>(part(0) - 1), part(1), part(2), part(3)};
+    }
+    return {values.sun_shadows.GetValue(), values.sun_direction.GetValue(),
+            values.sun_height.GetValue(), values.sun_darkness.GetValue()};
+}
+
+void TrySun(const std::optional<Sun>& sun) {
+    const auto part = [](s32 value, int place) {
+        return static_cast<u64>(static_cast<u16>(value)) << (place * 16);
+    };
+    tried_sun = sun ? part(static_cast<s32>(sun->shadows) + 1, 0) | part(sun->direction, 1) |
+                          part(sun->height, 2) | part(sun->darkness, 3)
+                    : 0;
+}
+
+bool IsTryingSun() {
+    return tried_sun != 0;
 }
 
 void LogSettings() {
@@ -142,6 +167,9 @@ void LogSettings() {
     log_setting("Renderer_AmbientOcclusion", values.ambient_occlusion.GetValue());
     log_setting("Renderer_RimLight", values.rim_light.GetValue());
     log_setting("Renderer_SunShadows", values.sun_shadows.GetValue());
+    log_setting("Renderer_SunDirection", values.sun_direction.GetValue());
+    log_setting("Renderer_SunHeight", values.sun_height.GetValue());
+    log_setting("Renderer_SunDarkness", values.sun_darkness.GetValue());
     log_setting("Renderer_ScreenLook", values.screen_look.GetValue());
     log_setting("Stereoscopy_Render3d", values.render_3d.GetValue());
     log_setting("Stereoscopy_Factor3d", values.factor_3d.GetValue());
@@ -314,6 +342,9 @@ void RestoreGlobalState(bool is_powered_on) {
     values.ambient_occlusion.SetGlobal(true);
     values.rim_light.SetGlobal(true);
     values.sun_shadows.SetGlobal(true);
+    values.sun_direction.SetGlobal(true);
+    values.sun_height.SetGlobal(true);
+    values.sun_darkness.SetGlobal(true);
     values.screen_look.SetGlobal(true);
 }
 

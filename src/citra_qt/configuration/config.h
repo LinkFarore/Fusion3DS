@@ -50,6 +50,10 @@ public:
     /// The same for the five effects of Enhanced, see Fusion::Presets.
     static bool SaveEffectsOfGame(const std::string& config_name);
 
+    /// Fusion3DS: the same two for the sun and its shadows
+    bool SaveSun();
+    static bool SaveSunOfGame(const std::string& config_name);
+
     static const std::array<int, Settings::NativeButton::NumButtons> default_buttons;
     static const std::array<std::array<int, 5>, Settings::NativeAnalog::NumAnalogs> default_analogs;
     static const std::vector<UISettings::Shortcut> default_hotkeys;
@@ -95,6 +99,7 @@ private:
     void SaveMultiplayerValues();
     void SavePathValues();
     void SaveRendererValues();
+    void WriteSun(); ///< Within the group of the renderer
     void SaveShortcutValues();
     void SaveSystemValues();
     void SaveUIValues();

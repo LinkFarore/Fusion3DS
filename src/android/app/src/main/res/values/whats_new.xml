@@ -1,6 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Made by tools/whats_new.py from dist/whats_new. Do not change it here. -->
 <resources>
+    <string name="news_0_3_sun_title">Sliders for the sun</string>
+    <string name="news_0_3_sun_text">Sun Shadows now have sliders for where the sun stands and how dark the shadows are. They are in the graphics settings, under Fusion3DS Effects.</string>
     <string name="news_0_3_news_title">This page</string>
     <string name="news_0_3_news_text">It opens once after a big update and shows what was added or moved. Later you find it under Options > What\'s New.</string>
     <string name="news_0_2_looks_title">Screen looks</string>

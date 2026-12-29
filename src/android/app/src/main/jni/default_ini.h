@@ -286,6 +286,18 @@ static const char* android_config_default_file_content = (BOOST_HANA_STRING(R"(
 # 0 (default): Off, 1: Normal, 2: Strong
 )") DECLARE_KEY(sun_shadows) BOOST_HANA_STRING(R"(
 
+# Fusion3DS: where the sun stands that throws them, in degrees
+# 0 (default): behind the camera when a place appears, 1 - 360: a direction of the place itself
+)") DECLARE_KEY(sun_direction) BOOST_HANA_STRING(R"(
+
+# Fusion3DS: how much higher or lower the sun stands, in degrees
+# -40 - 30: 0 (default)
+)") DECLARE_KEY(sun_height) BOOST_HANA_STRING(R"(
+
+# Fusion3DS: how dark the shadows are, in percent of what Normal or Strong gives
+# 50 - 150: 100 (default)
+)") DECLARE_KEY(sun_darkness) BOOST_HANA_STRING(R"(
+
 # Fusion3DS: the look of the screen, for example an LCD grid. Set it in the app
 # off (default)
 )") DECLARE_KEY(screen_look) BOOST_HANA_STRING(R"(

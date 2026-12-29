@@ -88,7 +88,8 @@ and off at first.
 - **Smooth Motion** draws pictures between the game's own, so that 30 a second look like 60.
 - **Widescreen** shows more of the scene at the sides, in 16:9 or 21:9.
 - **Ambient Occlusion**, **Rim Light** and **Sun Shadows** add shade in corners, light on edges and
-  shadows on the ground.
+  shadows on the ground. While a game runs, View > Sun shadows... has sliders for where the sun stands
+  and how dark the shadows are.
 - **Smooth Models** makes models that are near look round instead of angular.
 
 ![Left the game’s 30 pictures a second, right 60 with Smooth Motion](docs/images/smooth-motion.webp)

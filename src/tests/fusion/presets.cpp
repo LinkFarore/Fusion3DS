@@ -203,9 +203,11 @@ TEST_CASE("The effects off for one game", "[fusion][presets]") {
     Apply(choice);
     values.sun_shadows.SetGlobal(false);
     values.sun_shadows.SetValue(SunShadows::Strong);
+    Settings::TrySun(Settings::Sun{SunShadows::Normal});
 
     TurnOffEffectsForThisGame();
     CHECK_FALSE(HasEffects());
+    CHECK_FALSE(Settings::IsTryingSun()); // Or it would stay on
     CHECK(Global() == choice); // As before for all others
     CHECK(values.resolution_factor.UsingGlobal());
     CHECK(values.resolution_factor.GetValue() == 4);

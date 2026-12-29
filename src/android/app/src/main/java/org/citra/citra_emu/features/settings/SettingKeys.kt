@@ -103,6 +103,9 @@ object SettingKeys {
     external fun ambient_occlusion(): String
     external fun rim_light(): String
     external fun sun_shadows(): String
+    external fun sun_direction(): String
+    external fun sun_height(): String
+    external fun sun_darkness(): String
     external fun screen_look(): String
     external fun audio_emulation(): String
     external fun enable_audio_stretching(): String

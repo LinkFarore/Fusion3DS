@@ -42,6 +42,15 @@ struct ShadowCaster {
     bool is_round = false;
 };
 
+/// Where the player wants the sun, in degrees. With zeros it stands where it is put when a place is
+/// first seen: behind the camera, to its left.
+struct SunAngles {
+    /// 0, or a direction from 1 to 360 that goes clockwise. It begins at an axis of the place
+    /// itself and not at the camera, so that it is the same when the player comes back.
+    double direction = 0.0;
+    double height = 0.0; ///< How much higher or lower
+};
+
 /// What the shader needs to find the shadows in a scene. Its layout is that of the uniforms in
 /// host_shaders/sun_shadows.frag.
 struct ShadowView {
@@ -52,7 +61,8 @@ struct ShadowView {
     std::array<float, 4> fog{};
     /// These take a point as the camera sees it, and 1.
     ShadowRows rows{};
-    /// x is how far shadows reach, and y is the same for round things. The rest is not used.
+    /// x is how far shadows reach, and y is the same for round things. z is the sine of the sun's
+    /// height if it is lower than usual, or 0. w is not used.
     std::array<float, 4> reach{};
 };
 
@@ -92,6 +102,7 @@ public:
         ShadowRows from_picture{};     ///< Take x, y and w as the vertex shader gives them, and 1
         float reach = 0.0f;            ///< How far shadows reach
         float round_reach = 0.0f;      ///< The same for round things
+        float low = 0.0f; ///< The sine of the sun's height if it is lower than usual, or 0
         std::array<double, 2> depth{}; ///< As in Object, but more exact
     };
 
@@ -102,7 +113,7 @@ public:
     /// tells where in the picture it is, as some games draw it in parts. `wider` is how much more
     /// is seen at the sides with widescreen.
     std::optional<View> Find(const std::vector<Object>& objects, u32 target, u32 corner,
-                             float wider);
+                             float wider, const SunAngles& angles = {});
 
 private:
     struct Thing {
@@ -117,7 +128,8 @@ private:
     /// Where a thing stood. Those of the same shape cannot be told apart.
     struct Place {
         Affine from_world{};
-        u32 trust = 0; ///< In how many pictures it stood there
+        double weight = 0.0; ///< How much its own axes tell about those of the world
+        u32 trust = 0;       ///< In how many pictures it stood there
         u64 seen = 0;
     };
 
@@ -141,6 +153,7 @@ private:
         std::vector<Range> ranges;
         std::optional<Vector> up;
         Vector to_sun{};
+        std::optional<Vector> north; ///< Where the player's directions begin, if one is set
         u64 number = 0; ///< No other world ever had it.
         u64 pictures = 0;
         u64 seen = 0;
@@ -175,12 +188,17 @@ private:
                                     const Affine* last) const;
     void Remember(World& world, const std::vector<Thing>& things, const Affine& camera);
     void FindUp(World& world, const std::vector<Thing>& things, const Affine& camera);
+    double WeightForNorth(const Thing& thing) const;
+    /// Finds a level direction that belongs to the place, however the camera looks at it.
+    static void FindNorth(World& world);
+    /// Turns and lifts the sun of a world as the player wants it.
+    static Vector MoveSun(World& world, const SunAngles& angles);
     /// How far away the things are that the shadow map has to hold
     double FindRange(World& world, const std::vector<Thing>& things, const Lens& lens, u32 corner,
                      double wider) const;
-    /// How far the shadows of round things should reach
+    /// How far the shadows of round things should reach. With a low sun they are `longer`.
     static double FindRoundReach(const std::vector<Thing>& things, const Lens& lens, double wider,
-                                 double farthest);
+                                 double farthest, double longer);
 
     std::unordered_map<u64, Shape> shapes;
     std::vector<World> worlds;

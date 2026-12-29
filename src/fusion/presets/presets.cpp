@@ -167,6 +167,7 @@ void TurnOffEffectsForThisGame() {
     SetForThisGame(Settings::values.ambient_occlusion, Settings::AmbientOcclusion::Off);
     SetForThisGame(Settings::values.rim_light, Settings::RimLight::Off);
     SetForThisGame(Settings::values.sun_shadows, Settings::SunShadows::Off);
+    Settings::TrySun({}); // One that is being tried would stay on.
 }
 
 } // namespace Fusion::Presets

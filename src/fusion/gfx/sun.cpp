@@ -3,8 +3,11 @@
 // Refer to the LICENSE.txt file included.
 
 #include <algorithm>
+#include <array>
 #include <cmath>
+#include <numbers>
 #include <tuple>
+#include <utility>
 #include "fusion/gfx/sun.h"
 
 namespace Fusion {
@@ -79,6 +82,8 @@ bool IsAlike(const Affine& a, const Affine& b) {
 
 /// Ways that differ by less are the same.
 constexpr double Same = 0.01;
+
+constexpr double Degree = std::numbers::pi / 180.0;
 
 /// Whether a way only turns and moves things, as a camera does.
 bool IsRigid(const Affine& way) {
@@ -174,7 +179,7 @@ Sun::Shape& Sun::AddShape(u64 key) {
 }
 
 std::optional<Sun::View> Sun::Find(const std::vector<Object>& objects, u32 target, u32 corner,
-                                   float wider) {
+                                   float wider, const SunAngles& angles) {
     ++picture;
     constexpr std::size_t MostShapes = 16384;
     if (shapes.size() > MostShapes) {
@@ -263,6 +268,12 @@ std::optional<Sun::View> Sun::Find(const std::vector<Object>& objects, u32 targe
         return std::nullopt;
     }
 
+    // The sun stays exactly where it is, down to the last bit, unless the player has moved it.
+    const Vector to_sun =
+        angles.direction != 0.0 || angles.height != 0.0 ? MoveSun(*world, angles) : world->to_sun;
+    const double steepness = Dot(to_sun, *world->up);
+    const double longer = angles.height != 0.0 ? Dot(world->to_sun, *world->up) / steepness : 1.0;
+
     // The sun's picture has to hold all that is seen up to the farthest thing.
     const double farthest = FindRange(*world, things, *lens, corner, wider);
     if (farthest <= 0.0) {
@@ -284,18 +295,18 @@ std::optional<Sun::View> Sun::Find(const std::vector<Object>& objects, u32 targe
     const double radius = range.radius;
     const double reach = farthest * 0.2;
     // This one changes slowly, as things move in and out of the picture.
-    const double round_reach = FindRoundReach(things, *lens, wider, farthest);
+    const double round_reach = FindRoundReach(things, *lens, wider, farthest, longer);
     range.round_reach =
         range.round_reach == 0.0
             ? round_reach
             : std::clamp(std::lerp(range.round_reach, round_reach, 0.1), reach, farthest * 0.6);
 
     const Vector up_or_so =
-        std::abs(Dot(world->to_sun, *world->up)) > 0.99
+        std::abs(Dot(to_sun, *world->up)) > 0.99
             ? Normalize(Cross(*world->up, std::abs((*world->up)[0]) < 0.7 ? Vector{1.0, 0.0, 0.0}
                                                                           : Vector{0.0, 1.0, 0.0}))
             : *world->up;
-    const Vector away = Scale(world->to_sun, -1.0);
+    const Vector away = Scale(to_sun, -1.0);
     const Vector across = Normalize(Cross(up_or_so, away));
     const Vector along = Cross(away, across);
 
@@ -313,6 +324,7 @@ std::optional<Sun::View> Sun::Find(const std::vector<Object>& objects, u32 targe
                  static_cast<float>(height_middle), static_cast<float>(width_middle / wider)},
         .reach = static_cast<float>(reach),
         .round_reach = static_cast<float>(range.round_reach),
+        .low = longer > 1.0 ? static_cast<float>(steepness) : 0.0f,
         .depth = {slope, base},
     };
     for (std::size_t row = 0; row < 3; ++row) {
@@ -640,7 +652,8 @@ void Sun::Remember(World& world, const std::vector<Thing>& things, const Affine&
                 return std::tuple{!is_old, is_old ? 0 : place.trust, place.seen};
             }));
         }
-        places.push_back({.from_world = *from_world, .seen = picture});
+        places.push_back(
+            {.from_world = *from_world, .weight = WeightForNorth(thing), .seen = picture});
     }
     constexpr std::size_t MostKnown = 8192;
     if (world.known.size() > MostKnown) {
@@ -721,6 +734,139 @@ void Sun::FindUp(World& world, const std::vector<Thing>& things, const Affine& c
     world.to_sun = Normalize(Turn(*view_to_world, Add(Add(up, left, 0.6), back, 0.35)));
 }
 
+double Sun::WeightForNorth(const Thing& thing) const {
+    // The ground and the walls are larger than people and trees, which turn as they like.
+    const double size = std::min(thing.size / middle, 4.0);
+    // Something around the camera, which stands in its middle, is mostly a sky that goes with it.
+    // That may turn slowly.
+    const auto view_to_own = thing.to_view.Inverse();
+    std::array<std::pair<double, double>, 3>
+        widths{}; // The half of each, and how far off its middle
+    for (std::size_t i = 0; view_to_own && i < widths.size(); ++i) {
+        const auto [low, high] = std::ranges::minmax(thing.shape->points, {},
+                                                     [i](const Vector& point) { return point[i]; });
+        const double half = (high[i] - low[i]) / 2.0;
+        widths[i] = {half, std::abs(view_to_own->origin[i] - low[i] - half)};
+    }
+    std::ranges::sort(widths, std::ranges::greater{});
+    const auto is_within = [](const std::pair<double, double>& width, double part) {
+        return width.second < part * width.first;
+    };
+    const bool is_sky =
+        is_within(widths[0], 0.15) && is_within(widths[1], 0.15) && is_within(widths[2], 1.1);
+    return is_sky ? std::min(size * size, 1.0) * 0.3 : size * size;
+}
+
+void Sun::FindNorth(World& world) {
+    const Vector& up = *world.up;
+    if (world.north && std::abs(Dot(*world.north, up)) > 0.001) {
+        world.north.reset(); // Another way is upwards now.
+    }
+    // More is known later, but not every picture has something new.
+    if (world.north && world.pictures > 30 && world.pictures % 16 != 0) {
+        return;
+    }
+    // Most of a place is built in one direction: the ground, the walls, the roads. Their own x axis
+    // is that of the place. All that was ever seen here counts and not only what is in the picture.
+    struct Vote {
+        double all = 0.0;
+        double most = 0.0;  ///< That of the largest thing
+        double angle = 0.0; ///< The one of the largest thing
+    };
+    const Vector ahead =
+        Normalize(Cross(up, std::abs(up[0]) < 0.7 ? Vector{1.0, 0.0, 0.0} : Vector{0.0, 1.0, 0.0}));
+    const Vector aside = Cross(up, ahead);
+    constexpr int Around = 360;
+    std::array<Vote, Around> votes{}; // One for each degree
+    const auto index_of = [](double angle) {
+        return (static_cast<int>(std::floor(angle / Degree)) + 2 * Around) % Around;
+    };
+    for (const auto& [key, places] : world.known) {
+        // What moves has stood in many places, each for a moment.
+        constexpr u32 Stands = 2;
+        const auto standing =
+            std::ranges::count_if(places, [](const Place& place) { return place.trust >= Stands; });
+        for (const Place& place : places) {
+            if (standing != 0 && place.trust < Stands) {
+                continue;
+            }
+            const auto axis = [&](std::size_t i) {
+                const auto& axes = place.from_world.axes;
+                return Normalize({axes[0][i], axes[1][i], axes[2][i]});
+            };
+            constexpr double Level = 0.05;
+            Vector side = axis(0);
+            if (std::abs(Dot(side, up)) > 1.0 - Level) {
+                side = axis(2); // This one stands on its side.
+            }
+            if (!(std::abs(Dot(side, up)) < Level)) {
+                continue;
+            }
+            // In the first pictures, nothing has stood anywhere for long.
+            const double weight =
+                place.weight * (standing != 0 ? 1.0 / static_cast<double>(standing)
+                                              : 0.001 / static_cast<double>(places.size()));
+            const double angle = std::atan2(Dot(side, aside), Dot(side, ahead));
+            Vote& vote = votes[static_cast<std::size_t>(index_of(angle))];
+            vote.all += weight;
+            if (weight > vote.most) {
+                vote.most = weight;
+                vote.angle = angle;
+            }
+        }
+    }
+    // Things that belong together can be on both sides of a full degree.
+    const auto votes_at = [&](int index) {
+        Vote sum;
+        for (const int near : {index, index + Around - 1, index + 1}) {
+            const Vote& vote = votes[static_cast<std::size_t>(near % Around)];
+            sum.all += vote.all;
+            if (vote.most > sum.most) {
+                sum.most = vote.most;
+                sum.angle = vote.angle;
+            }
+        }
+        return sum;
+    };
+    Vote best;
+    for (int i = 0; i < Around; ++i) {
+        if (const Vote vote = votes_at(i); vote.all > best.all) {
+            best = vote;
+        }
+    }
+    if (best.all == 0.0) {
+        return;
+    }
+    if (world.north) {
+        // The sun must not jump because of little, least of all once somebody has seen it for a
+        // while.
+        const double angle = std::atan2(Dot(*world.north, aside), Dot(*world.north, ahead));
+        const double better = world.pictures > 30 ? 3.0 : 1.5;
+        if (best.all < votes_at(index_of(angle)).all * better) {
+            return;
+        }
+    }
+    world.north = Add(Scale(ahead, std::cos(best.angle)), aside, std::sin(best.angle));
+}
+
+Vector Sun::MoveSun(World& world, const SunAngles& angles) {
+    const Vector& up = *world.up;
+    const double height = Dot(world.to_sun, up);
+    // Not so low that all is dark, and not straight above, where nothing throws a shadow
+    const double lift =
+        std::clamp(std::asin(height) + angles.height * Degree, 15.0 * Degree, 85.0 * Degree);
+    Vector level = Normalize(Add(world.to_sun, up, -height));
+    if (angles.direction != 0.0) {
+        FindNorth(world);
+        const Vector north = world.north.value_or(level);
+        // What the camera sees is mirrored: x is up, y to the left and z away from it.
+        const Vector clockwise = Cross(up, north);
+        level = Add(Scale(north, std::cos(angles.direction * Degree)), clockwise,
+                    std::sin(angles.direction * Degree));
+    }
+    return Normalize(Add(Scale(up, std::sin(lift)), level, std::cos(lift)));
+}
+
 bool Sun::IsInPicture(const Vector& place, const Lens& lens, double wider) {
     return place[2] > 0.0 && std::abs(place[0] / (place[2] * lens[0]) + lens[2]) < 1.0 &&
            std::abs(place[1] / (place[2] * lens[1]) + lens[3]) < wider;
@@ -775,7 +921,7 @@ double Sun::FindRange(World& world, const std::vector<Thing>& things, const Lens
 }
 
 double Sun::FindRoundReach(const std::vector<Thing>& things, const Lens& lens, double wider,
-                           double farthest) {
+                           double farthest, double longer) {
     // Shadows do not reach far, or whole rooms would be dark below their ceilings. But somebody who
     // stands near the camera needs a whole shadow. Landscapes are round too, but larger.
     double tallest = 0.0;
@@ -793,7 +939,7 @@ double Sun::FindRoundReach(const std::vector<Thing>& things, const Lens& lens, d
         }
     }
     // The sun's light comes down at an angle, and a shadow fades out before its end.
-    return std::clamp(1.22 * tallest + 0.1 * farthest, 0.2 * farthest, 0.6 * farthest);
+    return std::clamp(1.22 * longer * tallest + 0.1 * farthest, 0.2 * farthest, 0.6 * farthest);
 }
 
 } // namespace Fusion

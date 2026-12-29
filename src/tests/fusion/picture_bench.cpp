@@ -106,7 +106,8 @@ void ForPictureSettings(const Use& use) {
         values.render_3d, values.swap_eyes_3d, values.mono_render_option, values.filter_mode,
         values.pp_shader_name, values.anaglyph_shader_name, values.widescreen,
         values.use_skip_duplicate_frames, values.screen_look, values.smooth_motion,
-        values.smooth_models, values.ambient_occlusion, values.rim_light, values.sun_shadows);
+        values.smooth_models, values.ambient_occlusion, values.rim_light, values.sun_shadows,
+        values.sun_direction, values.sun_height, values.sun_darkness);
 }
 
 /// A program for the console that sleeps for ever: mov r1, #0; ldr r0, =100 ms; svc 0x0A; b.

@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <array>
 #include <atomic>
+#include <optional>
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -716,6 +717,10 @@ struct Values {
                                                 Keys::rim_light};
     SwitchableSetting<SunShadows, true> sun_shadows{SunShadows::Off, SunShadows::Off,
                                                     SunShadows::Strong, Keys::sun_shadows};
+    /// Fusion3DS: where the sun stands and how dark its shadows are. See struct Sun below.
+    SwitchableSetting<s32, true> sun_direction{0, 0, 360, Keys::sun_direction};
+    SwitchableSetting<s32, true> sun_height{0, -40, 30, Keys::sun_height};
+    SwitchableSetting<s32, true> sun_darkness{100, 50, 150, Keys::sun_darkness};
     /// Fusion3DS: the look of the screen as text, for example "pattern=lcd colors=3ds gap=18".
     /// See src/fusion/gfx/screen_look.h.
     SwitchableSetting<std::string> screen_look{"off", Keys::screen_look};
@@ -793,6 +798,21 @@ u32 GetTopScreenWidth();
 
 /// Whether an effect is on that looks at the depth of scenes
 bool HasSceneEffects();
+
+/// Fusion3DS: the four settings about the sun and its shadows (see src/fusion/gfx/sun.h)
+struct Sun {
+    SunShadows shadows = SunShadows::Off;
+    s32 direction = 0;  ///< In degrees. 0 is behind the first camera, the others belong to a place.
+    s32 height = 0;     ///< In degrees, more or less than the usual one
+    s32 darkness = 100; ///< In percent of the usual one
+
+    bool operator==(const Sun&) const = default;
+};
+/// The sun that is seen now: the one that is being tried, or that of the settings. For all threads.
+Sun GetSun();
+/// Shows a sun without changing any setting, until it is called with nothing.
+void TrySun(const std::optional<Sun>& sun);
+bool IsTryingSun();
 
 // Restore the global state of all applicable settings in the Values struct
 void RestoreGlobalState(bool is_powered_on);

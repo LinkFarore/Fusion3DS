@@ -404,7 +404,7 @@ bool Occlusion::AddToScene(Pica::PicaCore& pica, bool is_indexed) {
         next_scene = (next_scene + 1) % scenes.size();
         const auto size = std::ranges::find_if(sizes, is_here);
         DropSun(pica, *scene);
-        *scene = {.color = color, .corner = corner};
+        *scene = {.color = color, .corner = corner, .sun = Settings::GetSun()};
         if (size != sizes.end()) {
             scene->expected = size->amount;
             scene->expected_menus = size->menus;
@@ -436,6 +436,7 @@ bool Occlusion::AddToScene(Pica::PicaCore& pica, bool is_indexed) {
         scene->lenses = {};
         scene->fog_vertices = 0;
         DropSun(pica, *scene);
+        scene->sun = Settings::GetSun();
         scene->camera = *camera;
     }
     scene->drawn.all += count;
@@ -626,8 +627,8 @@ Occlusion::DepthPlace Occlusion::DepthPlaceOf(const Pica::RasterizerRegs& raster
 
 void Occlusion::AddToSun(Pica::PicaCore& pica, Scene& scene, bool is_indexed) {
     const auto& regs = pica.regs.internal;
-    if (Settings::values.sun_shadows.GetValue() == Settings::SunShadows::Off || scene.was_helper ||
-        scene.has_no_sun || regs.framebuffer.framebuffer.IsFlipped()) {
+    if (scene.sun.shadows == Settings::SunShadows::Off || scene.was_helper || scene.has_no_sun ||
+        regs.framebuffer.framebuffer.IsFlipped()) {
         return;
     }
     constexpr std::size_t MostObjects = 4096;
@@ -680,9 +681,14 @@ void Occlusion::DropSun(Pica::PicaCore& pica, Scene& scene) {
 
 void Occlusion::DrawShadows(Pica::PicaCore& pica, Scene& scene, const OcclusionView& view,
                             float wider) {
-    const float dark = Strength(Settings::values.sun_shadows.GetValue(), 0.4f, 0.6f);
+    float dark = Strength(scene.sun.shadows, 0.4f, 0.6f);
+    if (scene.sun.darkness != 100) {
+        dark *= static_cast<float>(scene.sun.darkness) / 100.0f;
+    }
     if (dark != 0.0f && !scene.objects.empty()) {
-        const auto place = sun.Find(scene.objects, scene.color, scene.corner, wider);
+        const SunAngles angles{.direction = static_cast<double>(scene.sun.direction),
+                               .height = static_cast<double>(scene.sun.height)};
+        const auto place = sun.Find(scene.objects, scene.color, scene.corner, wider, angles);
         if (place && scene.casters) {
             // The scene's camera is that of the first thing, which often is the sky. As that is far
             // away, its numbers are not exact enough here.
@@ -711,7 +717,7 @@ void Occlusion::DrawShadows(Pica::PicaCore& pica, Scene& scene, const OcclusionV
                 .lens = place->lens,
                 .fog = view.fog,
                 .rows = place->from_view,
-                .reach = {place->reach, place->round_reach, 0.0f, 0.0f},
+                .reach = {place->reach, place->round_reach, place->low, 0.0f},
             };
             pica.GetRasterizer()->DrawShadows(*scene.casters, shadows, place->from_picture);
         }
