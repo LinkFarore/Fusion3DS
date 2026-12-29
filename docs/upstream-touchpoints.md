@@ -206,6 +206,7 @@ new Azahar release can be merged by going through this list.
 | `src/android/app/src/main`: `IntSetting.kt`, `SettingKeys.kt` | `ANTIALIASING`, which no page shows | Enhanced sets it to none |
 | `src/android/app/src/main`: `SetupFragment.kt`, `SetupAdapter.kt`, `SetupPage.kt`, `MainActivity.kt`, `HomeViewModel.kt`, `HomeSettingsFragment.kt`, `res/values/{strings,dimens}.xml`, `res/values-w600dp/dimens.xml`; `fusion/Picture{Choice,Cards,ChoiceSheet}.kt`, `page_setup_choice.xml`, `sheet_picture_choice.xml`, `view_picture_choice.xml`, `card_picture_choice.xml`, `ic_picture_choice.xml` (all new); `src/android/app/build.gradle.kts` | "Original or Enhanced" is a page of the setup and a tile in the options. The build takes its two pictures from `dist` | New effects that nobody would find |
 | `src/android/app/src/main`: `GamesFragment.kt`, `HomeSettingsFragment.kt`, `home_navigation.xml`, `res/values/strings.xml`; `fragments/WhatsNewFragment.kt`, `{fragment,item,header,footer}_whats_new.xml`, `ic_whats_new.xml` (all new), `fusion/News.kt` | The page "What's New" opens once after an update, before the search for a new version, and from the options | |
+| `src/android/app/src/main`: `EmulationFragment.kt`, `fusion/RecompileWorker.kt`, `jni/CMakeLists.txt`; `fusion/SlowGameWatch.kt`, `jni/fusion_slow_game.cpp` (new) | Asks once a second whether the game stays slow, and offers to turn the effects off for it | |
 
 Nothing from here is to be submitted to Azahar. Its policy does not accept larger contributions
 written with AI, and parts of Fusion3DS are.

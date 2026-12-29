@@ -74,6 +74,7 @@ import org.citra.citra_emu.features.settings.model.IntSetting
 import org.citra.citra_emu.features.settings.ui.SettingsActivity
 import org.citra.citra_emu.features.settings.utils.SettingsFile
 import org.citra.citra_emu.fusion.Question
+import org.citra.citra_emu.fusion.SlowGameWatch
 import org.citra.citra_emu.model.Game
 import org.citra.citra_emu.utils.DirectoryInitialization
 import org.citra.citra_emu.utils.DirectoryInitialization.DirectoryInitializationState
@@ -119,8 +120,12 @@ class EmulationFragment :
     private val onShutdown = Runnable { emulationState.stop() }
     private val onFastForward = Runnable { showFastForward() }
 
+    /** Fusion3DS: asks what to do when "Enhanced" makes the game slow */
+    private var slowGameWatch: SlowGameWatch? = null
+
     // Fusion3DS: a paused game goes on after loading a save state. The player saw nothing of it.
     private val onLoadState = Runnable {
+        slowGameWatch?.restart()
         if (emulationState.isPaused) {
             togglePause()
         }
@@ -239,6 +244,11 @@ class EmulationFragment :
 
         val position = activeSettings.get(IntSetting.PERFORMANCE_OVERLAY_POSITION)
         updateStatsPosition(position)
+
+        slowGameWatch = SlowGameWatch(binding.coordinatorLayout) {
+            val isSeen = isResumed && emulationState.isRunning && !binding.drawerLayout.isOpen
+            if (isSeen) run else 0
+        }
 
         binding.drawerLayout.setDrawerLockMode(DrawerLayout.LOCK_MODE_LOCKED_CLOSED)
         binding.drawerLayout.addDrawerListener(object : DrawerListener {
@@ -637,6 +647,8 @@ class EmulationFragment :
     override fun onDestroyView() {
         perfStatsUpdater?.let { perfStatsUpdateHandler.removeCallbacks(it) }
         perfStatsUpdater = null
+        slowGameWatch?.stop()
+        slowGameWatch = null
         if (TurboHelper.onChange === onFastForward) {
             TurboHelper.onChange = null
         }
