@@ -22,6 +22,7 @@ add_library(citra-android SHARED
     fusion_recompiler.cpp
     fusion_screen_look.cpp
     fusion_settings.cpp
+    fusion_slow_game.cpp
     fusion_themes.cpp
     game_info.cpp
     game_loop.cpp

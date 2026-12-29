@@ -36,6 +36,7 @@ class RecompileWorker(private val context: Context, params: WorkerParameters) :
     override fun doWork(): Result {
         val workFolder = Recompiler.workFolder(context)
         var error = ""
+        isRunning = true
         try {
             try {
                 setForegroundAsync(progressInfo(0, 0)).get()
@@ -52,6 +53,7 @@ class RecompileWorker(private val context: Context, params: WorkerParameters) :
         } finally {
             process?.destroy()
             workFolder.deleteRecursively()
+            isRunning = false
         }
         if (isStopped) {
             return Result.failure()
@@ -185,9 +187,14 @@ class RecompileWorker(private val context: Context, params: WorkerParameters) :
         )
     }
 
-    private companion object {
-        const val PROGRESS_ID = 0xF3D50001.toInt()
-        const val END_ID = 0xF3D50002.toInt()
-        val COMPILED = Regex("compiled (\\d+) of (\\d+)")
+    companion object {
+        private const val PROGRESS_ID = 0xF3D50001.toInt()
+        private const val END_ID = 0xF3D50002.toInt()
+        private val COMPILED = Regex("compiled (\\d+) of (\\d+)")
+
+        /** Games are slower meanwhile. One recompiles at a time, in the process of the app. */
+        @Volatile
+        var isRunning = false
+            private set
     }
 }
