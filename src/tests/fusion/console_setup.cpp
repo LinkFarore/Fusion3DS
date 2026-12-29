@@ -19,6 +19,7 @@
 #include <vector>
 #ifndef _WIN32
 #include <netinet/in.h>
+#include <poll.h>
 #include <sys/socket.h>
 #include <unistd.h>
 #endif
@@ -176,8 +177,6 @@ public:
         thread = std::thread([this] { Run(); });
     }
     ~FakeConsole() {
-        shutdown(main, SHUT_RDWR);
-        shutdown(worker, SHUT_RDWR);
         {
             std::scoped_lock lock{mutex};
             stopped = true;
@@ -216,7 +215,15 @@ private:
         return result;
     }
 
+    /// Returns -1 when nobody calls until the end. A Mac does not end a waiting accept, so this
+    /// looks again and again.
     int Accept(int listener) {
+        pollfd call{.fd = listener, .events = POLLIN, .revents = 0};
+        while (poll(&call, 1, 20) == 0) {
+            if (stopped) {
+                return -1;
+            }
+        }
         const int result = accept(listener, nullptr, nullptr);
         std::scoped_lock lock{mutex};
         if (result >= 0) {
@@ -334,7 +341,7 @@ private:
     u16 worker_port = 0;
     std::mutex mutex;
     std::vector<int> open;
-    bool stopped = false;
+    std::atomic<bool> stopped = false;
     std::thread thread;
 };
 
