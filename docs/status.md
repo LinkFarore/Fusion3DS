@@ -320,8 +320,12 @@ the page is there again. "All changes" opens the list of versions in the browser
   who does so before the first steps have opened still gets those.
 - `Start:` in the log says what opened: `first steps`, `news` or `nothing to show`. There is no such line if
   a game was started or the program was closed before.
-- Not tried yet: a real Mac, where the game to start with is named only after the program is there, and
-  a real controller.
+- `fusion_start_preview` (`-DENABLE_LAUNCHER_PREVIEW=ON`, source in `tools/start-preview`) starts the program
+  as each of the players in the table and some more, 46 starts in all. It checks what opens, what is stored
+  then, every button of the page at three sizes, that a controller gets to everything, and when the question
+  about a new version comes. With `--pictures`, it saves the page in every theme.
+- Not tried yet: a real Mac, where the game to start with is named only after the program is there, a real
+  controller, and the question about a new version with a real release.
 - On Android `NewsSeen` is beside `FirstApplicationLaunch`, which has the part of `setup_seen`.
 - The texts for the computer and for Android are in `dist/whats_new`, one file for each release.
   `tools/whats_new.py` makes `src/fusion/news/entries.cpp`, `whats_new.xml` and `WhatsNewEntries.kt` from
