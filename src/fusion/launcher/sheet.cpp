@@ -255,11 +255,7 @@ public:
     explicit Card(Sheet* parent) : QWidget(parent), sheet{*parent} {
         close = new CloseButton(this, sheet.shape == Popups::Shape::Page ? Draw::Glyph::Left
                                                                          : Draw::Glyph::Close);
-        connect(close, &QAbstractButton::clicked, this, [this] {
-            if (sheet.dialog) {
-                sheet.dialog->close();
-            }
-        });
+        connect(close, &QAbstractButton::clicked, parent, &Sheet::GoBack);
     }
 
     double HeaderHeight() const {
@@ -777,6 +773,19 @@ bool Sheet::PressMnemonic(int key) {
     return false;
 }
 
+void Sheet::GoBack() {
+    if (!dialog) {
+        return;
+    }
+    bool stepped = false;
+    if (dialog->property("steps_back").toBool()) {
+        QMetaObject::invokeMethod(dialog, "StepBack", Q_RETURN_ARG(bool, stepped));
+    }
+    if (!stepped) {
+        dialog->close();
+    }
+}
+
 std::vector<QWidget*> Sheet::Targets(const QWidget* from) const {
     std::vector<QWidget*> widgets;
     for (QWidget* widget : dialog->findChildren<QWidget*>()) {
@@ -1030,7 +1039,7 @@ void Sheet::HandleButton(Gamepad::Button button) {
         }
         break;
     case Back:
-        dialog->close();
+        GoBack();
         break;
     case PageLeft:
     case PageRight: {

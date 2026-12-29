@@ -372,12 +372,40 @@ the page is there again. "All changes" opens the list of versions in the browser
   `tools/checks/whats_new.py --release` lets no download for computers be packed while there is one, or
   while the release has no file of its own. Nothing asks for it when the Android app is built.
 
+### The first steps
+
+`src/fusion/launcher/guide.*` is a window with four short pages: the folder with the games, Original or
+Enhanced, the controller, and what to press while playing. It gets everything about the program from a
+`Host`, which `GMainWindow::ShowFirstSteps` in `src/citra_qt/first_steps.cpp` fills. With one page alone,
+as for the button on the page "What's new", it has no steps and only a button to close it.
+
+- Each page can be skipped, and what was done on it counts at once. "Skip All" ends all of it. The arrow
+  above, Escape and B on a controller go one page back, and close it on the first.
+- The page about the folder is left out at the first start if there is one already, because it came over
+  from Azahar.
+- The cards show `dist/choice/original.jpg` and `enhanced.jpg`, the same scene of our own drawn with each
+  choice. Original and Enhanced change the six settings of `Presets` and hardware anti-aliasing. As long
+  as the pages are open, "Original" and "Keep My Settings" bring anti-aliasing back as it was. "Keep My
+  Settings" is only there for somebody whose settings are neither of the two.
+- One press of the right one of the four round buttons sets up a whole controller. It becomes A, as on the
+  console, whatever is written on it. The games then listen to every known controller, also to one that is
+  plugged in later, and no longer to the keyboard. "Use the Keyboard Instead" brings the keys back. A stick
+  set up here or with the button in the settings gets a dead zone of 10 %.
+- A controller that SDL does not know cannot be set up here. The page says so.
+- Without the home screen, a controller can set itself up on that page, but it cannot press the buttons of
+  the window.
+- `fusion_guide_preview` (`-DENABLE_LAUNCHER_PREVIEW=ON`) draws all pages in all states with made-up
+  computers behind them, and goes through them with a controller that it plugs in itself. With `--case` it
+  goes through the real program. `src/tests/fusion/controller_setup.cpp` has the controller alone.
+
+Not tested yet: a controller that is not a virtual one, and a Mac.
+
 ### Original and Enhanced
 
-`src/fusion/presets/presets.*` has two sets of picture settings for the computer. Two buttons at the top of
-Settings > Graphics > Enhancements choose one. They only change what is selected below them, so nothing is
-kept before "OK", and each setting can still be changed on its own. Neither is there for a single game, and
-Enhanced is off with the Software renderer.
+`src/fusion/presets/presets.*` has two sets of picture settings for the computer. The first steps offer them,
+and so do two buttons at the top of Settings > Graphics > Enhancements. The buttons only change what is
+selected below them, so nothing is kept before "OK", and each setting can still be changed on its own.
+Neither is there for a single game, and Enhanced is off with the Software renderer.
 
 Original is what a new player has: 1x, and Smooth Motion, Smooth Models, Ambient Occlusion, Rim Light and
 Sun Shadows off. Enhanced turns the five on, the last three with Normal, and raises the resolution to what
@@ -394,8 +422,16 @@ Vulkan lists (`CardOf`). If it is not there, the limit is 3x. The log has a line
 sums of ten seconds that the log has as "Speed". Three in a row below 90 % of the speed limit are a slow
 game, after a first minute that does not count. The time that a game waits for graphics pipelines is taken
 off, but only Vulkan can tell it. With a limit above 100 %, a game that reaches 90 % of normal speed is not
-slow. It cannot tell whether the effects are to blame. Nothing asks it yet. `watch_speed` in
-`qt-config.ini`, which decides whether to ask, is true once Enhanced was chosen last.
+slow. It cannot tell whether the effects are to blame.
+
+On the computer, a player who chose Enhanced is asked then ("This game runs slowly"): `watch_speed` in
+`qt-config.ini`. "Turn Off for This Game" writes the five effects as off into the settings of that game, and
+the resolution stays. "Keep Them" means that nobody asks again until Enhanced is chosen once more. A program
+without an ID has no settings of its own, so the effects are back at its next start. A controller can answer,
+but not without the home screen. `WatchSpeed` in `first_steps.cpp` leaves out all time in which something
+else can make the game slow or fast: a pause, a loading screen, fast forward, an open window, another
+program in front, a recompile, an installation, a video, a movie, a room with other players, an Artic Base
+server, and a screen with less than 59 pictures a second.
 
 ## Pictures between the game's pictures
 

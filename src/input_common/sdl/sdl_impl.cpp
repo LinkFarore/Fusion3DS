@@ -157,8 +157,13 @@ static int SDLEventWatcher(void* userdata, SDL_Event* event) {
         }
         break;
     }
+    // Fusion3DS: while something waits for a button, controllers come and go as well. In the queue
+    // these events would get lost, and the controller would never be opened.
+    const bool is_about_device =
+        event->type == SDL_CONTROLLERDEVICEADDED || event->type == SDL_CONTROLLERDEVICEREMOVED ||
+        event->type == SDL_JOYDEVICEADDED || event->type == SDL_JOYDEVICEREMOVED;
     // deal
-    if (sdl_state->polling) {
+    if (sdl_state->polling && !is_about_device) {
         if (sdl_state->event_queue.Size() >= sdl_state->MAX_EVENT_QUEUE_SIZE) {
             // safety - before pushing, clear if it has somehow ballooned in size
             sdl_state->event_queue.Clear();
@@ -402,7 +407,10 @@ void SDLState::InitJoystick(int joystick_index) {
                                  [](const auto& joystick) { return !joystick->GetSDLJoystick(); });
     if (it != joystick_guid_list->end()) {
         (*it)->SetSDLJoystick(sdl_joystick, sdl_gamecontroller);
-        joystick_vector->emplace_back(*it);
+        // Fusion3DS: it stays in there when it is unplugged
+        if (std::ranges::find(*joystick_vector, *it) == joystick_vector->end()) {
+            joystick_vector->emplace_back(*it);
+        }
         return;
     }
     const int port = static_cast<int>(joystick_guid_list->size());
@@ -798,6 +806,8 @@ private:
 
 SDLState::SDLState() {
     using namespace Input;
+    // Fusion3DS: a game may read it while a controller is added, so it must not move
+    joystick_vector->reserve(64);
     RegisterFactory<ButtonDevice>("sdl", std::make_shared<SDLButtonFactory>(*this));
     RegisterFactory<AnalogDevice>("sdl", std::make_shared<SDLAnalogFactory>(*this));
     RegisterFactory<MotionDevice>("sdl", std::make_shared<SDLMotionFactory>(*this));

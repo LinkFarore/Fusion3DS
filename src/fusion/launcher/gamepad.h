@@ -6,8 +6,10 @@
 
 #include <array>
 #include <memory>
+#include <string>
 #include <QElapsedTimer>
 #include <QObject>
+#include <QString>
 #include <QTimer>
 
 namespace Fusion::Launcher {
@@ -41,6 +43,11 @@ public:
 
     /// Buttons that are held at this moment do not count until they are pressed again.
     void SetActive(bool active);
+
+    /// What is plugged in right now: the name of a controller that is known, "?" if there are only
+    /// others, and nothing if there are none. `guid` names the kind of controller to look for
+    /// first.
+    static QString Connected(const std::string& guid = {});
 
 signals:
     /// Directions repeat while they are held.

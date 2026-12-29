@@ -19,6 +19,7 @@
 #include "citra_qt/uisettings.h"
 #include "common/param_package.h"
 #include "core/core.h"
+#include "fusion/launcher/controller_setup.h"
 #include "fusion/launcher/style.h"
 #include "ui_configure_input.h"
 
@@ -691,23 +692,7 @@ void ConfigureInput::UpdateButtonLabels() {
 }
 
 void ConfigureInput::MapFromButton(const Common::ParamPackage& params) {
-    Common::ParamPackage aux_param;
-    bool mapped = false;
-    for (int button_id = 0; button_id < Settings::NativeButton::NumButtons; button_id++) {
-        aux_param = InputCommon::GetControllerButtonBinds(params, button_id);
-        if (aux_param.Has("engine")) {
-            buttons_param[button_id] = aux_param;
-            mapped = true;
-        }
-    }
-    for (int analog_id = 0; analog_id < Settings::NativeAnalog::NumAnalogs; analog_id++) {
-        aux_param = InputCommon::GetControllerAnalogBinds(params, analog_id);
-        if (aux_param.Has("engine")) {
-            analogs_param[analog_id] = aux_param;
-            mapped = true;
-        }
-    }
-    if (!mapped) {
+    if (!Fusion::Launcher::MapFromButton(params, buttons_param, analogs_param)) {
         Popups::Warning(
             this, tr("Warning"),
             tr("Auto mapping failed. Your controller may not have a corresponding mapping"));

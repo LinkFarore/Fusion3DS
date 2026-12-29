@@ -1,0 +1,6 @@
+<RCC>
+  <qresource prefix="choice">
+    <file>original.jpg</file>
+    <file>enhanced.jpg</file>
+  </qresource>
+</RCC>

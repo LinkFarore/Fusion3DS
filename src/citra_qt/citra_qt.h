@@ -33,6 +33,7 @@
 #include "fusion/launcher/guide.h"
 #include "fusion/news/entries.h"
 #include "fusion/presets/presets.h"
+#include "fusion/presets/slow_game.h"
 #include "video_core/rasterizer_interface.h"
 
 // Needs to be included at the end due to https://bugreports.qt.io/browse/QTBUG-73263
@@ -435,7 +436,7 @@ private:
     void ShowAzaharImport(bool asked);
     /// The pages for somebody new, or `only` one of them. Returns whether the player has been
     /// through them or closed them. If the whole program was closed instead, they come again.
-    bool ShowFirstSteps(std::optional<Fusion::Guide::Page> only = {});
+    Q_INVOKABLE bool ShowFirstSteps(std::optional<Fusion::Guide::Page> only = {});
     /// All of the first steps. They do not open by themselves any more afterwards.
     void OpenFirstSteps();
     /// The page about what is new in these releases
@@ -448,6 +449,11 @@ private:
     Fusion::Presets::Device GraphicsDevice() const;
     /// The resolution of Enhanced on this computer
     u32 EnhancedScale();
+    /// Once a second while a game runs: asks when it stays slow with the effects of Enhanced.
+    void WatchSpeed();
+    /// Whether to turn them off for this game. 1.0 is full speed.
+    Q_INVOKABLE void AskAboutEffects(double speed);
+    void AddGamesFolder(const QString& path);
     /// Uses the settings that are in the file after `change`.
     void ChangeSettingsFile(const std::function<void()>& change);
 #ifdef __unix__
@@ -501,6 +507,7 @@ private:
     // Whether emulation is currently running in Citra.
     bool emulation_running = false;
     std::unique_ptr<EmuThread> emu_thread;
+    Fusion::Presets::SlowGame slow_game; ///< For the game in it
     // The title of the game currently running
     QString game_title;
     // The path to the game currently running
