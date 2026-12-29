@@ -17,6 +17,8 @@ add_executable(tests
     core/savestate.cpp
     core/test_console.h
     fusion/console_setup.cpp
+    fusion/exact_check.cpp
+    fusion/exact_position.cpp
     fusion/game_runs.cpp
     fusion/import_folder.cpp
     fusion/launcher_arrangement.cpp
@@ -30,6 +32,7 @@ add_executable(tests
     fusion/picture_bench_vk.cpp
     fusion/picture_bench_window.h
     fusion/presets.cpp
+    fusion/random_program.h
     fusion/pipeline_queue.cpp
     fusion/screen_look.cpp
     fusion/screen_look_drawing.cpp

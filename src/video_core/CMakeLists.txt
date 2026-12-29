@@ -20,10 +20,14 @@ add_library(video_core STATIC EXCLUDE_FROM_ALL
     rasterizer_interface.h
     renderer_base.cpp
     renderer_base.h
+    ../fusion/gfx/exact_position.cpp
+    ../fusion/gfx/exact_position.h
     ../fusion/gfx/motion.cpp
     ../fusion/gfx/motion.h
     ../fusion/gfx/pack_files.cpp
     ../fusion/gfx/pack_files.h
+    ../fusion/gfx/pica_program.cpp
+    ../fusion/gfx/pica_program.h
     ../fusion/gfx/readbacks.cpp
     ../fusion/gfx/readbacks.h
     ../fusion/gfx/rounder.cpp
@@ -192,6 +196,8 @@ if (ENABLE_VULKAN)
         renderer_vulkan/vk_common.h
         renderer_vulkan/vk_descriptor_update_queue.cpp
         renderer_vulkan/vk_descriptor_update_queue.h
+        renderer_vulkan/vk_exact_check.cpp
+        renderer_vulkan/vk_exact_check.h
         renderer_vulkan/vk_graphics_pipeline.cpp
         renderer_vulkan/vk_graphics_pipeline.h
         renderer_vulkan/vk_master_semaphore.cpp

@@ -1,0 +1,377 @@
+// Copyright 2026 Fusion3DS Project
+// Licensed under GPLv3 or any later version
+// Refer to the LICENSE.txt file included.
+
+// Which numbers of a vertex shader are the same on the graphics card and on the processor.
+
+#include <functional>
+#include <memory>
+#include <random>
+#include <string>
+#include <catch2/catch_test_macros.hpp>
+#include "common/arch.h"
+#include "fusion/gfx/exact_position.h"
+#include "tests/fusion/random_program.h"
+#include "video_core/pica/regs_internal.h"
+#include "video_core/pica/shader_setup.h"
+#include "video_core/pica/shader_unit.h"
+#include "video_core/shader/generator/glsl_shader_gen.h"
+#include "video_core/shader/generator/shader_gen.h"
+#include "video_core/shader/shader.h"
+
+namespace {
+
+using namespace Fusion::PicaRegisters;
+using Fusion::PicaProgram;
+using Op = PicaProgram::Op;
+using CompareOp = nihstro::Instruction::Common::CompareOpType::Op;
+
+/// Writes the parts of the first output register that are the same, or "?" when nothing is known.
+std::string Exact(const std::function<void(PicaProgram&)>& write) {
+    PicaProgram program;
+    write(program);
+    const auto exact = Fusion::ExactOutputs(program.Code(), program.Swizzles(), 0);
+    if (!exact) {
+        return "?";
+    }
+    std::string parts;
+    for (u32 i = 0; i < 4; ++i) {
+        if (((*exact >> i) & 1) != 0) {
+            parts += "xyzw"[i];
+        }
+    }
+    return parts;
+}
+
+} // Anonymous namespace
+
+TEST_CASE("A position is known to be the same on the card and the processor",
+          "[fusion][exact_position]") {
+    SECTION("A matrix gives the same") {
+        CHECK(Exact([](PicaProgram& p) {
+                  for (u32 i = 0; i < 4; ++i) {
+                      p.Add(Op::DP4, ToTemp(0, std::string_view{"xyzw"}.substr(i, 1)), Uniform(i),
+                            In(0));
+                  }
+                  p.Mad(ToTemp(1), Temp(0), Uniform(4), Uniform(5).reg < 0x20 ? In(1) : Temp(0));
+                  p.Add(Op::MOV, Out(0), Temp(1));
+                  p.Flow(Op::END);
+              }) == "xyzw");
+    }
+    SECTION("A reciprocal does not, and nothing that comes from it does") {
+        CHECK(Exact([](PicaProgram& p) {
+                  p.Add(Op::MOV, Out(0), In(0));
+                  p.Add(Op::RCP, Out(0, "w"), In(0, "w"));
+                  p.Flow(Op::END);
+              }) == "xyz");
+        for (const Op op : {Op::RCP, Op::RSQ, Op::EX2, Op::LG2}) {
+            CHECK(Exact([op](PicaProgram& p) {
+                      p.Add(op, ToTemp(0, "y"), In(0));
+                      p.Add(Op::MUL, ToTemp(1), Temp(0, "xyzw"), In(1));
+                      p.Add(Op::SGE, Out(0), Temp(1), In(1));
+                      p.Flow(Op::END);
+                  }) == "xzw");
+        }
+    }
+    SECTION("It only counts where it is used") {
+        CHECK(Exact([](PicaProgram& p) {
+                  p.Add(Op::RSQ, ToTemp(0, "x"), In(0));
+                  p.Add(Op::MUL, Out(1), Temp(0, "x"), In(1));
+                  p.Add(Op::MOV, Out(0), In(0));
+                  p.Flow(Op::END);
+              }) == "xyzw");
+        CHECK(Exact([](PicaProgram& p) {
+                  p.Add(Op::RSQ, ToTemp(0, "x"), In(0));
+                  p.Add(Op::MOV, ToTemp(0, "x"), In(1));
+                  p.Add(Op::MOV, Out(0), Temp(0));
+                  p.Flow(Op::END);
+              }) == "xyzw");
+        CHECK(Exact([](PicaProgram& p) {
+                  p.Add(Op::RSQ, ToTemp(0, "y"), In(0));
+                  p.Add(Op::MOV, Out(0), Temp(0, "xyzy"));
+                  p.Flow(Op::END);
+              }) == "xz");
+    }
+    SECTION("Each sum reads its own parts") {
+        const auto sum = [](Op op, bool is_first) {
+            return Exact([=](PicaProgram& p) {
+                p.Add(Op::RCP, ToTemp(0, "w"), In(0));
+                p.Add(op, Out(0), is_first ? Temp(0) : In(1), is_first ? In(1) : Temp(0));
+                p.Flow(Op::END);
+            });
+        };
+        CHECK(sum(Op::DP3, true) == "xyzw");
+        CHECK(sum(Op::DP3, false) == "xyzw");
+        CHECK(sum(Op::DP4, true) == "");
+        CHECK(sum(Op::DP4, false) == "");
+        // The first one has a 1 there
+        CHECK(sum(Op::DPH, true) == "xyzw");
+        CHECK(sum(Op::DPH, false) == "");
+        CHECK(sum(Op::DPHI, true) == "xyzw");
+        CHECK(sum(Op::DPHI, false) == "");
+    }
+    SECTION("All ways through the program count") {
+        const auto branch = [](bool first, bool second) {
+            return Exact([=](PicaProgram& p) {
+                p.Add(Op::RCP, ToTemp(0), In(0));
+                p.Flow(Op::IFU, 3, 1);
+                p.Add(first ? Op::RCP : Op::MOV, ToTemp(0), In(1));
+                p.Add(second ? Op::RCP : Op::MOV, ToTemp(0), In(2));
+                p.Add(Op::MOV, Out(0), Temp(0));
+                p.Flow(Op::END);
+            });
+        };
+        CHECK(branch(false, false) == "xyzw");
+        CHECK(branch(true, false) == "");
+        CHECK(branch(false, true) == "");
+        CHECK(Exact([](PicaProgram& p) {
+                  p.Add(Op::RCP, ToTemp(0), In(0));
+                  p.Flow(Op::IFC, 3, 0);
+                  p.Add(Op::MOV, ToTemp(0), In(1));
+                  p.Add(Op::MOV, Out(0), Temp(0));
+                  p.Flow(Op::END);
+              }) == "");
+        // The program ends in one of them
+        CHECK(Exact([](PicaProgram& p) {
+                  p.Add(Op::RCP, Out(0), In(0));
+                  p.Flow(Op::IFC, 3, 0);
+                  p.Flow(Op::END);
+                  p.Add(Op::MOV, Out(0), In(1));
+                  p.Flow(Op::END);
+              }) == "");
+        // A jump leaves out what makes it the same again
+        CHECK(Exact([](PicaProgram& p) {
+                  p.Add(Op::RCP, Out(0, "x"), In(0));
+                  p.Flow(Op::JMPU, 3);
+                  p.Add(Op::MOV, Out(0), In(1));
+                  p.Add(Op::MOV, Out(1), In(1));
+                  p.Flow(Op::END);
+              }) == "yzw");
+    }
+    SECTION("A loop carries it around") {
+        CHECK(Exact([](PicaProgram& p) {
+                  p.Flow(Op::LOOP, 3);
+                  p.Add(Op::MOV, Out(0), Temp(1));
+                  p.Add(Op::MOV, ToTemp(1), Temp(0));
+                  p.Add(Op::RCP, ToTemp(0, "z"), In(0));
+                  p.Flow(Op::END);
+              }) == "xyw");
+    }
+    SECTION("Calls are followed") {
+        const auto call = [](Op how, Op what) {
+            return Exact([=](PicaProgram& p) {
+                p.Add(Op::RCP, Out(0), In(0));
+                p.Flow(how, 3, 1);
+                p.Flow(Op::END);
+                p.Add(what, Out(0), In(0));
+            });
+        };
+        CHECK(call(Op::CALL, Op::MOV) == "xyzw");
+        CHECK(call(Op::CALL, Op::RCP) == "");
+        CHECK(call(Op::CALLU, Op::MOV) == "");
+        CHECK(call(Op::CALLC, Op::MOV) == "");
+    }
+    SECTION("What cannot be followed is not known") {
+        const auto with = [](const std::function<void(PicaProgram&)>& write) {
+            return Exact([&write](PicaProgram& p) {
+                p.Add(Op::MOV, Out(0), In(0));
+                p.Add(Op::RCP, ToTemp(0, "x"), In(0));
+                write(p);
+                p.Flow(Op::NOP);
+                p.Flow(Op::END);
+            });
+        };
+        CHECK(with([](PicaProgram& p) { p.Flow(Op::NOP); }) == "xyzw");
+        CHECK(with([](PicaProgram& p) { p.Add(Op::MOVA, {0, "x"}, Temp(0)); }) == "?");
+        CHECK(with([](PicaProgram& p) { p.Add(Op::MOVA, {0, "y"}, Temp(0)); }) == "xyzw");
+        CHECK(with([](PicaProgram& p) {
+                  p.Compare(CompareOp::Equal, CompareOp::Equal, Temp(0), In(0));
+              }) == "?");
+        CHECK(with([](PicaProgram& p) {
+                  p.Compare(CompareOp::Equal, CompareOp::Equal, Temp(0, "yzzz"), In(0));
+              }) == "xyzw");
+        CHECK(with([](PicaProgram& p) { p.Flow(Op::JMPU, 1); }) == "?");
+        CHECK(with([](PicaProgram& p) { p.Flow(Op::BREAKC); }) == "?");
+        CHECK(with([](PicaProgram& p) { p.Flow(Op::EMIT); }) == "?");
+        CHECK(with([](PicaProgram& p) { p.Flow(Op::CALL, 0, 4); }) == "?");
+        // One loop in another
+        CHECK(with([](PicaProgram& p) {
+                  p.Flow(Op::LOOP, 4);
+                  p.Flow(Op::LOOP, 4);
+                  p.Flow(Op::NOP);
+              }) == "?");
+    }
+    SECTION("A program that branches without an end is given up") {
+        CHECK(Exact([](PicaProgram& p) {
+                  // Each calls the next one two times
+                  for (u32 i = 0; i < 1000; ++i) {
+                      p.Flow(Op::CALL, p.Here() + 2, 250);
+                      p.Flow(Op::CALL, p.Here() + 1, 250);
+                  }
+                  p.Flow(Op::END);
+              }) == "?");
+    }
+}
+
+TEST_CASE("The position is looked for where the game puts it", "[fusion][exact_position]") {
+    using Semantic = Pica::RasterizerRegs::VSOutputAttributes::Semantic;
+    auto regs = std::make_unique<Pica::RegsInternal>();
+    // The second attribute is register 5
+    regs->vs.output_mask.Assign((1 << 2) | (1 << 5));
+    regs->rasterizer.vs_output_total.Assign(2);
+    auto& color = regs->rasterizer.vs_output_attributes[0];
+    color.map_x.Assign(Semantic::COLOR_R);
+    color.map_y.Assign(Semantic::COLOR_G);
+    color.map_z.Assign(Semantic::COLOR_B);
+    color.map_w.Assign(Semantic::COLOR_A);
+    auto& position = regs->rasterizer.vs_output_attributes[1];
+    position.map_x.Assign(Semantic::POSITION_Y);
+    position.map_y.Assign(Semantic::POSITION_X);
+    position.map_z.Assign(Semantic::POSITION_Z);
+    position.map_w.Assign(Semantic::INVALID);
+    CHECK(Fusion::IsPositionExact(*regs, u64{0x7} << 20));
+    CHECK_FALSE(Fusion::IsPositionExact(*regs, u64{0x3} << 20));
+    CHECK_FALSE(Fusion::IsPositionExact(*regs, ~(u64{0x1} << 20)));
+    CHECK_FALSE(Fusion::IsPositionExact(*regs, 0xF << 8));
+    position.map_w.Assign(Semantic::POSITION_W);
+    CHECK_FALSE(Fusion::IsPositionExact(*regs, u64{0x7} << 20));
+    CHECK(Fusion::IsPositionExact(*regs, u64{0xF} << 20));
+    // The last one counts, and has no register
+    regs->rasterizer.vs_output_total.Assign(3);
+    regs->rasterizer.vs_output_attributes[2] = position;
+    CHECK_FALSE(Fusion::IsPositionExact(*regs, ~u64{0}));
+}
+
+#if CITRA_ARCH(x86_64) || CITRA_ARCH(arm64)
+
+TEST_CASE("What is called the same does not change with the reciprocals",
+          "[fusion][exact_position]") {
+    std::mt19937 random{3};
+    RandomProgram writer{random};
+    const auto engine = Pica::CreateEngine(true);
+    std::uniform_real_distribution<float> numbers{-20.0f, 20.0f};
+    const auto random_vector = [&] {
+        const auto number = [&] { return Pica::f24::FromFloat32(numbers(random)); };
+        return Common::Vec4<Pica::f24>{number(), number(), number(), number()};
+    };
+
+    int known = 0;
+    int exact_parts = 0;
+    int parts = 0;
+    int changed_parts = 0;
+    for (int round = 0; round < 2000; ++round) {
+        const PicaProgram program = writer.Write({.arithmetic = 6 + round % 30});
+        const auto exact = Fusion::ExactOutputs(program.Code(), program.Swizzles(), 0);
+        known += exact.has_value();
+        parts += 12;
+
+        // The same program with another one in place of each instruction that a card does in its
+        // own way
+        Pica::ProgramCode other = program.Code();
+        for (u32& code : other) {
+            nihstro::Instruction instr = {code};
+            const std::array ops{Op::RCP, Op::LG2, Op::RSQ, Op::EX2, Op::RCP};
+            for (std::size_t i = 0; i + 1 < ops.size(); ++i) {
+                if (instr.opcode.Value().EffectiveOpCode() == ops[i]) {
+                    instr.opcode = nihstro::OpCode{ops[i + 1]};
+                    break;
+                }
+            }
+            code = instr.hex;
+        }
+
+        const auto setup = std::make_unique<Pica::ShaderSetup>();
+        const auto other_setup = std::make_unique<Pica::ShaderSetup>();
+        setup->UpdateProgramCode(program.Code());
+        setup->UpdateSwizzleData(program.Swizzles());
+        other_setup->UpdateProgramCode(other);
+        other_setup->UpdateSwizzleData(program.Swizzles());
+        u64 changed = 0;
+        for (int run = 0; run < 4; ++run) {
+            for (auto& uniform : setup->uniforms.f) {
+                uniform = random_vector();
+            }
+            for (bool& uniform : setup->uniforms.b) {
+                uniform = random() % 2 != 0;
+            }
+            for (auto& uniform : setup->uniforms.i) {
+                uniform = {static_cast<u8>(random() % 4), static_cast<u8>(random() % 8),
+                           static_cast<u8>(random() % 4), 0};
+            }
+            other_setup->uniforms = setup->uniforms;
+            Pica::ShaderUnit unit;
+            for (auto& input : unit.input) {
+                input = random_vector();
+            }
+            Pica::ShaderUnit other_unit;
+            other_unit.input = unit.input;
+            engine->SetupBatch(*setup, 0);
+            engine->Run(*setup, unit);
+            engine->SetupBatch(*other_setup, 0);
+            engine->Run(*other_setup, other_unit);
+            for (u32 part = 0; part < 12; ++part) {
+                const float a = unit.output[0][part / 4][part % 4].ToFloat32();
+                const float b = other_unit.output[0][part / 4][part % 4].ToFloat32();
+                if (std::bit_cast<u32>(a) != std::bit_cast<u32>(b)) {
+                    changed |= u64{1} << part;
+                }
+            }
+        }
+        changed_parts += std::popcount(changed);
+        if (exact) {
+            exact_parts += std::popcount(*exact & 0xFFF);
+            INFO("Round " << round);
+            CHECK((*exact & changed) == 0);
+        }
+    }
+    INFO(known << " of 2000 programs are known, " << exact_parts << " of " << parts
+               << " parts are the same, " << changed_parts << " changed");
+    // Otherwise the test above says little
+    CHECK(known > 1000);
+    CHECK(exact_parts > parts / 10);
+    CHECK(changed_parts > parts / 10);
+    WARN(known << " of 2000 programs are known, " << exact_parts << " of " << parts
+               << " parts are the same, " << changed_parts << " changed");
+}
+
+#endif
+
+TEST_CASE("Shaders only calculate as the processor does when it is asked for",
+          "[fusion][exact_position]") {
+    using namespace Pica::Shader::Generator;
+    const std::string trivial = GLSL::GenerateTrivialVertexShader(true, true);
+    CHECK(trivial.find("exact") == std::string::npos);
+    CHECK(trivial.find("precise") == std::string::npos);
+    const std::string exact_trivial = GLSL::GenerateTrivialVertexShader(true, true, true);
+    CHECK(exact_trivial.find("precise") != std::string::npos);
+    CHECK(exact_trivial.find("SanitizeVertex(vert") == std::string::npos);
+
+    std::mt19937 random{4};
+    const PicaProgram program = RandomProgram{random}.Write({.has_flow = false});
+    auto regs = std::make_unique<Pica::RegsInternal>();
+    regs->vs.output_mask.Assign(7);
+    regs->rasterizer.vs_output_total.Assign(3);
+    Pica::ShaderSetup setup;
+    setup.UpdateProgramCode(program.Code());
+    setup.UpdateSwizzleData(program.Swizzles());
+    const PicaVSConfig config{*regs, setup};
+    ExtraVSConfig extra{};
+    extra.use_clip_planes = true;
+    extra.separable_shader = true;
+    const std::string normal = GLSL::GenerateVertexShader(setup, config, extra);
+    REQUIRE_FALSE(normal.empty());
+    CHECK(normal.find("exact") == std::string::npos);
+    CHECK(normal.find("precise") == std::string::npos);
+    extra.exact = true;
+    const std::string exact = GLSL::GenerateVertexShader(setup, config, extra);
+    CHECK(exact.find("exact_add") != std::string::npos);
+    CHECK(exact.find("EmitPosition(vtx_pos)") != std::string::npos);
+    // The compiler of a graphics card sees no other way to add and to multiply, except for the
+    // number of a register
+    std::string body = exact.substr(exact.find("bool exec_shader()"));
+    const std::string_view number = "base_index + fixed_offset";
+    body.erase(body.find(number), number.size());
+    CHECK(body.find(" + ") == std::string::npos);
+    CHECK(body.find(" * ") == std::string::npos);
+    CHECK(body.find("dot(") == std::string::npos);
+}

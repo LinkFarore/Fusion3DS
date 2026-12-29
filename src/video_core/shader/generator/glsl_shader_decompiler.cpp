@@ -267,10 +267,10 @@ public:
     GLSLGenerator(const std::set<Subroutine>& subroutines, const ProgramCode& program_code,
                   const SwizzleData& swizzle_data, u32 main_offset,
                   const RegGetter& inputreg_getter, const RegGetter& outputreg_getter,
-                  bool sanitize_mul)
+                  bool sanitize_mul, bool exact)
         : subroutines(subroutines), program_code(program_code), swizzle_data(swizzle_data),
           main_offset(main_offset), inputreg_getter(inputreg_getter),
-          outputreg_getter(outputreg_getter), sanitize_mul(sanitize_mul) {
+          outputreg_getter(outputreg_getter), sanitize_mul(sanitize_mul || exact), exact(exact) {
 
         Generate();
     }
@@ -454,12 +454,18 @@ private:
 
             switch (instr.opcode.Value().EffectiveOpCode()) {
             case OpCode::Id::ADD: {
+                if (exact) {
+                    SetDest(swizzle, dest_reg, fmt::format("exact_add({}, {})", src1, src2), 4, 4);
+                    break;
+                }
                 SetDest(swizzle, dest_reg, fmt::format("{} + {}", src1, src2), 4, 4);
                 break;
             }
 
             case OpCode::Id::MUL: {
-                if (sanitize_mul) {
+                if (exact) {
+                    SetDest(swizzle, dest_reg, fmt::format("exact_mul({}, {})", src1, src2), 4, 4);
+                } else if (sanitize_mul) {
                     SetDest(swizzle, dest_reg, fmt::format("sanitize_mul({}, {})", src1, src2), 4,
                             4);
                 } else {
@@ -499,7 +505,14 @@ private:
             case OpCode::Id::DPHI: {
                 OpCode::Id opcode = instr.opcode.Value().EffectiveOpCode();
                 std::string dot;
-                if (opcode == OpCode::Id::DP3) {
+                if (exact) {
+                    if (opcode == OpCode::Id::DPH || opcode == OpCode::Id::DPHI) {
+                        src1 = fmt::format("vec4({}.xyz, 1.0)", src1);
+                    }
+                    dot = fmt::format("{}(exact_mul({}, {}))",
+                                      opcode == OpCode::Id::DP3 ? "exact_sum3" : "exact_sum4", src1,
+                                      src2);
+                } else if (opcode == OpCode::Id::DP3) {
                     if (sanitize_mul) {
                         dot = fmt::format("dot(vec3(sanitize_mul({}, {})), vec3(1.0))", src1, src2);
                     } else {
@@ -643,7 +656,11 @@ private:
                         ? "reg_tmp" + std::to_string(instr.mad.dest.Value().GetIndex())
                         : "";
 
-                if (sanitize_mul) {
+                if (exact) {
+                    SetDest(swizzle, dest_reg,
+                            fmt::format("exact_add(exact_mul({}, {}), {})", src1, src2, src3), 4,
+                            4);
+                } else if (sanitize_mul) {
                     SetDest(swizzle, dest_reg,
                             fmt::format("sanitize_mul({}, {}) + {}", src1, src2, src3), 4, 4);
                 } else {
@@ -824,7 +841,7 @@ private:
     }
 
     void Generate() {
-        if (sanitize_mul) {
+        if (sanitize_mul && !exact) {
             shader.AddLine("vec4 sanitize_mul(vec4 lhs, vec4 rhs) {{");
             ++shader.scope;
             shader.AddLine("vec4 product = lhs * rhs;");
@@ -924,18 +941,20 @@ private:
     const RegGetter& inputreg_getter;
     const RegGetter& outputreg_getter;
     const bool sanitize_mul;
+    /// Fusion3DS: calculates with the functions of ExactMath in glsl_shader_gen.cpp
+    const bool exact;
 
     ShaderWriter shader;
 };
 
 std::string DecompileProgram(const ProgramCode& program_code, const SwizzleData& swizzle_data,
                              u32 main_offset, const RegGetter& inputreg_getter,
-                             const RegGetter& outputreg_getter, bool sanitize_mul) {
+                             const RegGetter& outputreg_getter, bool sanitize_mul, bool exact) {
 
     try {
         auto subroutines = ControlFlowAnalyzer(program_code, main_offset).MoveSubroutines();
         GLSLGenerator generator(subroutines, program_code, swizzle_data, main_offset,
-                                inputreg_getter, outputreg_getter, sanitize_mul);
+                                inputreg_getter, outputreg_getter, sanitize_mul, exact);
         return generator.MoveShaderCode();
     } catch (const DecompileFail& exception) {
         LOG_INFO(HW_GPU, "Shader decompilation failed: {}", exception.what());

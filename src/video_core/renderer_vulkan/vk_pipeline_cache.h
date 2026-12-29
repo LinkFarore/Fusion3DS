@@ -45,8 +45,11 @@ class PipelineCache {
     static constexpr u32 NumDynamicOffsets = 3;
 
 public:
+    /// Fusion3DS: with exact_positions, a card that passes the check in vk_exact_check.h puts all
+    /// corners where the processor puts them
     explicit PipelineCache(const Instance& instance, Scheduler& scheduler,
-                           RenderManager& renderpass_cache, DescriptorUpdateQueue& update_queue);
+                           RenderManager& renderpass_cache, DescriptorUpdateQueue& update_queue,
+                           bool exact_positions = false);
     ~PipelineCache();
 
     /// Acquires and binds a free descriptor set from the appropriate heap.

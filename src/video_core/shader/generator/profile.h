@@ -47,6 +47,9 @@ struct Profile {
 
     u8 is_vulkan{};
 
+    /// Fusion3DS: vertex shaders calculate as the processor does, see fusion/gfx/exact_position.h
+    u8 exact_positions{};
+
     auto operator<=>(const Profile&) const = default;
 };
 

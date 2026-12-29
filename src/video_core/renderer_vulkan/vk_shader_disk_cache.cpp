@@ -216,6 +216,7 @@ std::optional<std::pair<u64, Shader* const>> ShaderDiskCache::UseFixedGeometrySh
                 ExtraFixedGSConfig extra;
                 extra.use_clip_planes = parent.profile.has_clip_planes;
                 extra.separable_shader = true;
+                extra.exact = parent.profile.exact_positions;
 
                 const auto code = GLSL::GenerateFixedGeometryShader(gs_config, extra);
                 const auto spirv = CompileGLSL(code, vk::ShaderStageFlagBits::eGeometry);
@@ -1300,6 +1301,7 @@ bool ShaderDiskCache::InitGSCache(const std::atomic_bool& stop_loading,
         ExtraFixedGSConfig extra;
         extra.use_clip_planes = parent.profile.has_clip_planes;
         extra.separable_shader = true;
+        extra.exact = parent.profile.exact_positions;
 
         const auto code_glsl = GLSL::GenerateFixedGeometryShader(entry->gs_config, extra);
 
