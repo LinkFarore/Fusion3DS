@@ -64,6 +64,15 @@ if (WIN32)
     target_link_libraries(tests PRIVATE opengl32)
 endif()
 
+# Fusion3DS: compares the interpreter with the JIT, so it needs both
+if ("x86_64" IN_LIST ARCHITECTURE OR "arm64" IN_LIST ARCHITECTURE)
+    target_sources(tests PRIVATE
+        core/arm/arm11_instructions.inc
+        core/arm/fastinterp.cpp
+    )
+    target_link_libraries(tests PRIVATE dynarmic)
+endif()
+
 create_target_directory_groups(tests)
 
 if (BSD STREQUAL "NetBSD")

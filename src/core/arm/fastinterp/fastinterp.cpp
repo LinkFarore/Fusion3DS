@@ -10,6 +10,7 @@
 #include "common/logging/log.h"
 #include "core/arm/dynarmic/arm_tick_counts.h"
 #include "core/arm/fastinterp/fastinterp.h"
+#include "core/arm/fastinterp/fastinterp_math.h"
 #include "core/core.h"
 #include "core/core_timing.h"
 #include "core/hle/kernel/svc.h"
@@ -31,7 +32,9 @@ static u8* empty_page_table[1 << (32 - FASTINTERP_PAGE_BITS)];
 ARM_FastInterp::ARM_FastInterp(Core::System& system, Memory::MemorySystem& memory, u32 id,
                                std::shared_ptr<Core::Timing::Timer> timer)
     : ARM_Interface(id, timer), memory_(memory),
-      svc_context_(std::make_unique<Kernel::SVCContext>(system)) {
+      // Fusion3DS: a test of the instructions has no kernel
+      svc_context_(system.KernelRunning() ? std::make_unique<Kernel::SVCContext>(system)
+                                          : nullptr) {
     LOG_INFO(Core_ARM11, "FastInterp ARM interpreter created for core {}", id);
     state_.regs.fill(0);
     state_.vfp_regs.fill(0);
@@ -352,11 +355,17 @@ u64 ARM_FastInterp::ExecuteBlock(BasicBlock* block) {
         HANDLER(Usad8),
         HANDLER(Usada8),
 
+        // Fusion3DS
+        HANDLER(Rare),
+        HANDLER(Swp),
+
         // VFP Register Transfer
         HANDLER(VmovArmToS),
         HANDLER(VmovSToArm),
         HANDLER(VmovArmToD),
         HANDLER(VmovDToArm),
+        HANDLER(VmovArmToSS),
+        HANDLER(VmovSSToArm),
         HANDLER(Vmrs),
         HANDLER(Vmsr),
 

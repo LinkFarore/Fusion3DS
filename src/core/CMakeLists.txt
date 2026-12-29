@@ -575,6 +575,8 @@ if (NOT CMAKE_CXX_COMPILER_ID STREQUAL "MSVC")
         arm/fastinterp/fastinterp_cache.h
         arm/fastinterp/fastinterp_decode.cpp
         arm/fastinterp/fastinterp_flags.h
+        arm/fastinterp/fastinterp_math.cpp
+        arm/fastinterp/fastinterp_math.h
         arm/fastinterp/fastinterp_types.h
         # Fusion3DS: the hybrid CPU
         ../fusion/cpu/arm_recomp.cpp

@@ -117,6 +117,20 @@ Spirit Camera needs its paper book in front of the camera to go on after the tut
 
 Not tested yet: long play, mods, and most games with OpenGL and Vulkan.
 
+### The interpreter beside recompiled code
+
+FastInterp also runs a block whenever the next recompiled one would cost more than what is left of the
+slice, so it meets any code of a game sooner or later. A comparison with the JIT, instruction by
+instruction, found 63 of 238 kinds with other results. About 25 were skipped (UMAAL, SMLAD and its
+relatives, SMMUL, SSAT16, the ASX and SAX kinds, SWP, VMOV of half a double). VMOV between two registers and
+two singles was taken for a store: one run of a game wrote 1,320 words to wild addresses. Others were wrong
+at the edges: conversions of NaN and of numbers that do not fit, numbers close to zero, rounding modes,
+vectors (FPSCR.LEN), `blx lr`, UHSUB8, and the time that Thumb and fused instructions take. Now both agree.
+`src/tests/core/arm/fastinterp.cpp` compares them with random code: each instruction, and blocks with a
+branch at the end. Not compared: the bits in FPSCR that record what went wrong in a calculation, which
+FastInterp does not set, and LDRT, STRT and their relatives, which the JIT does not know. Floating point
+instructions take about a third longer in FastInterp than before, others are as fast as they were.
+
 ### Loading modules
 
 The Pokémon games of the 3DS load parts of themselves, such as a battle, as modules, and tell the

@@ -32,8 +32,9 @@ handle_Blx: {
     CHECK_COND();
     // BLX register (immediate form is BlxImm); this is the ARM encoding, so
     // the block is ARM mode (Thumb BLX is ThumbBlxReg)
-    state_.regs[14] = GET_PC() + 4;
+    // Fusion3DS: the target may be LR, so it is read first
     u32 target = state_.regs[inst->branch.rm];
+    state_.regs[14] = GET_PC() + 4;
     state_.thumb_mode = (target & 1) != 0;
     SET_PC(target & ~1u);
     executed += inst->ticks;

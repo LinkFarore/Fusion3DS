@@ -636,7 +636,8 @@ handle_Uhsub8: {
     for (int i = 0; i < 4; i++) {
         u32 a = (rn >> (i * 8)) & 0xFF;
         u32 b = (rm >> (i * 8)) & 0xFF;
-        result |= (((a - b) >> 1) << (i * 8));
+        // Fusion3DS: a negative half filled the bytes above it
+        result |= ((((a - b) >> 1) & 0xFF) << (i * 8));
     }
     state_.regs[inst->rd] = result;
     ADVANCE_AND_DISPATCH();
@@ -838,6 +839,28 @@ handle_Usada8: {
         sum += static_cast<u32>(a > b ? a - b : b - a);
     }
     state_.regs[inst->rd] = state_.regs[inst->dp.imm] + sum;
+    ADVANCE_AND_DISPATCH();
+}
+
+// Fusion3DS: see fastinterp_math.h
+handle_Rare:
+    CHECK_COND();
+    RunRare(state_, inst->imm32);
+    ADVANCE_AND_DISPATCH();
+
+handle_Swp: {
+    CHECK_COND();
+    const u32 addr = state_.regs[inst->dp.rn];
+    const u32 value = state_.regs[inst->dp.rm];
+    if (inst->dp.flags) {
+        const u8 old = MemRead8(addr);
+        MemWrite8(addr, static_cast<u8>(value));
+        state_.regs[inst->rd] = old;
+    } else {
+        const u32 old = MemRead32(addr);
+        MemWrite32(addr, value);
+        state_.regs[inst->rd] = old;
+    }
     ADVANCE_AND_DISPATCH();
 }
 

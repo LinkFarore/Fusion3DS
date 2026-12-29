@@ -175,13 +175,19 @@ enum class Opcode : u16 {
     Usad8,
     Usada8,
 
+    // Fusion3DS: rare instructions that work on registers alone (fastinterp_math.h), and SWP
+    Rare,
+    Swp,
+
     // VFP Register Transfer
-    VmovArmToS, // VMOV Sn, Rt (ARM to single)
-    VmovSToArm, // VMOV Rt, Sn (single to ARM)
-    VmovArmToD, // VMOV Dn, Rt, Rt2 (ARM to double)
-    VmovDToArm, // VMOV Rt, Rt2, Dn (double to ARM)
-    Vmrs,       // VMRS Rt, FPSCR
-    Vmsr,       // VMSR FPSCR, Rt
+    VmovArmToS,  // VMOV Sn, Rt (ARM to single)
+    VmovSToArm,  // VMOV Rt, Sn (single to ARM)
+    VmovArmToD,  // VMOV Dn, Rt, Rt2 (ARM to double)
+    VmovDToArm,  // VMOV Rt, Rt2, Dn (double to ARM)
+    VmovArmToSS, // VMOV Sn, Sn+1, Rt, Rt2 (ARM to two singles)
+    VmovSSToArm, // VMOV Rt, Rt2, Sn, Sn+1 (two singles to ARM)
+    Vmrs,        // VMRS Rt, FPSCR
+    Vmsr,        // VMSR FPSCR, Rt
 
     // VFP Data Processing (single precision)
     VaddS,    // VADD.F32
