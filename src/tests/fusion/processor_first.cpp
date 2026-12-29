@@ -25,8 +25,10 @@
 #include <filesystem>
 #include <functional>
 #include <memory>
+#include <mutex>
 #include <optional>
 #include <random>
+#include <set>
 #include <string>
 #include <thread>
 #include <utility>
@@ -803,12 +805,19 @@ TEST_CASE("The card and the processor draw the same picture", "[.vulkan][process
 /// has made.
 class SlowDriver {
 public:
-    explicit SlowDriver(std::chrono::milliseconds time_) {
+    /// `time_for_shadows` is for the pipelines that only draw into the shadow map. With
+    /// `knows_shaders`, one is there at once if only its other states are new.
+    explicit SlowDriver(std::chrono::milliseconds time_,
+                        std::chrono::milliseconds time_for_shadows_, bool knows_shaders_) {
         auto& functions = VULKAN_HPP_DEFAULT_DISPATCHER;
         create = std::exchange(functions.vkCreateGraphicsPipelines, &OnCreate);
         time = time_;
+        time_for_shadows = time_for_shadows_;
+        knows_shaders = knows_shaders_;
+        known.clear();
         waits = 0;
     }
+    explicit SlowDriver(std::chrono::milliseconds time_) : SlowDriver{time_, time_, false} {}
     ~SlowDriver() {
         VULKAN_HPP_DEFAULT_DISPATCHER.vkCreateGraphicsPipelines = create;
     }
@@ -831,13 +840,28 @@ private:
                 return VK_PIPELINE_COMPILE_REQUIRED;
             }
             ++waits;
-            std::this_thread::sleep_for(time);
+            if (!knows_shaders || IsNew(*info)) {
+                std::this_thread::sleep_for(info->stageCount == 1 ? time_for_shadows : time);
+            }
         }
         return create(device, cache, count, info, allocator, pipelines);
     }
 
+    static bool IsNew(const VkGraphicsPipelineCreateInfo& info) {
+        std::vector<VkShaderModule> shaders;
+        for (u32 i = 0; i < info.stageCount; ++i) {
+            shaders.push_back(info.pStages[i].module);
+        }
+        std::scoped_lock lock{mutex};
+        return known.insert(std::move(shaders)).second;
+    }
+
     static inline PFN_vkCreateGraphicsPipelines create{};
     static inline std::chrono::milliseconds time;
+    static inline std::chrono::milliseconds time_for_shadows;
+    static inline bool knows_shaders;
+    static inline std::mutex mutex;
+    static inline std::set<std::vector<VkShaderModule>> known;
 };
 
 TEST_CASE("The processor draws while a slow driver builds", "[.vulkan][processor_first]") {
@@ -1007,6 +1031,41 @@ TEST_CASE("Nobody sees in Lantern Isle when the card takes over", "[.driver][pro
     WARN(draws << " draws on the processor");
     CHECK(draws != 0);
     CheckSame(slow, card);
+}
+
+// Not even when all but the shadow is ready, and not on the way for NVIDIA's driver either.
+TEST_CASE("Nobody waits for the pipeline of a shadow", "[.driver][processor_first]") {
+    const bool is_like_nvidia = GENERATE(false, true);
+    INFO("Like NVIDIA's driver: " << is_like_nvidia);
+    const char* const own = std::getenv("FUSION3DS_SCENE");
+    const PlayedProgram isle{own ? own : FUSION3DS_TEST_SCENE, ""};
+    if (!FileUtil::Exists(isle.path)) {
+        SKIP("the test scene is not there: " << isle.path);
+    }
+    const Switch on;
+    Vulkan::Instance::without_geometry_shaders = true;
+    Vulkan::processor_first_test.is_like_nvidia = is_like_nvidia;
+    const auto bench = MakeBench(Api::Vulkan, false, &isle);
+    Fusion::Presets::Apply(Fusion::Presets::Enhanced(2, 1));
+    // It makes vertices of its own, and there is nothing left to choose.
+    Settings::values.smooth_models = false;
+    const auto shadows = Settings::values.sun_shadows.GetValue();
+    Settings::values.sun_shadows = Settings::SunShadows::Off;
+    bench->ApplySettings();
+    const SlowDriver driver{std::chrono::milliseconds{0}, std::chrono::milliseconds{4000}, true};
+    // The scene begins after refresh 30.
+    bench->PlayTo(45);
+    std::this_thread::sleep_for(std::chrono::milliseconds{500});
+    bench->PlayTo(47);
+    const u64 before = Core::PerfStats::pipeline_wait_us;
+    const u32 draws = DrawsOnProcessor();
+    Settings::values.sun_shadows = shadows;
+    bench->ApplySettings();
+    bench->PlayTo(51);
+    const u64 waited = (Core::PerfStats::pipeline_wait_us - before) / 1000;
+    INFO("Waited " << waited << " ms");
+    CHECK(DrawsOnProcessor() != draws);
+    CHECK(waited < 1000);
 }
 
 // Otherwise the lists on the disk would bring back the shaders that are not exact.

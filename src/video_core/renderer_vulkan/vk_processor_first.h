@@ -23,6 +23,8 @@ struct ProcessorFirstTest {
     std::function<bool()> choice;
     /// Leaves out what makes the positions equal, so that a test can fail.
     bool is_careless = false;
+    /// Goes the way that is only for NVIDIA's driver.
+    bool is_like_nvidia = false;
 };
 extern ProcessorFirstTest processor_first_test; ///< Only tests change it
 

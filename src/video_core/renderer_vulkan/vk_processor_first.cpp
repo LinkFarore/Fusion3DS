@@ -50,12 +50,15 @@ void RasterizerVulkan::ChoosePipeline(bool is_indexed) {
     // Both are always asked for, so that the driver begins with both.
     const bool is_built =
         chosen_pipeline->IsDone() || chosen_pipeline->TryBuild(Common::BuildPriority::Soon);
-    const bool is_ready = IsShadowBuilt() && is_built;
-    if (is_ready && !choice) {
+    const bool has_shadow = IsShadowBuilt();
+    if (is_built && has_shadow && !choice) {
         return;
     }
-    // NVIDIA's driver has the next pipeline at once if only its other states are new.
-    if (!choice && instance.GetDriverID() == vk::DriverId::eNvidiaProprietary &&
+    // NVIDIA's driver has the next pipeline at once if only its other states are new. That does not
+    // help when it is the one of the shadow that is missing.
+    const bool is_nvidia = instance.GetDriverID() == vk::DriverId::eNvidiaProprietary ||
+                           processor_first_test.is_like_nvidia;
+    if (!choice && is_nvidia && has_shadow &&
         pipeline_cache.HasBuiltWithSameShaders(*chosen_pipeline)) {
         is_quickly_built = true;
         return;
