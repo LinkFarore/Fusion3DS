@@ -510,7 +510,7 @@ degrees), Height (40 degrees lower to 30 higher) and Darkness (50 to 150 % of wh
   least 179. With Automatic it is another sun more than four times out of five.
 - Where nothing has a direction in common, there is no such axis: with a floor of tiles that are turned at
   random, or with nothing but people and trees, up to three of four times the sun is another one than most of the
-  time. In a corridor of which half is turned around, it is about one of three.
+  time. In a corridor of which half is turned around, it is three to five of ten, depending on the way through it.
 - In a place with 6000 things, finding the camera and the sun takes 1.2 ms for each picture on a processor with
   2.1 GHz, with a direction as without one.
 - A sun that is lower than usual reaches the ground at a flat angle, and the shadows of round things would be
