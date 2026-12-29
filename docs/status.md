@@ -896,7 +896,7 @@ game. The app's own thread must not wait for long, as the whole app stands still
 | Android destroys the page, but not the app ("Don't keep activities") | The new page knows the number from the old one, and takes over the game, its menu and a question that is open | Sleeps until then, without a limit |
 | Android ends the app | The game is gone, with all that was not saved. The page starts it again, or the second one if two were opened on it | |
 | Another game is opened from outside while one runs, loads or ends | The same as at every start. On the same page, or on a new one if something else was on top or another app opened it. The old page closes when the player comes back to it | The old one ends as after Close Game. If it is loading, it does that to the end first, as nothing can interrupt it. The new one waits for that |
-| The same game is opened again | Goes on with it | Goes on |
+| The same game is opened again | Goes on with it. If it is over by now, because of another game or an error, it starts again | Goes on |
 | Close Game | Marks it as closed, wakes its thread and closes the page. Taking the surface away waits for a load that is under way | Writes a save state that was asked for, then shuts the console down |
 | Close Game while a save state waits for a file that the game reads or writes | The same | Lets the game go on for that, without sound or pictures, for 5 s at the most. If it fails, a short message says so |
 | Quick save, or Save State, while paused | Wakes the thread | Writes it and sleeps again. If it has to wait for a file, the game goes on for that long, without sound |

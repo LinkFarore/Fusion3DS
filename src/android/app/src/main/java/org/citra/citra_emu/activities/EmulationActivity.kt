@@ -138,12 +138,13 @@ class EmulationActivity : AppCompatActivity() {
             restoreIntent(savedInstanceState)
         }
         runToShow = findRunToShow(savedInstanceState)
-        if (runToShow == 0) processGame = null
+        // If there is another page, this is its game
+        if (runToShow == 0 || instance != null) processGame = null
 
         super.onCreate(savedInstanceState)
 
         if (runToShow == 0) closeDialogs()
-        if (savedInstanceState == null) Question.showAgain()
+        if (savedInstanceState == null && runToShow != 0) Question.showAgain()
 
         processGame = processGame ?: GameHelper.getGameFromIntent(this, intent)
         val game = processGame
@@ -233,7 +234,11 @@ class EmulationActivity : AppCompatActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         val launchUri = GameHelper.getLaunchUri(intent)
-        if (launchUri != null && launchUri != Uri.EMPTY &&
+        // Fusion3DS: the game of this page can be over, because another page has started one or
+        // because of an error. Then it starts again.
+        val run = emulationFragmentOrNull?.run ?: 0
+        val isOver = run != 0 && !NativeLibrary.isRunWanted(run)
+        if (!isOver && launchUri != null && launchUri != Uri.EMPTY &&
             launchUri == GameHelper.getLaunchUri(this.intent)
         ) {
             Log.info("[EmulationActivity] Ignoring relaunch of the running game")
@@ -244,7 +249,8 @@ class EmulationActivity : AppCompatActivity() {
         emulationFragmentOrNull?.closeGame()
         NativeLibrary.playTimeManagerStop()
         closeDialogs()
-        runToShow = 0
+        runToShow = findRunToShow(null)
+        if (runToShow != 0) Question.showAgain()
 
         isEmulationReady = false
         isRotationBlocked = true
