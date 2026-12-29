@@ -346,12 +346,12 @@ private:
         };
         const auto theirs_read = read(from / miis);
         const bool has_miis = MiiFile::IsWhole(theirs_read) && MiiFile::HasMiis(theirs_read);
-        if (IsThere(from / miis) && !MiiFile::IsWhole(theirs_read)) {
-            Tell(from / miis, Reason::CannotRead, 0);
-        }
         if (!HasFiles(to)) {
             plan.brings_miis = has_miis; // With the whole folder
             return;
+        }
+        if (IsThere(from / miis) && !MiiFile::IsWhole(theirs_read)) {
+            Tell(from / miis, Reason::CannotRead, 0);
         }
         const fs::path our_user = OurPath(to, "user");
         for (const fs::path& file : Names(from / "user")) {

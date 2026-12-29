@@ -1115,6 +1115,10 @@ TEST_CASE("Import: Miis are told with a whole folder, too", "[fusion][import]") 
     CHECK_FALSE(world.MakePlan().brings_miis);
     Write(world.theirs, Miis, MiiList({}, 7));
     CHECK_FALSE(world.MakePlan().brings_miis);
+    // A damaged one comes as it is, so nobody hears that it stays behind.
+    Write(world.theirs, Miis, "damaged");
+    CHECK_FALSE(world.MakePlan().brings_miis);
+    CHECK(world.MakePlan().problems.empty());
     Write(world.theirs, Miis, MiiList({1}, 7));
     Plan plan = world.MakePlan();
     CHECK(plan.brings_miis);
