@@ -138,6 +138,21 @@ TEST_CASE("Set Up System Files: what is missing in the keys file", "[fusion][set
                             ContainsSubstring("here/keys.txt") && !ContainsSubstring("otpKey"));
 }
 
+TEST_CASE("A new MAC address stays if the one in the file cannot be used", "[core]") {
+    const Tests::OwnFolders folders;
+    const std::string path = FileUtil::GetUserPath(FileUtil::UserPath::SysDataDir) + "/mac.txt";
+    const std::string bad = GENERATE(std::string{"01:02:03:04:05:06\n"}, std::string(200, '0'));
+    FileUtil::WriteStringToFile(false, path, bad);
+
+    const auto address = [] {
+        return Service::CFG::Module{Core::System::GetInstance()}.GetMacAddress();
+    };
+    const std::string made = address();
+    CHECK(made.size() == 17);
+    CHECK(made != bad);
+    CHECK(address() == made);
+}
+
 #ifndef _WIN32
 
 namespace {

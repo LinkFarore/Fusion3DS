@@ -1094,6 +1094,7 @@ std::string& Module::GetMacAddress() {
         fmt::format("{}/mac.txt", FileUtil::GetUserPath(FileUtil::UserPath::SysDataDir)), "rb");
     if (!mac_address_file.IsOpen() || mac_address_file.GetSize() > 100) {
         LOG_INFO(Service_CFG, "Cannot open mac address file for read, generating a new one");
+        mac_address_file.Close(); // Windows puts nothing in place of a file that is open
         mac_address = GenerateRandomMAC();
         SaveMacAddress();
         return mac_address;
@@ -1102,6 +1103,7 @@ std::string& Module::GetMacAddress() {
     size_t file_size = mac_address_file.GetSize();
     mac_address.resize(file_size);
     mac_address_file.ReadBytes(mac_address.data(), file_size);
+    mac_address_file.Close();
     if (mac_address != MacToString(MacToU64(mac_address))) {
         LOG_WARNING(Service_CFG, "Imvalid saved MAC address, generating a new one");
         mac_address = GenerateRandomMAC();
