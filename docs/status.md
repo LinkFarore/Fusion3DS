@@ -709,10 +709,11 @@ again. All of this is only for Vulkan, and always on.
 
 - **The loading screen waits for them,** for 10 seconds at most. "Loading Known Shaders 57 / 312" says how many
   are there, on Android "Building Known Shaders". Before, the game began while they were still being built, and
-  stood still for each one that it needed. What is not ready in time is built during the game. If the driver
-  still has all of them, there is next to nothing to wait for.
-- Stopping the game or closing the program ends this wait at once. Another title in the same game, such as an
-  applet, and a loaded state show no loading screen and do not wait.
+  stood still for each one that it needed. What is not ready in time is built during the game. A pipeline that
+  the driver still has in its own cache should take only a moment. That was not measured, because Mesa's software
+  Vulkan keeps none.
+- Stopping the game or closing the program ends this wait. Only the pipelines that have begun are finished first.
+  Another title in the same game, such as an applet, and a loaded state show no loading screen and do not wait.
 - **What the game needs now goes first.** Before, it waited for all that had been queued earlier. The thread
   that needs a pipeline builds it itself if no other has begun with it, so nothing can wait for ever.
 - **Closing a game** and loading a state no longer wait until all known pipelines are built, only for the ones
@@ -736,8 +737,9 @@ screen take 7.2 s and gave nothing in return, so all of them build.
 
 - A pipeline that is needed for the first time ever still makes the game wait for the driver. Only the list
   helps, so only from the second time on.
-- The first start of each game after an update of Fusion3DS or of the driver is the longest one, because all is
-  built again.
+- The first start of a game after an update of the driver is the longest one, because the driver builds all of its
+  pipelines again. After an update of Fusion3DS the shaders are translated again, as in 0.2.0. That comes before
+  the 10 seconds begin, and if they come out the same, the driver can still have the pipelines.
 - The driver's own cache is written every five minutes during a game if there is something new, and after a long
   build at the start, not only when the game ends. The old file stays until the new one is complete.
 - The line about the speed in the log says how long drawing waited: "pipelines made in 420 ms, waited 35 ms for
@@ -759,7 +761,9 @@ The desktop app was run with a small 3DS program of our own, whose 12 known pipe
 longest refresh of the first ten seconds went from 855 to 160 ms, about as long as any other there, because the
 processor draws. The loading screen took 2.6 s for it. Closing the window during the wait ended the app in 0.5 s,
 with 1.5 s for each pipeline. It was also killed twice in a row during the wait. The third start then showed
-the message, and "Continue" went on and built them all.
+the message, and "Continue" went on and built them all. In a trial that is not among the tests, states of the
+same program were loaded 48 times, one soon after the other, while a slow driver still built. The address
+sanitizer had nothing to report. Lists from 0.2.0 were read and used, and 0.2.0 could read them again afterwards.
 
 Not tried yet with a game, on a real graphics card or on a phone. The Android app compiles. How long the driver
 of a real card takes for a long list is not known.
