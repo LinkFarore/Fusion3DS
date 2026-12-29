@@ -1279,7 +1279,8 @@ Nobody gets Enhanced without choosing it. A folder that has other values already
   beta, as a new player, with a folder that has settings of its own, and with a full storage. The pages were
   looked at upright, sideways, with text of 1.6 and 2 times the size, and in the themes White and Black. For
   the slow game, a build with the software renderer ran a small program of ours at 16% of full speed. The
-  message came after 90 seconds, and its button wrote the five settings for this game only.
+  message came about a minute and a half after it was on the screen, and its button wrote the five settings
+  for this game only.
 - Known limits: the 2x of Enhanced is a guess, and nobody has measured a phone with it. The texts are in English
   in every language.
 
