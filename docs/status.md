@@ -173,6 +173,11 @@ did not run. FastInterp took the full price for skipped instructions and takes o
 recompiled code itself, so **a game that was recompiled with an older version has to be recompiled once** to
 get it. It goes on working as it is.
 
+Counted on a PC over 600 to 1,200 refreshes: Luigi's Mansion: Dark Moon, recompiled with 0.2.0, sent only 723
+draw calls per refresh in its first scene, and the JIT 885. Now both send 885, which costs 16 % more work there.
+Metal Gear Solid 3D, A Link Between Worlds and Ultra Sun need as much work per refresh as before (0.8 % less to
+0.3 % more), and Xenoblade Chronicles 3D 1.6 to 2.7 % more.
+
 ### Loading modules
 
 The Pokémon games of the 3DS load parts of themselves, such as a battle, as modules, and tell the
