@@ -1,0 +1,73 @@
+; Copyright 2026 Fusion3DS Project
+; Licensed under GPLv3 or any later version
+; Refer to the LICENSE.txt file included.
+
+; Places a model in front of the camera and lights each corner with the sun and the sky.
+
+.fvec projection[4], view[4], model[4]
+.fvec sunWay      ; Towards the sun, in the world
+.fvec sunColor, skyColor, tint
+.fvec texMove     ; Is added to the first place in the texture; z and w scale the other ones
+
+.constf consts(0.0, 1.0, 0.5, 0.00392156863)
+.alias zeros consts.xxxx
+.alias ones  consts.yyyy
+
+.out outpos position
+.out outtc0 texcoord0
+.out outtc1 texcoord1
+.out outtc2 texcoord2
+.out outclr color
+
+.alias inpos v0
+.alias intex v1
+.alias innrm v2
+.alias inclr v3
+
+.proc main
+    mov r0.xyz, inpos
+    mov r0.w,   ones
+
+    ; To the world, then to the camera, then to the picture
+    dp4 r1.x, model[0], r0
+    dp4 r1.y, model[1], r0
+    dp4 r1.z, model[2], r0
+    mov r1.w, ones
+    dp4 r2.x, view[0], r1
+    dp4 r2.y, view[1], r1
+    dp4 r2.z, view[2], r1
+    mov r2.w, ones
+    dp4 outpos.x, projection[0], r2
+    dp4 outpos.y, projection[1], r2
+    dp4 outpos.z, projection[2], r2
+    dp4 outpos.w, projection[3], r2
+
+    ; The first place is moved for water, the others are for the ground
+    add outtc0.xy, texMove.xy, intex.xy
+    mul r3.xy, texMove.zw, r1.xz
+    mov outtc1.xy, r3.xy
+    mov outtc2.xy, r3.xy
+
+    ; Light: the sky from above and the sun from its side
+    dp3 r4.x, model[0].xyz, innrm.xyz
+    dp3 r4.y, model[1].xyz, innrm.xyz
+    dp3 r4.z, model[2].xyz, innrm.xyz
+    dp3 r5.x, r4.xyz, r4.xyz
+    rsq r5.x, r5.x
+    mul r4.xyz, r5.xxx, r4.xyz
+    dp3 r5.x, sunWay.xyz, r4.xyz
+    max r5.x, zeros.x, r5.x
+    mul r5.y, consts.z, r4.y
+    add r5.y, consts.z, r5.y       ; From 0 below to 1 above
+    mul r6, sunColor, r5.xxxx
+    mad r6, r5.yyyy, skyColor, r6
+    add r6, sunColor.wwww, r6      ; What comes from everywhere
+
+    mul r7, consts.wwww, inclr     ; Colors come as bytes
+    mul r7, tint, r7
+    mul r6, r7, r6
+    min r6, ones, r6
+    mov outclr.xyz, r6.xyz
+    min outclr.w, ones.x, r7.w
+    end
+.end
