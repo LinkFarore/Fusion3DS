@@ -182,6 +182,12 @@ void LoadingScreen::OnLoadProgress(VideoCore::LoadCallbackStage stage, std::size
                                 .toString(QStringLiteral("mm:ss")));
     }
 
+    if (object == VideoCore::KnownShaders) {
+        estimate = tr("Built now, not while you play.\n"
+                      "The game starts after %1 seconds at most.")
+                       .arg(VideoCore::MostTimeForKnownShaders.count());
+    }
+
     // update labels and progress bar
     ui->stage->setText(GetStageTranslation(stage, value, total, object));
     ui->value->setText(estimate);
