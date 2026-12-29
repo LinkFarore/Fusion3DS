@@ -7,6 +7,7 @@
 #include "common/alignment.h"
 #include "common/math_util.h"
 #include "core/memory.h"
+#include "fusion/gfx/readbacks.h"
 #include "video_core/pica/pica_core.h"
 #include "video_core/rasterizer_accelerated.h"
 
@@ -152,7 +153,10 @@ RasterizerAccelerated::VertexArrayInfo RasterizerAccelerated::AnalyzeVertexArray
         const u32 count = regs.pipeline.num_vertices;
         const u32 index_size = index_u16 ? 2 : 1;
         const u32 size = count * index_size;
-        FlushRegion(address, size);
+        {
+            const Fusion::Readbacks::Scope cause{Fusion::Readbacks::Cause::Indices};
+            FlushRegion(address, size);
+        }
 
         if (index_u16) {
             const auto res = Common::FindMinMax({index_address_16, static_cast<size_t>(count)});

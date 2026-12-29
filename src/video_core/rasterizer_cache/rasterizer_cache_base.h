@@ -58,6 +58,13 @@ class CustomTexManager;
 class RendererBase;
 enum class SurfaceFlagBits : u32;
 
+/// What the content of a surface is loaded for.
+enum class LoadFor {
+    Reading,
+    DrawTarget,
+    ColumnGaps, ///< What lies between the rows that a texture copy writes
+};
+
 template <class T>
 class RasterizerCache {
     /// Address shift for caching surfaces into a hash table
@@ -191,8 +198,29 @@ private:
     /// Computes the hash of the provided texture data.
     u64 ComputeHash(const SurfaceParams& load_info, std::span<u8> upload_data);
 
-    /// Update surface's texture for given region when necessary
-    void ValidateSurface(SurfaceId surface, PAddr addr, u32 size);
+    /// Update surface's texture for given region when necessary. With LoadFor::ColumnGaps it stops
+    /// and returns false where a readback from the GPU could be needed.
+    bool ValidateSurface(SurfaceId surface, PAddr addr, u32 size,
+                         LoadFor purpose = LoadFor::Reading);
+
+    /// Writes what surfaces have in `needed` to the memory, and with it everything the same
+    /// surfaces have in `all`, as each readback waits for the GPU.
+    void FlushForUpload(SurfaceInterval needed, SurfaceInterval all);
+
+    /// Returns whether the newest version of something in the interval is in a surface.
+    bool IsNewestOnGpu(SurfaceInterval interval);
+
+    /// Looks for the picture that `column` is a part of when the one found for it begins with it,
+    /// in the middle of a row. Games put pictures together out of columns, and pictures that begin
+    /// at different places of a row can be copied to each other only one row at a time.
+    SurfaceId FindWholePicture(SurfaceId found_id, const SurfaceParams& column);
+
+    /// Brings what lies between the rows of `column` to the surface. Returns false when that could
+    /// need a readback from the GPU.
+    bool LoadGaps(SurfaceId surface_id, const SurfaceParams& column);
+
+    /// Marks the rows of `column` as being invalidated by region_owner, and nothing between them
+    void InvalidateRows(const SurfaceParams& column, SurfaceId region_owner);
 
     /// Copies pixel data in interval from the guest VRAM to the host GPU surface
     void UploadSurface(Surface& surface, SurfaceInterval interval);
@@ -200,15 +228,16 @@ private:
     /// Uploads a custom texture identified with hash to the target surface
     bool UploadCustomSurface(SurfaceId surface_id, SurfaceInterval interval);
 
-    /// Copies pixel data in interval from the host GPU surface to the guest VRAM
-    void DownloadSurface(Surface& surface, SurfaceInterval interval);
+    /// Copies pixel data in the pieces from the host GPU surface to the guest VRAM. They are in
+    /// the order of their addresses, and lie in one level.
+    void DownloadSurface(Surface& surface, std::span<const SurfaceInterval> pieces);
 
     /// Downloads a fill surface to guest VRAM
     void DownloadFillSurface(Surface& surface, SurfaceInterval interval);
 
     /// Attempt to find a reinterpretable surface in the cache and use it to copy for validation
     bool ValidateByReinterpretation(Surface& surface, SurfaceParams params,
-                                    const SurfaceInterval& interval);
+                                    const SurfaceInterval& interval, LoadFor purpose);
 
     /// Create a new surface
     SurfaceId CreateSurface(const SurfaceParams& params, const SurfaceFlagBits& initial_flags = {});

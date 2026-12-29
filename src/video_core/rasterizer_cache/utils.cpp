@@ -2,6 +2,9 @@
 // Licensed under GPLv2 or any later version
 // Refer to the misc/licenses/gplv2.txt file included.
 
+#include <cstring>
+#include <vector>
+#include "common/alignment.h"
 #include "video_core/rasterizer_cache/surface_params.h"
 #include "video_core/rasterizer_cache/texture_codec.h"
 #include "video_core/rasterizer_cache/utils.h"
@@ -36,7 +39,20 @@ void EncodeTexture(const SurfaceParams& surface_info, PAddr start_addr, PAddr en
         const LinearFunc LinearEncodeImpl =
             (convert ? LINEAR_ENCODE_TABLE_CONVERTED : LINEAR_ENCODE_TABLE)[func_index];
         if (LinearEncodeImpl) {
-            LinearEncodeImpl(source, dest);
+            // A piece of several rows is read back with whole rows, and can begin inside of one
+            const u32 pixel_bytes = surface_info.GetFormatBpp() / 8;
+            const u32 source_pixel_bytes = convert ? 4 : pixel_bytes;
+            const u32 offset = start_addr - surface_info.addr;
+            source = source.subspan(std::size_t{offset / pixel_bytes} * source_pixel_bytes);
+            const u32 lead = offset % pixel_bytes;
+            if (lead == 0 && dest.size() % pixel_bytes == 0) {
+                LinearEncodeImpl(source, dest);
+                return;
+            }
+            // It begins or ends inside a pixel. Encode whole ones and take the bytes in question
+            std::vector<u8> pixels(Common::AlignUp(lead + dest.size(), pixel_bytes));
+            LinearEncodeImpl(source, pixels);
+            std::memcpy(dest.data(), pixels.data() + lead, dest.size());
             return;
         }
     }

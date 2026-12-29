@@ -33,6 +33,7 @@ add_executable(tests
     audio_core/fast_forward.cpp
     video_core/custom_textures.cpp
     video_core/pica_types.cpp
+    video_core/readbacks.cpp
     video_core/shader.cpp
     audio_core/merryhime_3ds_audio/merry_audio/merry_audio.cpp
     audio_core/merryhime_3ds_audio/merry_audio/merry_audio.h

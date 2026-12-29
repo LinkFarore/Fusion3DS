@@ -9,6 +9,7 @@
 #include "core/frontend/emu_window.h"
 #include "core/frontend/framebuffer_layout.h"
 #include "core/memory.h"
+#include "fusion/gfx/readbacks.h"
 #include "video_core/pica/pica_core.h"
 #include "video_core/renderer_opengl/gl_state.h"
 #include "video_core/renderer_opengl/gl_texture_mailbox.h"
@@ -311,7 +312,10 @@ void RendererOpenGL::LoadFBToScreenInfo(const Pica::FramebufferConfig& framebuff
         screen_info.display_texture = screen_info.texture.resource.handle;
         screen_info.display_texcoords = Common::Rectangle<f32>(0.f, 0.f, 1.f, 1.f);
 
-        rasterizer.FlushRegion(framebuffer_addr, framebuffer.stride * framebuffer.height);
+        {
+            const Fusion::Readbacks::Scope cause{Fusion::Readbacks::Cause::Display};
+            rasterizer.FlushRegion(framebuffer_addr, framebuffer.stride * framebuffer.height);
+        }
 
         u8* framebuffer_data = system.Memory().GetPhysicalPointer(framebuffer_addr);
 

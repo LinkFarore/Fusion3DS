@@ -12,6 +12,7 @@
 #include "core/loader/loader.h"
 #include "core/memory.h"
 #include "fusion/gfx/occlusion.h"
+#include "fusion/gfx/readbacks.h"
 #include "video_core/pica/pica_core.h"
 #include "video_core/renderer_vulkan/pica_to_vk.h"
 #include "video_core/renderer_vulkan/renderer_vulkan.h"
@@ -314,7 +315,10 @@ void RasterizerVulkan::SetupVertexArray() {
             base_address + loader.data_offset + (vs_input_index_min * loader.byte_count);
         const u32 vertex_num = vs_input_index_max - vs_input_index_min + 1;
         u32 data_size = loader.byte_count * vertex_num;
-        res_cache.FlushRegion(data_addr, data_size);
+        {
+            const Fusion::Readbacks::Scope cause{Fusion::Readbacks::Cause::Vertices};
+            res_cache.FlushRegion(data_addr, data_size);
+        }
 
         const MemoryRef src_ref = memory.GetPhysicalRef(data_addr);
         if (src_ref.GetSize() < data_size) {
@@ -1074,14 +1078,17 @@ void RasterizerVulkan::FlushAll() {
 }
 
 void RasterizerVulkan::FlushRegion(PAddr addr, u32 size) {
+    Fusion::Readbacks::NoteAccess(size, false);
     res_cache.FlushRegion(addr, size);
 }
 
 void RasterizerVulkan::InvalidateRegion(PAddr addr, u32 size) {
+    Fusion::Readbacks::NoteAccess(size, true);
     res_cache.InvalidateRegion(addr, size);
 }
 
 void RasterizerVulkan::FlushAndInvalidateRegion(PAddr addr, u32 size) {
+    Fusion::Readbacks::NoteAccess(size, true);
     res_cache.FlushRegion(addr, size);
     res_cache.InvalidateRegion(addr, size);
 }

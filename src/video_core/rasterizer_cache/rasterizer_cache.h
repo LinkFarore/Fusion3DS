@@ -4,6 +4,8 @@
 
 #pragma once
 
+#include <algorithm>
+#include <chrono>
 #include <type_traits>
 #include <boost/container/small_vector.hpp>
 #include <boost/range/iterator_range.hpp>
@@ -13,6 +15,7 @@
 #include "common/scope_exit.h"
 #include "common/settings.h"
 #include "core/memory.h"
+#include "fusion/gfx/readbacks.h"
 #include "video_core/custom_textures/custom_tex_manager.h"
 #include "video_core/pica/regs_external.h"
 #include "video_core/pica/regs_internal.h"
@@ -244,7 +247,10 @@ bool RasterizerCache<T>::AccelerateTextureCopy(const Pica::DisplayTransferConfig
     src_params.size = ((src_params.height - 1) * src_params.stride) + src_params.width;
     src_params.end = src_params.addr + src_params.size;
 
-    const auto [src_surface_id, src_rect] = GetTexCopySurface(src_params);
+    const auto [src_surface_id, src_rect] = [&] {
+        const Fusion::Readbacks::Scope cause{Fusion::Readbacks::Cause::TextureCopySource};
+        return GetTexCopySurface(src_params);
+    }();
     if (!src_surface_id) {
         return false;
     }
@@ -268,10 +274,24 @@ bool RasterizerCache<T>::AccelerateTextureCopy(const Pica::DisplayTransferConfig
 
     // Since we are going to invalidate the gap if there is one, we will have to load it first
     const bool load_gap = output_gap != 0;
-    const auto [dst_surface_id, dst_rect] =
-        GetSurfaceSubRect(dst_params, ScaleMatch::Upscale, load_gap);
+    const bool is_column = load_gap && Fusion::Readbacks::GetOptions().keeps_columns;
+    auto [dst_surface_id, dst_rect] = [&] {
+        const Fusion::Readbacks::Scope cause{Fusion::Readbacks::Cause::TextureCopyGap};
+        return GetSurfaceSubRect(dst_params, ScaleMatch::Upscale, load_gap && !is_column);
+    }();
     if (!dst_surface_id) {
         return false;
+    }
+    bool rows_only = false;
+    if (is_column) {
+        // Games put a picture together out of columns. What was between the rows is replaced by
+        // the next column, so waiting for the graphics card to get it is in vain. It stays where
+        // it is, and only the rows change their owner. Both this and FindWholePicture are ideas of
+        // Azahar RF (https://github.com/rfandango/azahar-rf, GPLv3 or any later version)
+        dst_surface_id = FindWholePicture(dst_surface_id, dst_params);
+        rows_only = !LoadGaps(dst_surface_id, dst_params);
+        // After the gaps, as they can bring a higher resolution
+        dst_rect = slot_surfaces[dst_surface_id].GetScaledSubRect(dst_params);
     }
 
     Surface& src_surface = slot_surfaces[src_surface_id];
@@ -299,8 +319,87 @@ bool RasterizerCache<T>::AccelerateTextureCopy(const Pica::DisplayTransferConfig
     };
     runtime.CopyTextures(src_surface, dst_surface, texture_copy);
 
+    if (rows_only) {
+        Fusion::Readbacks::NoteLoneColumn();
+        InvalidateRows(dst_params, dst_surface_id);
+        return true;
+    }
     InvalidateRegion(dst_params.addr, dst_params.size, dst_surface_id);
     return true;
+}
+
+template <class T>
+SurfaceId RasterizerCache<T>::FindWholePicture(SurfaceId found_id, const SurfaceParams& column) {
+    const u32 row_bytes = column.BytesInPixels(column.stride) * (column.is_tiled ? 8 : 1);
+    SurfaceId first_id = found_id;
+    ForEachSurfaceInRegion(column.addr, column.size, [&](SurfaceId id, Surface& surface) {
+        const Surface& first = slot_surfaces[first_id];
+        if (surface.addr < first.addr && (first.addr - surface.addr) % row_bytes != 0 &&
+            surface.levels == 1 && surface.type != SurfaceType::Texture &&
+            surface.stride == first.stride && surface.res_scale == first.res_scale &&
+            surface.sample_count == first.sample_count && surface.CanSubRect(column)) {
+            first_id = id;
+        }
+    });
+    return first_id;
+}
+
+template <class T>
+bool RasterizerCache<T>::LoadGaps(SurfaceId surface_id, const SurfaceParams& column) {
+    const u32 tiled_size = column.is_tiled ? 8 : 1;
+    const u32 row_bytes = column.BytesInPixels(column.stride) * tiled_size;
+    const u32 written_bytes = column.BytesInPixels(column.width) * tiled_size;
+    const u32 rows = column.height / tiled_size;
+    const Surface& surface = slot_surfaces[surface_id];
+    bool are_valid = true;
+    for (u32 row = 0; row + 1 < rows && are_valid; row++) {
+        const PAddr row_addr = column.addr + row * row_bytes;
+        are_valid = surface.IsRegionValid({row_addr + written_bytes, row_addr + row_bytes});
+    }
+    return are_valid || ValidateSurface(surface_id, column.addr, column.size, LoadFor::ColumnGaps);
+}
+
+template <class T>
+void RasterizerCache<T>::InvalidateRows(const SurfaceParams& column, SurfaceId region_owner_id) {
+    const u32 tiled_size = column.is_tiled ? 8 : 1;
+    const u32 row_bytes = column.BytesInPixels(column.stride) * tiled_size;
+    const u32 written_bytes = column.BytesInPixels(column.width) * tiled_size;
+    const u32 rows = column.height / tiled_size;
+    const auto row_interval = [&](u32 row) {
+        const PAddr row_addr = column.addr + row * row_bytes;
+        return SurfaceInterval{row_addr, row_addr + written_bytes};
+    };
+
+    Surface& region_owner = slot_surfaces[region_owner_id];
+    ASSERT(region_owner.type != SurfaceType::Texture);
+    ASSERT(column.addr >= region_owner.addr && column.end <= region_owner.end);
+    ASSERT(region_owner.width == region_owner.stride);
+    for (u32 row = 0; row < rows; row++) {
+        region_owner.MarkValid(row_interval(row));
+        dirty_regions.set({row_interval(row), region_owner_id});
+    }
+
+    boost::container::small_vector<SurfaceId, 4> remove_surfaces;
+    ForEachSurfaceInRegion(column.addr, column.size, [&](SurfaceId surface_id, Surface& surface) {
+        if (surface_id == region_owner_id) {
+            return;
+        }
+        bool is_hit = false;
+        for (u32 row = 0; row < rows; row++) {
+            const SurfaceInterval interval = surface.GetInterval() & row_interval(row);
+            if (!boost::icl::is_empty(interval)) {
+                surface.MarkInvalid(interval);
+                is_hit = true;
+            }
+        }
+        // One that lies between the rows stays, and may have no invalid region to ask for
+        if (is_hit && surface.IsFullyInvalid()) {
+            remove_surfaces.push_back(surface_id);
+        }
+    });
+    for (const SurfaceId surface_id : remove_surfaces) {
+        UnregisterSurface(surface_id);
+    }
 }
 
 template <class T>
@@ -335,7 +434,10 @@ bool RasterizerCache<T>::AccelerateDisplayTransfer(const Pica::DisplayTransferCo
                            Pica::BytesPerPixel(config.output_format);
     }
 
-    auto [src_surface_id, src_rect] = GetSurfaceSubRect(src_params, ScaleMatch::Ignore, true);
+    auto [src_surface_id, src_rect] = [&] {
+        const Fusion::Readbacks::Scope cause{Fusion::Readbacks::Cause::TransferSource};
+        return GetSurfaceSubRect(src_params, ScaleMatch::Ignore, true);
+    }();
     if (!src_surface_id) {
         return false;
     }
@@ -463,6 +565,7 @@ bool RasterizerCache<T>::KeepPicture(u32 number, const Pica::DisplayTransferConf
     params.is_tiled = config.input_linear != config.dont_swizzle;
     params.pixel_format = PixelFormatFromGPUPixelFormat(config.output_format);
     params.UpdateParams();
+    const Fusion::Readbacks::Scope cause{Fusion::Readbacks::Cause::Display};
     const auto [src_id, rect] = GetSurfaceSubRect(params, ScaleMatch::Ignore, true);
     if (!src_id) {
         return false;
@@ -496,6 +599,7 @@ typename RasterizerCache<T>::SurfaceRect_Tuple RasterizerCache<T>::GetShownSurfa
             return {kept, surface.GetScaledSubRect(params)};
         }
     }
+    const Fusion::Readbacks::Scope cause{Fusion::Readbacks::Cause::Display};
     return GetSurfaceSubRect(params, ScaleMatch::Ignore, true);
 }
 
@@ -691,6 +795,7 @@ SurfaceId RasterizerCache<T>::GetTextureSurface(const Pica::Texture::TextureInfo
         return NULL_SURFACE_ID;
     }
 
+    const Fusion::Readbacks::Scope cause{Fusion::Readbacks::Cause::Texture};
     SurfaceId surface_id = GetSurface(params, ScaleMatch::Ignore, true, initial_flags);
     return surface_id ? surface_id : NULL_SURFACE_ID;
 }
@@ -847,16 +952,18 @@ FramebufferHelper<T> RasterizerCache<T>::GetFramebufferSurfaces(bool using_color
         Surface& color_surface = slot_surfaces[color_id];
         color_level = color_surface.LevelOf(color_params.addr);
         color_surface.flags |= SurfaceFlagBits::RenderTarget;
+        const Fusion::Readbacks::Scope cause{Fusion::Readbacks::Cause::ColorTarget};
         ValidateSurface(color_id, boost::icl::first(color_vp_interval),
-                        boost::icl::length(color_vp_interval));
+                        boost::icl::length(color_vp_interval), LoadFor::DrawTarget);
     }
     if (depth_id) {
         // Validation can grow slot_surfaces, reference lifetime should expire after validation
         Surface& depth_surface = slot_surfaces[depth_id];
         depth_level = depth_surface.LevelOf(depth_params.addr);
         depth_surface.flags |= SurfaceFlagBits::RenderTarget;
+        const Fusion::Readbacks::Scope cause{Fusion::Readbacks::Cause::DepthTarget};
         ValidateSurface(depth_id, boost::icl::first(depth_vp_interval),
-                        boost::icl::length(depth_vp_interval));
+                        boost::icl::length(depth_vp_interval), LoadFor::DrawTarget);
     }
 
     const FramebufferParams fb_params = {
@@ -1055,9 +1162,10 @@ SurfaceId RasterizerCache<T>::FindMatch(const SurfaceParams& params, ScaleMatch 
 }
 
 template <class T>
-void RasterizerCache<T>::ValidateSurface(SurfaceId surface_id, PAddr addr, u32 size) {
+bool RasterizerCache<T>::ValidateSurface(SurfaceId surface_id, PAddr addr, u32 size,
+                                         LoadFor purpose) {
     if (size == 0) [[unlikely]] {
-        return;
+        return true;
     }
 
     const SurfaceInterval validate_interval(addr, addr + size);
@@ -1070,12 +1178,12 @@ void RasterizerCache<T>::ValidateSurface(SurfaceId surface_id, PAddr addr, u32 s
         if (surface.type == SurfaceType::Fill) {
             ASSERT_MSG(surface.IsRegionValid(validate_interval),
                        "Attempted to validate a non-valid fill surface");
-            return;
+            return true;
         }
 
         validate_regions = surface.invalid_regions & validate_interval;
         if (validate_regions.empty()) {
-            return;
+            return true;
         }
         level = surface.LevelOf(addr);
         level_interval = surface.LevelInterval(level);
@@ -1115,14 +1223,22 @@ void RasterizerCache<T>::ValidateSurface(SurfaceId surface_id, PAddr addr, u32 s
             continue;
         }
 
+        // Leave what a readback could be needed for. Conversions between formats are not tried
+        if (purpose == LoadFor::ColumnGaps && IsNewestOnGpu(params.GetInterval())) {
+            return false;
+        }
+
         // Try to find surface in cache with different format
         // that can can be reinterpreted to the requested format.
-        if (ValidateByReinterpretation(surface, params, interval)) {
+        if (ValidateByReinterpretation(surface, params, interval, purpose)) {
             notify_validated(interval);
             continue;
         }
 
-        FlushRegion(params.addr, params.size);
+        {
+            const Fusion::Readbacks::Wanted wanted{surface};
+            FlushForUpload(params.GetInterval(), validate_interval);
+        }
         if (!use_custom_textures || !UploadCustomSurface(surface_id, interval)) {
             UploadSurface(slot_surfaces[surface_id], interval);
         }
@@ -1135,6 +1251,38 @@ void RasterizerCache<T>::ValidateSurface(SurfaceId surface_id, PAddr addr, u32 s
     if (surface.res_scale != 1 && level != 0 && !surface.IsCustom()) {
         runtime.GenerateMipmaps(surface);
     }
+    return true;
+}
+
+template <class T>
+void RasterizerCache<T>::FlushForUpload(SurfaceInterval needed, SurfaceInterval all) {
+    if (Fusion::Readbacks::GetOptions().keeps_columns) {
+        // The rows of a column are pieces of one picture. Read all of them back with one wait.
+        // What is needed can reach further than what was asked for
+        all = boost::icl::hull(needed, all);
+        boost::container::small_vector<SurfaceId, 4> owners;
+        for (const auto& [region, surface_id] : RangeFromInterval(dirty_regions, needed)) {
+            if (std::ranges::find(owners, surface_id) == owners.end()) {
+                owners.push_back(surface_id);
+            }
+        }
+        for (const SurfaceId owner_id : owners) {
+            FlushRegion(boost::icl::first(all), boost::icl::length(all), owner_id);
+        }
+        return;
+    }
+    FlushRegion(boost::icl::first(needed), boost::icl::length(needed));
+}
+
+template <class T>
+bool RasterizerCache<T>::IsNewestOnGpu(SurfaceInterval interval) {
+    for (const auto& [region, surface_id] : RangeFromInterval(dirty_regions, interval)) {
+        // The CPU can write what a fill holds
+        if (slot_surfaces[surface_id].type != SurfaceType::Fill) {
+            return true;
+        }
+    }
+    return false;
 }
 
 template <class T>
@@ -1319,9 +1467,11 @@ bool RasterizerCache<T>::UploadCustomSurface(SurfaceId surface_id, SurfaceInterv
 }
 
 template <class T>
-void RasterizerCache<T>::DownloadSurface(Surface& surface, SurfaceInterval interval) {
+void RasterizerCache<T>::DownloadSurface(Surface& surface,
+                                         std::span<const SurfaceInterval> pieces) {
     MICROPROFILE_SCOPE(RasterizerCache_DownloadSurface);
 
+    const SurfaceInterval interval = boost::icl::hull(pieces.front(), pieces.back());
     const SurfaceParams flush_info = surface.FromInterval(interval);
     const u32 flush_start = boost::icl::first(interval);
     const u32 flush_end = boost::icl::last_next(interval);
@@ -1336,16 +1486,22 @@ void RasterizerCache<T>::DownloadSurface(Surface& surface, SurfaceInterval inter
         .texture_rect = surface.GetSubRect(flush_info),
         .texture_level = surface.LevelOf(flush_start),
     };
+    const auto start_time = std::chrono::steady_clock::now();
     surface.Download(download, staging);
+    Fusion::Readbacks::Note(surface, flush_end - flush_start,
+                            std::chrono::steady_clock::now() - start_time);
 
-    MemoryRef dest_ptr = memory.GetPhysicalRef(flush_start);
-    if (!dest_ptr) [[unlikely]] {
-        return;
+    for (const SurfaceInterval& piece : pieces) {
+        const PAddr piece_start = boost::icl::first(piece);
+        const PAddr piece_end = boost::icl::last_next(piece);
+        MemoryRef dest_ptr = memory.GetPhysicalRef(piece_start);
+        if (!dest_ptr) [[unlikely]] {
+            continue;
+        }
+        const auto download_dest = dest_ptr.GetWriteBytes(piece_end - piece_start);
+        EncodeTexture(flush_info, piece_start, piece_end, staging.mapped, download_dest,
+                      runtime.NeedsConversion(surface));
     }
-
-    const auto download_dest = dest_ptr.GetWriteBytes(flush_end - flush_start);
-    EncodeTexture(flush_info, flush_start, flush_end, staging.mapped, download_dest,
-                  runtime.NeedsConversion(surface));
 }
 
 template <class T>
@@ -1382,7 +1538,8 @@ void RasterizerCache<T>::DownloadFillSurface(Surface& surface, SurfaceInterval i
 
 template <class T>
 bool RasterizerCache<T>::ValidateByReinterpretation(Surface& surface, SurfaceParams params,
-                                                    const SurfaceInterval& interval) {
+                                                    const SurfaceInterval& interval,
+                                                    LoadFor purpose) {
     SurfaceId reinterpret_id =
         FindMatch<MatchFlags::Reinterpret>(params, ScaleMatch::Ignore, interval);
     if (reinterpret_id) {
@@ -1410,12 +1567,30 @@ bool RasterizerCache<T>::ValidateByReinterpretation(Surface& surface, SurfacePar
         return runtime.Reinterpret(src_surface, surface, reinterpret);
     }
 
+    // A fill stays in the cache until all of it is replaced. One that reaches further than the
+    // pictures that are drawn over it stays forever, and brings what is below each new draw target
+    // back from the GPU. Kid Icarus: Uprising waits four times per refresh for that. An idea of
+    // Azahar's pull request #2807: a fill of which nothing is left in the interval does not count.
+    // Here that goes for draw targets only, as a texture or a copy needs what was there.
+    // It is off by default because what was there is then not loaded for the target. That is right
+    // when the draw covers all of it. Where it does not, the game sees an old picture. In 1,200
+    // refreshes of Kid Icarus none was different, but whether its draws always cover their targets
+    // is not known, and other games have not been tried for long
+    const bool skips_old_fills =
+        purpose == LoadFor::DrawTarget && Fusion::Readbacks::GetOptions().skips_old_fills;
+
     bool has_invalid = false;
+    bool has_old_fill = false;
     const PAddr addr = boost::icl::lower(interval);
     const u32 size = boost::icl::length(interval);
 
     ForEachSurfaceInRegion(addr, size, [&](auto, auto& cached_surface) {
         if (cached_surface.pixel_format == PixelFormat::Invalid) {
+            const SurfaceInterval part = cached_surface.GetInterval() & interval;
+            if (skips_old_fills && boost::icl::contains(cached_surface.invalid_regions, part)) {
+                has_old_fill = true;
+                return false;
+            }
             has_invalid = true;
             return true;
         }
@@ -1435,7 +1610,25 @@ bool RasterizerCache<T>::ValidateByReinterpretation(Surface& surface, SurfacePar
         return false;
     }
 
-    return slot_surfaces[it->second].stride != surface.stride;
+    // Rows of another length are taken for something else that only shares the memory, so that what
+    // is there does not matter
+    const bool is_other = slot_surfaces[it->second].stride != surface.stride;
+    if (!is_other || !Fusion::Readbacks::GetOptions().keeps_columns) {
+        return is_other;
+    }
+    // A picture of another format can have the same rows with fewer or more pixels, and the first
+    // surface says nothing about the others in the interval
+    for (const auto& [region, owner_id] : RangeFromInterval(dirty_regions, interval)) {
+        const Surface& owner = slot_surfaces[owner_id];
+        if (owner.stride == surface.stride ||
+            owner.BytesInPixels(owner.stride) == surface.BytesInPixels(surface.stride)) {
+            if (!has_old_fill) {
+                Fusion::Readbacks::NoteStricter();
+            }
+            return false;
+        }
+    }
+    return true;
 }
 
 template <class T>
@@ -1443,6 +1636,7 @@ void RasterizerCache<T>::ClearAll(bool flush) {
     const auto flush_interval = PageMap::interval_type::right_open(0x0, 0xFFFFFFFF);
     // Force flush all surfaces from the cache
     if (flush) {
+        const Fusion::Readbacks::Scope cause{Fusion::Readbacks::Cause::Everything};
         FlushRegion(0x0, 0xFFFFFFFF);
     }
     // Unmark all of the marked pages
@@ -1471,6 +1665,15 @@ void RasterizerCache<T>::FlushRegion(PAddr addr, u32 size, SurfaceId flush_surfa
     const SurfaceInterval flush_interval(addr, addr + size);
     SurfaceRegions flushed_intervals;
 
+    // Pieces of one picture are read back at once, as each readback waits for the GPU
+    struct Piece {
+        SurfaceId surface_id;
+        u32 level;
+        SurfaceInterval interval;
+    };
+    const bool at_once = Fusion::Readbacks::GetOptions().keeps_columns;
+    boost::container::small_vector<Piece, 8> pieces;
+
     for (const auto& [region, surface_id] : RangeFromInterval(dirty_regions, flush_interval)) {
         if (flush_surface_id && surface_id != flush_surface_id) {
             continue;
@@ -1481,6 +1684,17 @@ void RasterizerCache<T>::FlushRegion(PAddr addr, u32 size, SurfaceId flush_surfa
         // access that region, anything higher than 8 you're guaranteed it comes from a service
         const auto interval = size <= 8 ? region : region & flush_interval;
         Surface& surface = slot_surfaces[surface_id];
+        if (at_once && size <= 8 && surface.type != SurfaceType::Fill && surface.levels == 1) {
+            // Each row of a column that was copied to a picture can be a region of its own
+            for (const auto& [piece, owner_id] :
+                 RangeFromInterval(dirty_regions, surface.GetInterval())) {
+                if (owner_id == surface_id && !boost::icl::intersects(flushed_intervals, piece)) {
+                    pieces.push_back({surface_id, 0, piece});
+                    flushed_intervals += piece;
+                }
+            }
+            continue;
+        }
         ASSERT_MSG(surface.IsRegionValid(interval), "Region owner has invalid regions");
 
         const DebugScope scope{runtime, Common::Vec4f{0.f, 0.f, 0.f, 1.f},
@@ -1501,8 +1715,29 @@ void RasterizerCache<T>::FlushRegion(PAddr addr, u32 size, SurfaceId flush_surfa
             if (boost::icl::is_empty(download_interval)) {
                 continue;
             }
-            DownloadSurface(surface, download_interval);
+            if (at_once) {
+                pieces.push_back({surface_id, level, download_interval});
+            } else {
+                DownloadSurface(surface, {&download_interval, 1});
+            }
         }
+    }
+
+    const auto is_of_one_picture = [](const Piece& a, const Piece& b) {
+        return a.surface_id == b.surface_id && a.level == b.level;
+    };
+    // The pieces of a picture stay in the order of their addresses
+    std::ranges::stable_sort(pieces, {}, [](const Piece& piece) {
+        return std::pair{piece.surface_id.index, piece.level};
+    });
+    for (auto first = pieces.begin(); first != pieces.end();) {
+        boost::container::small_vector<SurfaceInterval, 8> intervals;
+        auto last = first;
+        for (; last != pieces.end() && is_of_one_picture(*first, *last); ++last) {
+            intervals.push_back(last->interval);
+        }
+        DownloadSurface(slot_surfaces[first->surface_id], intervals);
+        first = last;
     }
 
     // Reset dirty regions
@@ -1511,6 +1746,7 @@ void RasterizerCache<T>::FlushRegion(PAddr addr, u32 size, SurfaceId flush_surfa
 
 template <class T>
 void RasterizerCache<T>::FlushAll() {
+    const Fusion::Readbacks::Scope cause{Fusion::Readbacks::Cause::Everything};
     FlushRegion(0, 0xFFFFFFFF);
 }
 

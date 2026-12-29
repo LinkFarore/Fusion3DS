@@ -10,6 +10,7 @@
 #include "common/microprofile.h"
 #include "core/loader/loader.h"
 #include "fusion/gfx/occlusion.h"
+#include "fusion/gfx/readbacks.h"
 #include "video_core/pica/pica_core.h"
 #include "video_core/renderer_opengl/gl_rasterizer.h"
 #include "video_core/renderer_opengl/pica_to_gl.h"
@@ -426,7 +427,10 @@ void RasterizerOpenGL::SetupVertexArray(u8* array_ptr, GLintptr buffer_offset,
         const u32 vertex_num = vs_input_index_max - vs_input_index_min + 1;
         const u32 data_size = loader.byte_count * vertex_num;
 
-        res_cache.FlushRegion(data_addr, data_size);
+        {
+            const Fusion::Readbacks::Scope cause{Fusion::Readbacks::Cause::Vertices};
+            res_cache.FlushRegion(data_addr, data_size);
+        }
         std::memcpy(array_ptr, memory.GetPhysicalPointer(data_addr), data_size);
 
         array_ptr += data_size;
@@ -1170,14 +1174,17 @@ void RasterizerOpenGL::FlushAll() {
 }
 
 void RasterizerOpenGL::FlushRegion(PAddr addr, u32 size) {
+    Fusion::Readbacks::NoteAccess(size, false);
     res_cache.FlushRegion(addr, size);
 }
 
 void RasterizerOpenGL::InvalidateRegion(PAddr addr, u32 size) {
+    Fusion::Readbacks::NoteAccess(size, true);
     res_cache.InvalidateRegion(addr, size);
 }
 
 void RasterizerOpenGL::FlushAndInvalidateRegion(PAddr addr, u32 size) {
+    Fusion::Readbacks::NoteAccess(size, true);
     res_cache.FlushRegion(addr, size);
     res_cache.InvalidateRegion(addr, size);
 }

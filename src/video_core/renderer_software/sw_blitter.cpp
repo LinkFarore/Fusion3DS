@@ -6,6 +6,7 @@
 #include "common/color.h"
 #include "common/vector_math.h"
 #include "core/memory.h"
+#include "fusion/gfx/readbacks.h"
 #include "video_core/pica/regs_external.h"
 #include "video_core/rasterizer_interface.h"
 #include "video_core/renderer_software/sw_blitter.h"
@@ -78,6 +79,7 @@ void SwBlitter::TextureCopy(const Pica::DisplayTransferConfig& config) {
         return;
     }
 
+    const Fusion::Readbacks::Scope cause{Fusion::Readbacks::Cause::TextureCopyByCpu};
     const std::size_t contiguous_input_size =
         config.texture_copy.size / input_width * (input_width + input_gap);
     rasterizer->FlushRegion(config.GetPhysicalInputAddress(),
@@ -185,6 +187,7 @@ void SwBlitter::DisplayTransfer(const Pica::DisplayTransferConfig& config) {
         config.input_width * config.input_height * BytesPerPixel(config.input_format);
     const u32 output_size = output_width * output_height * BytesPerPixel(config.output_format);
 
+    const Fusion::Readbacks::Scope cause{Fusion::Readbacks::Cause::TransferByCpu};
     rasterizer->FlushRegion(config.GetPhysicalInputAddress(), input_size);
     rasterizer->InvalidateRegion(config.GetPhysicalOutputAddress(), output_size);
 

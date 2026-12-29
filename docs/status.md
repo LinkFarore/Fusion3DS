@@ -465,6 +465,49 @@ says the same in place of the title. No tools or keys are named.
 - Known limit: these texts are English in every language, as they are new. The two titles were kept, and are
   still translated.
 - Known limit: the link needs a mouse. A controller only reaches the button.
+## Pictures that go back to the console's memory
+
+When a game reads a picture that the graphics card has drawn, the emulator first reads it back from the card
+and writes it to the console's memory. For that it waits until the card has finished all it was given, so a
+game that causes this on every refresh of the screen is slow however fast the card is.
+
+- **In the log:** the line about the speed, every ten seconds, ends with how often this happened for each
+  refresh, how much was read, and how long the emulation waited for it. A second line, "Readbacks per refresh",
+  says what caused it: the six causes that cost the most time, each with the picture that was read back and the
+  picture that needed it. It is always on and there is no line when nothing was read back.
+- **Pictures made of columns:** some games put a picture together out of columns, which they copy into it one
+  after the other. Before each copy 0.1.0 fetched what lies beside the column from the graphics card, although
+  the next column replaces it. Now that stays where it is until something needs it. Luigi's Mansion: Dark Moon
+  runs 1.6 times as fast: 119 to 187 % recompiled and 102 to 169 % with the JIT, with 0.003 readbacks for each
+  refresh instead of 1.92 (i5-12600K, RTX 4070 Ti, Vulkan at 3x, middle of three runs with a trial version).
+  Pictures and memory were the same as in 0.1.0 in 16 scenes from 15 games. The log says how many columns were
+  copied without a readback.
+- All parts of one picture that a game asks for are read back at once.
+- When memory is used for a picture of another format whose rows have as many bytes, what was there is read
+  back now. 0.1.0 took it for something else and did not load it, so a game could see an old picture there.
+- **Costs:** a game that uses memory again like this and then draws over all of it waits where 0.1.0 did not,
+  because the emulator cannot know that nothing of it is needed. The log marks these readbacks with "not in
+  0.1.0". A game that copies a single column and then uses the whole picture still waits once, and what lies
+  beside the column is loaded row by row, which takes one or two milliseconds more. If the column is in the
+  middle of the rows it waits twice, and the column is then as sharp as on the console. None of the 16 scenes
+  does any of this.
+- **To compare:** start the program with the environment variable `FUSION3DS_WHOLE_COPIES=1` to get the way of
+  0.1.0 back. The log says that it is set.
+- **To try:** the environment variable `FUSION3DS_SKIP_OLD_FILLS=1` takes away the four waits for each refresh
+  of Kid Icarus: Uprising. With a trial version none of 1,200 pictures in a row was different. It is off because
+  it can show old parts of a picture in a game that draws over only a part of what was there, and whether Kid
+  Icarus: Uprising ever does that is not known.
+- Known limit, as in 0.1.0: when memory is used for a picture whose rows really have another length, what was
+  there is not loaded. That costs no time, but a game that needs it sees an old picture. After a single column
+  this can also happen where 0.1.0 was right, because 0.1.0 had already waited for the column (2 of 400 made-up
+  runs, against 118 that were wrong in 0.1.0 and are right now).
+- Parts of a picture that begin in the middle of a row are now written correctly. In 0.1.0 such a part, when
+  it was longer than one row, was taken from the start of the row, so the game found it shifted. The same goes
+  for parts of 24-bit pictures that begin or end inside a pixel. Only pictures whose rows are stored one after
+  the other had the fault, and no game is known in which it showed.
+  `src/tests/video_core/readbacks.cpp` tests this for all formats.
+- The same file has tests that play made-up draws, fills and copies in any order and compare the memory with
+  what plain copies give. They need a graphics card with Vulkan or lavapipe: `tests "[.vulkan]"`.
 
 ## Mac
 

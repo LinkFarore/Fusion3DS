@@ -16,6 +16,7 @@
 #include "common/settings.h"
 #include "core/core_timing.h"
 #include "core/perf_stats.h"
+#include "fusion/gfx/readbacks.h"
 #include "video_core/gpu.h"
 
 using namespace std::chrono_literals;
@@ -142,6 +143,7 @@ void PerfStats::LogSpeed(Clock::time_point now, Clock::duration frame_time) {
         sums = {.start = now,
                 .pipelines = pipelines_made.load(),
                 .pipeline_time_us = pipeline_time_us.load()};
+        static_cast<void>(Fusion::Readbacks::Take(0));
     };
     // The emulation was paused, or has just started.
     if (previous_frame_length > 2s || current_index <= IgnoreFrames) {
@@ -162,17 +164,23 @@ void PerfStats::LogSpeed(Clock::time_point now, Clock::duration frame_time) {
         return std::max(duration_cast<DoubleSecs>(time).count(), 0.0) * 1000.0 /
                sums.system_frames;
     };
+    const auto readbacks = Fusion::Readbacks::Take(sums.system_frames);
     // The times lie inside each other: the GPU's in the IPC's, and that in the kernel calls'.
+    // Most waits for a readback are in the GPU's.
     LOG_INFO(Core,
              "Speed {:.0f}%, {:.0f} FPS, {:.1f} ms per refresh (longest {:.0f}, {} of {} too slow): "
              "game code {:.1f}, kernel {:.1f}, services {:.1f}, GPU {:.1f}, display {:.1f}; "
-             "{} pipelines made in {} ms",
+             "{} pipelines made in {} ms; {:.2f} readbacks per refresh, {:.0f} KiB, {:.2f} ms",
              sums.system_frames * FRAME_LENGTH / seconds * 100.0, sums.game_frames / seconds,
              per_frame(sums.frame), duration_cast<DoubleSecs>(sums.longest).count() * 1000.0,
              sums.slow_frames, sums.system_frames, per_frame(sums.code),
              per_frame(sums.svc - sums.ipc), per_frame(sums.ipc - sums.gpu), per_frame(sums.gpu),
              per_frame(sums.swap), pipelines_made.load() - sums.pipelines,
-             (pipeline_time_us.load() - sums.pipeline_time_us) / 1000);
+             (pipeline_time_us.load() - sums.pipeline_time_us) / 1000, readbacks.count,
+             readbacks.kibibytes, readbacks.milliseconds);
+    if (!readbacks.causes.empty()) {
+        LOG_INFO(Core, "Readbacks per refresh: {}", readbacks.causes);
+    }
     reset();
 }
 
