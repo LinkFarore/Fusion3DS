@@ -39,12 +39,11 @@
     {
       "id": "freezes",
       "title": "Fewer freezes with Vulkan",
-      "needs": "the loading screen that waits",
       "computer": {
-        "text": "With Vulkan, the loading screen waits for the shaders that are known from the last time you played. Before, the game could stop for a moment for each of them."
+        "text": "With Vulkan, the loading screen waits up to 10 seconds for the shaders that a game used the last time. Before, the game could stop for a moment for each of them. When something appears for the first time ever, it can still stop."
       },
       "android": {
-        "text": "With Vulkan, the loading screen waits for the shaders that are known from the last time you played. Before, the game could stop for a moment for each of them."
+        "text": "With Vulkan, the loading screen waits up to 10 seconds for the shaders that a game used the last time. Before, the game could stop for a moment for each of them. When something appears for the first time ever, it can still stop."
       }
     },
     {

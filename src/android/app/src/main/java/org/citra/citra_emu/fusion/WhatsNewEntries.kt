@@ -35,6 +35,12 @@ object WhatsNewEntries {
                     NewsTarget.GRAPHICS
                 ),
                 NewsEntry(
+                    R.string.news_0_3_freezes_title,
+                    R.string.news_0_3_freezes_text,
+                    null,
+                    null
+                ),
+                NewsEntry(
                     R.string.news_0_3_recompile_again_title,
                     R.string.news_0_3_recompile_again_text,
                     null,
