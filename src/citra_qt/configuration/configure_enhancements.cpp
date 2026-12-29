@@ -60,6 +60,22 @@ ConfigureEnhancements::ConfigureEnhancements(QWidget* parent)
             [this](int currentIndex) {
                 updateShaders(static_cast<Settings::StereoRenderOption>(currentIndex));
             });
+    // Fusion3DS: without depth, a 3D mode shows a flat picture twice. So the first mode the player
+    // picks brings half of the depth, and Off takes it away again, as games draw twice for it.
+    connect(ui->render_3d_combobox, qOverload<int>(&QComboBox::activated), this,
+            [this, given = false](int index) mutable {
+                constexpr int HalfDepth = 50;
+                if (static_cast<Settings::StereoRenderOption>(index) !=
+                    Settings::StereoRenderOption::Off) {
+                    if (ui->factor_3d->value() == 0) {
+                        ui->factor_3d->setValue(HalfDepth);
+                        given = true;
+                    }
+                } else if (given && ui->factor_3d->value() == HalfDepth) {
+                    ui->factor_3d->setValue(0);
+                    given = false;
+                }
+            });
 
     ui->toggle_preload_textures->setEnabled(ui->toggle_custom_textures->isChecked());
     ui->toggle_async_custom_loading->setEnabled(ui->toggle_custom_textures->isChecked());
