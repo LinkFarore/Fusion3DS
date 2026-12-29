@@ -2,13 +2,53 @@
 // Licensed under GPLv2 or any later version
 // Refer to the misc/licenses/gplv2.txt file included.
 
+#include <algorithm>
 #include <array>
+#include <chrono>
+#include <filesystem>
+#include <random>
 #include <string>
+#include <thread>
+#include <vector>
+#ifdef __linux__
+#include <signal.h>
+#include <sys/wait.h>
+#include <unistd.h>
+#endif
 
 #include <catch2/catch_test_macros.hpp>
+#include <fmt/format.h>
 
 #include "common/file_util.h"
 #include "common/string_util.h"
+
+namespace {
+
+namespace fs = std::filesystem;
+
+/// A folder of its own, as several tests may run at the same time
+class OwnFolder {
+public:
+    OwnFolder() {
+        fs::create_directories(path);
+    }
+    ~OwnFolder() {
+        std::error_code error;
+        fs::remove_all(path, error);
+    }
+
+    const fs::path path =
+        fs::temp_directory_path() / fmt::format("fusion3ds_file_util_{}", std::random_device{}());
+};
+
+std::vector<u8> ReadAll(const std::string& path) {
+    std::vector<u8> data(FileUtil::GetSize(path));
+    FileUtil::IOFile file{path, "rb"};
+    data.resize(file.ReadBytes(data.data(), data.size()));
+    return data;
+}
+
+} // Anonymous namespace
 
 TEST_CASE("SplitFilename83 Sanity", "[common]") {
     std::string filename = "long_ass_file_name.cci";
@@ -24,6 +64,92 @@ TEST_CASE("SplitFilename83 Sanity", "[common]") {
     REQUIRE(std::memcmp(short_name.data(), expected_short_name.data(), short_name.size()) == 0);
     REQUIRE(std::memcmp(extension.data(), expected_extension.data(), extension.size()) == 0);
 }
+
+TEST_CASE("A file is replaced as a whole or not at all", "[common]") {
+    const OwnFolder folder;
+    const std::string path = (folder.path / "state.cst").generic_string();
+    const std::string beside = path + ".new";
+    const std::vector<u8> old{1, 2, 3, 4};
+    const std::vector<u8> front{5, 6, 7};
+    const std::vector<u8> rest(3'000'000, 8); // Longer than what is compared at a time
+    std::vector<u8> both = front;
+    both.insert(both.end(), rest.begin(), rest.end());
+
+    // Nothing was there
+    CHECK(FileUtil::ReplaceWhole(path, {old}));
+    CHECK(ReadAll(path) == old);
+    CHECK_FALSE(fs::exists(beside));
+
+    SECTION("The new one takes its place") {
+        CHECK(FileUtil::ReplaceWhole(path, {front, {}, rest}));
+        CHECK((ReadAll(path) == both)); // In brackets, so that Catch does not print it all
+        CHECK_FALSE(fs::exists(beside));
+    }
+    SECTION("What an ended program has left does not matter") {
+        FileUtil::IOFile{beside, "wb"}.WriteBytes(both.data(), both.size());
+        CHECK(FileUtil::ReplaceWhole(path, {front}));
+        CHECK(ReadAll(path) == front);
+        CHECK_FALSE(fs::exists(beside));
+    }
+    SECTION("It cannot be opened") {
+        fs::create_directory(beside);
+        CHECK_FALSE(FileUtil::ReplaceWhole(path, {front, rest}));
+        CHECK(ReadAll(path) == old);
+    }
+    SECTION("It cannot take the place") {
+        fs::remove(path);
+        fs::create_directories(fs::path{path} / "full");
+        CHECK_FALSE(FileUtil::ReplaceWhole(path, {front, rest}));
+        CHECK(fs::exists(fs::path{path} / "full"));
+        CHECK_FALSE(fs::exists(beside));
+    }
+#ifdef __linux__
+    SECTION("The drive is full") {
+        // Everything can be written to this, but nothing arrives.
+        fs::create_symlink("/dev/full", beside);
+        CHECK_FALSE(FileUtil::ReplaceWhole(path, {front}));
+        CHECK(ReadAll(path) == old);
+        CHECK_FALSE(fs::is_symlink(beside));
+        fs::create_symlink("/dev/full", beside);
+        CHECK_FALSE(FileUtil::ReplaceWhole(path, {front, rest}));
+        CHECK(ReadAll(path) == old);
+        CHECK_FALSE(fs::is_symlink(beside));
+    }
+#endif
+}
+
+#ifdef __linux__
+TEST_CASE("A program that is killed while it replaces a file leaves a whole one", "[common]") {
+    const OwnFolder folder;
+    const std::string path = (folder.path / "state.cst").generic_string();
+    constexpr std::size_t Size = 8 * 1024 * 1024;
+    REQUIRE(FileUtil::ReplaceWhole(path, {std::vector<u8>(Size, 0)}));
+
+    std::mt19937 random{1};
+    for (int turn = 0; turn < 30; ++turn) {
+        INFO(turn);
+        const pid_t child = fork();
+        REQUIRE(child >= 0);
+        if (child == 0) {
+            std::vector<u8> data(Size);
+            for (u8 value = 0;; ++value) {
+                std::ranges::fill(data, value);
+                static_cast<void>(FileUtil::ReplaceWhole(path, {data}));
+            }
+        }
+        std::this_thread::sleep_for(std::chrono::microseconds{random() % 60'000});
+        REQUIRE(kill(child, SIGKILL) == 0);
+        int status = 0;
+        REQUIRE(waitpid(child, &status, 0) == child);
+        REQUIRE(WIFSIGNALED(status));
+
+        const auto data = ReadAll(path);
+        REQUIRE(data.size() == Size);
+        const bool one_value = std::ranges::all_of(data, [&](u8 byte) { return byte == data[0]; });
+        CHECK(one_value);
+    }
+}
+#endif
 
 #if defined(__APPLE__)
 

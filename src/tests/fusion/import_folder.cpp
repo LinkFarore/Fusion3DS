@@ -13,6 +13,7 @@
 #include <fstream>
 #include <iterator>
 #include <map>
+#include <numeric>
 #include <optional>
 #include <ranges>
 #include <string>
@@ -25,12 +26,14 @@
 #include <unistd.h>
 #endif
 
+#include <boost/crc.hpp>
 #include <catch2/catch_test_macros.hpp>
 #include <fmt/format.h>
 
 #include "common/common_types.h"
 #include "fusion/import/import_folder.h"
 #include "fusion/import/running.h"
+#include "fusion/mii/mii_file.h"
 
 namespace fs = std::filesystem;
 using namespace Fusion::Import;
@@ -964,6 +967,164 @@ TEST_CASE("Import: the settings of the console in place of ours", "[fusion][impo
 
     Write(world.ours, Mario + "/00000001/ours.dat", "our mario");
     CHECK(world.MakePlan().ours_has_saves);
+}
+
+namespace {
+
+const std::string MiiFolder = Console + "extdata/00048000/f000000b";
+const std::string Miis = MiiFolder + "/user/CFL_DB.dat";
+
+/// The list of Miis of a console on which these were made. They have a number and nothing else.
+std::string MiiList(const std::vector<u8>& miis, u8 console) {
+    using namespace Fusion::MiiFile;
+    std::string file(FileSize, '\0');
+    file.replace(0, 4, "CFOG");
+    for (std::size_t i = 0; i < miis.size(); ++i) {
+        char* const mii = &file[FirstSlot + i * MiiSize];
+        mii[2] = static_cast<char>(i / 10 | (i % 10) << 4);
+        mii[0xC] = static_cast<char>(miis[i]);
+        mii[0x10] = static_cast<char>(console);
+    }
+    constexpr std::size_t checksum = 0xC81E;
+    boost::crc_optimal<16, 0x1021, 0, 0, false, false> crc;
+    crc.process_bytes(file.data(), checksum);
+    file[checksum] = static_cast<char>(crc.checksum() >> 8);
+    file[checksum + 1] = static_cast<char>(crc.checksum());
+    return file;
+}
+
+/// The numbers of the Miis in a list, in their order
+std::vector<u8> MiisIn(const std::string& file) {
+    using namespace Fusion::MiiFile;
+    REQUIRE(IsWhole({reinterpret_cast<const u8*>(file.data()), file.size()}));
+    std::vector<u8> miis;
+    for (std::size_t i = 0; i < NumSlots; ++i) {
+        if (const char id = file[FirstSlot + i * MiiSize + 0xC]; id != 0) {
+            miis.push_back(static_cast<u8>(id));
+        }
+    }
+    return miis;
+}
+
+/// What was put aside, or nothing
+std::vector<fs::path> AsideOf(const fs::path& folder, std::string_view name) {
+    std::vector<fs::path> paths;
+    const fs::path path = At(folder, name);
+    for (const auto& entry : fs::directory_iterator(path.parent_path())) {
+        if (ToText(entry.path().filename()).starts_with(ToText(path.filename()) + ".before-")) {
+            paths.push_back(entry.path());
+        }
+    }
+    return paths;
+}
+
+} // Anonymous namespace
+
+TEST_CASE("Import: Miis come over although the emulator has made its files", "[fusion][import]") {
+    World world;
+    world.FillTheirs();
+    Write(world.theirs, Miis, MiiList({1, 2}, 7));
+    // Both are there after the first start.
+    const std::string empty = MiiList({}, 1);
+    Write(world.ours, Miis, empty);
+    Write(world.ours, MiiFolder + "/user/gamecoin.dat", "our coins");
+    Write(world.theirs, MiiFolder + "/user/other.dat", "other");
+
+    Plan plan = world.MakePlan();
+    CHECK(plan.problems.empty());
+    CHECK(plan.brings_miis);
+    CHECK(plan.Count(Kind::Miis, State::New) == 1);
+    CHECK(Run(plan, Everything).problems.empty());
+    CHECK((Read(world.ours, Miis) == Read(world.theirs, Miis)));
+    CHECK(Read(world.ours, MiiFolder + "/user/gamecoin.dat") == "our coins");
+    CHECK(Read(world.ours, MiiFolder + "/user/other.dat") == "other");
+    const auto aside = AsideOf(world.ours, Miis);
+    REQUIRE(aside.size() == 1);
+    CHECK((Read(aside[0]) == empty));
+    CHECK(IsClean(world.ours));
+
+    plan = world.MakePlan();
+    CHECK(plan.Count(Kind::Miis, State::Same) == 1);
+    CHECK_FALSE(plan.brings_miis);
+    CHECK(Run(plan, Everything).problems.empty());
+    CHECK(AsideOf(world.ours, Miis).size() == 1);
+}
+
+TEST_CASE("Import: Miis come to those that are here", "[fusion][import]") {
+    World world;
+    world.FillTheirs();
+    Write(world.theirs, Miis, MiiList({1, 2, 3}, 7));
+    const std::string mine = MiiList({4, 5}, 1);
+    Write(world.ours, Miis, mine);
+
+    SECTION("and ours stay") {
+        Plan plan = world.MakePlan();
+        CHECK(plan.Count(Kind::Miis, State::New) == 1);
+        CHECK(plan.miis_without_room == 0);
+        CHECK(Run(plan, Everything).problems.empty());
+        CHECK(MiisIn(Read(world.ours, Miis)) == std::vector<u8>{4, 5, 1, 2, 3});
+        const auto aside = AsideOf(world.ours, Miis);
+        REQUIRE(aside.size() == 1);
+        CHECK((Read(aside[0]) == mine));
+        CHECK(Read(world.ours, MiiFolder + "/user/gamecoin.dat") == "coins");
+    }
+    SECTION("only with the other saves") {
+        Plan plan = world.MakePlan();
+        CHECK(Run(plan, Choice{}).problems.empty());
+        CHECK((Read(world.ours, Miis) == mine));
+    }
+    SECTION("until there is no more room") {
+        std::vector<u8> many(98);
+        std::iota(many.begin(), many.end(), u8{100});
+        Write(world.ours, Miis, MiiList(many, 1));
+        Plan plan = world.MakePlan();
+        CHECK(plan.Count(Kind::Miis, State::New) == 1);
+        CHECK(plan.miis_without_room == 1);
+        CHECK(Run(plan, Everything).problems.empty());
+        CHECK(MiisIn(Read(world.ours, Miis)).size() == 100);
+        plan = world.MakePlan();
+        CHECK(plan.Count(Kind::Miis, State::Kept) == 1);
+        CHECK(plan.miis_without_room == 1);
+    }
+    SECTION("but not from a damaged list") {
+        std::string damaged = Read(world.theirs, Miis);
+        damaged[500] ^= 1;
+        Write(world.theirs, Miis, damaged);
+        Plan plan = world.MakePlan();
+        REQUIRE(plan.problems.size() == 1);
+        CHECK(plan.problems[0].reason == Reason::CannotRead);
+        CHECK_FALSE(plan.brings_miis);
+        CHECK(Run(plan, Everything).problems.empty());
+        CHECK((Read(world.ours, Miis) == mine));
+        CHECK(AsideOf(world.ours, Miis).empty());
+    }
+    SECTION("but not if their list has changed since") {
+        Plan plan = world.MakePlan();
+        Write(world.theirs, Miis, "something else");
+        const auto problems = Run(plan, Everything).problems;
+        REQUIRE(problems.size() == 1);
+        CHECK(problems[0].reason == Reason::Changed);
+        CHECK((Read(world.ours, Miis) == mine));
+        CHECK(AsideOf(world.ours, Miis).empty());
+    }
+}
+
+TEST_CASE("Import: Miis are told with a whole folder, too", "[fusion][import]") {
+    World world;
+    world.FillTheirs();
+    CHECK_FALSE(world.MakePlan().brings_miis);
+    Write(world.theirs, Miis, MiiList({}, 7));
+    CHECK_FALSE(world.MakePlan().brings_miis);
+    // A damaged one comes as it is, so nobody hears that it stays behind.
+    Write(world.theirs, Miis, "damaged");
+    CHECK_FALSE(world.MakePlan().brings_miis);
+    CHECK(world.MakePlan().problems.empty());
+    Write(world.theirs, Miis, MiiList({1}, 7));
+    Plan plan = world.MakePlan();
+    CHECK(plan.brings_miis);
+    CHECK(plan.Count(Kind::Miis, State::New) == 0);
+    CHECK(Run(plan, Everything).problems.empty());
+    CHECK(MiisIn(Read(world.ours, Miis)) == std::vector<u8>{1});
 }
 
 #ifndef _WIN32

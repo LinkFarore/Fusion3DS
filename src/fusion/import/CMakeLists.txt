@@ -9,6 +9,8 @@ add_library(fusion_import STATIC EXCLUDE_FROM_ALL
     import_settings.h
     running.cpp
     running.h
+    ../mii/mii_file.cpp
+    ../mii/mii_file.h
 )
 create_target_directory_groups(fusion_import)
 target_link_libraries(fusion_import PRIVATE citra_common)

@@ -49,6 +49,7 @@
 #include "core/savestate.h"
 #include "core/system_titles.h"
 #include "fusion/gfx/screen_look.h"
+#include "fusion/setup/console_setup.h"
 #include "jni/android_common/android_common.h"
 #include "jni/applets/mii_selector.h"
 #include "jni/applets/swkbd.h"
@@ -904,11 +905,14 @@ jbooleanArray Java_org_citra_citra_1emu_NativeLibrary_areSystemTitlesInstalled(
     return jInstalled;
 }
 
-void Java_org_citra_citra_1emu_NativeLibrary_uninstallSystemFiles(JNIEnv* env,
-                                                                  [[maybe_unused]] jobject obj,
-                                                                  jboolean old3ds) {
-    Core::UninstallSystemFiles(old3ds ? Core::SystemTitleSet::Old3ds
-                                      : Core::SystemTitleSet::New3ds);
+jstring Java_org_citra_citra_1emu_NativeLibrary_whySystemFilesCannotBeSetUp(
+    JNIEnv* env, [[maybe_unused]] jobject obj, jboolean new3ds) {
+    return ToJString(env, Fusion::Setup::WhyNotPossible(new3ds));
+}
+
+jstring Java_org_citra_citra_1emu_NativeLibrary_getErrorDetails(JNIEnv* env,
+                                                                [[maybe_unused]] jobject obj) {
+    return ToJString(env, Core::System::GetInstance().GetStatusDetails());
 }
 
 [[maybe_unused]] static bool CheckKgslPresent() {

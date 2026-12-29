@@ -17,6 +17,7 @@
 #include "core/hle/applets/mii_selector.h"
 #include "core/hle/kernel/shared_page.h"
 #include "core/hle/mii.h"
+#include "core/hle/service/cfg/cfg.h"
 #include "core/hle/service/mcu/mcu_rtc.h"
 #include "core/hle/service/ptm/ptm.h"
 #include "core/hle/service/ptm/ptm_gets.h"
@@ -277,7 +278,7 @@ static GameCoin ReadGameCoinData() {
  * the emulator and some games (Super Mario Maker) do not go on without one. The database is made
  * the way games make it when there is no file yet.
  */
-static void AddMiiIfNone(FileSys::ArchiveBackend& archive) {
+static void AddMiiIfNone(Core::System& system, FileSys::ArchiveBackend& archive) {
     constexpr std::size_t file_size = 0x4BD20;
     constexpr std::size_t first_mii = 0x8, num_miis = 100;
     constexpr std::size_t links = 0x23F8, num_links = 3000, link_size = 14;
@@ -323,7 +324,14 @@ static void AddMiiIfNone(FileSys::ArchiveBackend& archive) {
         checksum(second_part, second_crc);
     }
 
+    // The first place is that of the player's own Mii. It has to be from this console, or neither
+    // the Mii Maker nor games take it for that. fusion/mii/mii_file.cpp knows it by the rest.
     Mii::MiiData mii = HLE::Applets::MiiSelector::GetStandardMiiResult().selected_mii_data;
+    const auto cfg = CFG::GetModule(system);
+    if (u64 id; cfg->GetTransferableId(0, id).IsSuccess()) {
+        std::memcpy(&mii.system_id, &id, sizeof(id));
+    }
+    mii.mac = CFG::MacToArray(cfg->GetMacAddress());
     mii.mii_name = {u'F', u'u', u's', u'i', u'o', u'n'};
     mii.author_name = mii.mii_name;
     std::memcpy(&data[first_mii], &mii, sizeof(mii));
@@ -345,7 +353,7 @@ Module::Module(Core::System& system_) : system(system_) {
         WriteGameCoinData(default_game_coin);
     }
     if (const auto archive = extdata_archive_factory.Open(archive_path, 0); archive.Succeeded()) {
-        AddMiiIfNone(**archive);
+        AddMiiIfNone(system, **archive);
     }
 
     constexpr u64 update_nanoseconds =

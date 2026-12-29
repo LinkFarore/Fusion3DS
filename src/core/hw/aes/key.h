@@ -82,6 +82,10 @@ using AESIV = std::array<u8, AES_BLOCK_SIZE>;
 
 std::istringstream GetKeysStream();
 
+/// Whether the keys file can have the keys for Nintendo's signatures. If not, they are left out.
+bool KeysFileCanHaveSignatureKeys();
+
+/// With `force`, the keys file is read again. Only while no game runs.
 void InitKeys(bool force = false);
 
 void SetKeyX(std::size_t slot_id, const AESKey& key);

@@ -52,6 +52,13 @@ std::vector<Mii::MiiData> LoadMiis() {
     return miis;
 }
 
+std::size_t GetFirstChoice(u32 index, std::size_t num_miis) {
+    if (num_miis == 0) {
+        return 0;
+    }
+    return index < num_miis ? std::size_t{index} + 1 : 1;
+}
+
 void DefaultMiiSelector::Setup(const Frontend::MiiSelectorConfig& config) {
     MiiSelector::Setup(config);
     Finalize(0, HLE::Applets::MiiSelector::GetStandardMiiResult().selected_mii_data);

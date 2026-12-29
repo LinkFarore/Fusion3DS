@@ -140,6 +140,36 @@ SecureDataLoadStatus LoadLocalFriendCodeSeedB() {
                                                     : SecureDataLoadStatus::InvalidSignature;
 }
 
+/// Builds the certificate of the console. Returns false if Nintendo has not signed it.
+static bool MakeCTCert(const FileSys::OTP& otp, FileSys::Certificate& ct_cert) {
+    constexpr const char* issuer_ret = "Nintendo CA - G3_NintendoCTR2prod";
+    constexpr const char* issuer_dev = "Nintendo CA - G3_NintendoCTR2dev";
+    std::array<u8, 0x40> issuer = {0};
+    if (otp.IsDev()) {
+        memcpy(issuer.data(), issuer_dev, strlen(issuer_dev));
+    } else {
+        memcpy(issuer.data(), issuer_ret, strlen(issuer_ret));
+    }
+    std::string name_str = fmt::format("CT{:08X}-{:02X}", otp.GetDeviceID(), otp.GetSystemType());
+    std::array<u8, 0x40> name = {0};
+    memcpy(name.data(), name_str.data(), name_str.size());
+
+    ct_cert.BuildECC(issuer, name, otp.GetCTCertExpiration(),
+                     HW::ECC::CreateECCPrivateKey(otp.GetCTCertPrivateKey(), true),
+                     HW::ECC::CreateECCSignature(otp.GetCTCertSignature()));
+
+    return ct_cert.VerifyMyself(HW::ECC::GetRootPublicKey());
+}
+
+bool IsValidOTP(std::span<const u8> data) {
+    HW::AES::InitKeys();
+    const auto [key, iv] = HW::AES::GetOTPKeyIV();
+    FileSys::OTP console_otp;
+    FileSys::Certificate certificate;
+    return console_otp.Load(data, key, iv) == Loader::ResultStatus::Success &&
+           MakeCTCert(console_otp, certificate);
+}
+
 SecureDataLoadStatus LoadOTP() {
     if (otp.Valid()) {
         return SecureDataLoadStatus::Loaded;
@@ -165,23 +195,7 @@ SecureDataLoadStatus LoadOTP() {
                                                                     : SecureDataLoadStatus::Invalid;
     }
 
-    constexpr const char* issuer_ret = "Nintendo CA - G3_NintendoCTR2prod";
-    constexpr const char* issuer_dev = "Nintendo CA - G3_NintendoCTR2dev";
-    std::array<u8, 0x40> issuer = {0};
-    if (otp.IsDev()) {
-        memcpy(issuer.data(), issuer_dev, strlen(issuer_dev));
-    } else {
-        memcpy(issuer.data(), issuer_ret, strlen(issuer_ret));
-    }
-    std::string name_str = fmt::format("CT{:08X}-{:02X}", otp.GetDeviceID(), otp.GetSystemType());
-    std::array<u8, 0x40> name = {0};
-    memcpy(name.data(), name_str.data(), name_str.size());
-
-    ct_cert.BuildECC(issuer, name, otp.GetCTCertExpiration(),
-                     HW::ECC::CreateECCPrivateKey(otp.GetCTCertPrivateKey(), true),
-                     HW::ECC::CreateECCSignature(otp.GetCTCertSignature()));
-
-    if (!ct_cert.VerifyMyself(HW::ECC::GetRootPublicKey())) {
+    if (!MakeCTCert(otp, ct_cert)) {
         LOG_ERROR(HW, "CTCert failed verification");
         otp.Invalidate();
         ct_cert.Invalidate();

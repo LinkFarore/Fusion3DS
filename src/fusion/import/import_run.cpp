@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <ctime>
 #include <map>
+#include <span>
 #include <system_error>
 #include <tuple>
 #include <utility>
@@ -12,6 +13,7 @@
 #include "common/logging/log.h"
 #include "fusion/import/import_files.h"
 #include "fusion/import/import_folder.h"
+#include "fusion/mii/mii_file.h"
 
 namespace fs = std::filesystem;
 
@@ -247,6 +249,8 @@ private:
         }
         if (item.kind == Kind::PlayTime) {
             BringPlayTime(item);
+        } else if (item.kind == Kind::Miis) {
+            BringMiis(item);
         } else if (item.kind == Kind::GameSettings) {
             BringGameSettings(item);
         } else {
@@ -288,6 +292,48 @@ private:
         PlayTimes times = ParsePlayTimes(mine.value_or(std::string{}));
         AddPlayTimes(times, ParsePlayTimes(*theirs));
         Finish(item, WriteText(item.to, WritePlayTimes(times)));
+    }
+
+    /// No game runs meanwhile, because the window that starts this is in the way.
+    void BringMiis(Item& item) {
+        int code = 0;
+        const auto theirs = ReadText(item.from, &code);
+        if (!theirs || !MiiFile::IsWhole(BytesOf(*theirs))) {
+            Problem(item.from, theirs ? Reason::Changed : ReasonOf(FromErrno(code), false), code);
+            item.state = State::Failed;
+            return;
+        }
+        const auto mine = ReadText(item.to, &code);
+        if (!mine && IsThere(item.to)) {
+            Problem(item.to, ReasonOf(FromErrno(code), false), code);
+            item.state = State::Failed;
+            return;
+        }
+        std::string text = *theirs;
+        std::error_code error;
+        if (mine) {
+            item.aside = FreeName(item.to);
+            error = WriteText(item.aside, *mine);
+            if (MiiFile::IsWhole(BytesOf(*mine))) {
+                const auto merged = MiiFile::Merge(BytesOf(*mine), BytesOf(*theirs));
+                text.assign(merged.file.begin(), merged.file.end());
+                LOG_INFO(Frontend, "{} Miis came over, {} had no room", merged.added,
+                         merged.left_out);
+            }
+        }
+        if (!error) {
+            error = WriteText(item.to, text);
+        }
+        if (error && !item.aside.empty()) {
+            std::error_code ignored;
+            fs::remove(item.aside, ignored); // Ours is still in its place
+            item.aside.clear();
+        }
+        Finish(item, error);
+    }
+
+    static std::span<const u8> BytesOf(const std::string& text) {
+        return {reinterpret_cast<const u8*>(text.data()), text.size()};
     }
 
     void BringGameSettings(Item& item) {

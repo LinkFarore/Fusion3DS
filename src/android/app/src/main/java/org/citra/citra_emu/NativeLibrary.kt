@@ -238,7 +238,11 @@ object NativeLibrary {
 
     external fun areSystemTitlesInstalled(): BooleanArray
 
-    external fun uninstallSystemFiles(old3DS: Boolean)
+    /** Fusion3DS: what is missing for that, in plain words. Empty if nothing is. */
+    external fun whySystemFilesCannotBeSetUp(new3DS: Boolean): String
+
+    /** Fusion3DS: what is known about why a game did not start. Often empty. */
+    external fun getErrorDetails(): String
 
     external fun isFullConsoleLinked(): Boolean
 
@@ -518,7 +522,13 @@ object NativeLibrary {
 
                 CoreError.ErrorArticDisconnected -> {
                     title = getString(R.string.artic_base)
-                    message = getString(R.string.artic_server_comm_error)
+                    val details = TextUtils.htmlEncode(getErrorDetails().trim())
+                    message = getString(R.string.artic_server_comm_error) +
+                        if (details.isEmpty()) {
+                            ""
+                        } else {
+                            "<br><br>" + details.replace("\n", "<br>")
+                        }
                 }
 
                 CoreError.ErrorN3DSApplication -> {

@@ -46,6 +46,8 @@ public:
 
     Loader::ResultStatus Load(const std::string& file_path, std::span<const u8> key,
                               std::span<const u8> iv);
+    Loader::ResultStatus Load(std::span<const u8> data, std::span<const u8> key,
+                              std::span<const u8> iv);
 
     u8 GetSystemType() const {
         return otp.body.system_type;

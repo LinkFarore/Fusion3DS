@@ -2,6 +2,7 @@
 // Licensed under GPLv2 or any later version
 // Refer to the misc/licenses/gplv2.txt file included.
 
+#include <cstring>
 #include <cryptopp/aes.h>
 #include <cryptopp/modes.h>
 #include <cryptopp/sha.h>
@@ -17,15 +18,22 @@ Loader::ResultStatus OTP::Load(const std::string& file_path, std::span<const u8>
     if (!file.IsOpen())
         return Loader::ResultStatus::ErrorNotFound;
 
-    if (file.GetSize() != sizeof(OTPBin)) {
+    std::vector<u8> data(file.GetSize());
+    if (file.ReadBytes(data.data(), data.size()) != data.size()) {
+        return Loader::ResultStatus::Error;
+    }
+    return Load(data, key, iv);
+}
+
+Loader::ResultStatus OTP::Load(std::span<const u8> data, std::span<const u8> key,
+                               std::span<const u8> iv) {
+    if (data.size() != sizeof(OTPBin)) {
         LOG_ERROR(HW_AES, "Invalid OTP size");
         return Loader::ResultStatus::Error;
     }
 
     OTPBin temp_otp;
-    if (file.ReadBytes(&temp_otp, sizeof(OTPBin)) != sizeof(OTPBin)) {
-        return Loader::ResultStatus::Error;
-    }
+    std::memcpy(&temp_otp, data.data(), sizeof(OTPBin));
 
     // OTP is probably encrypted, decrypt it.
     if (temp_otp.body.magic != otp_magic) {

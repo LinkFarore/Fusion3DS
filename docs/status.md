@@ -168,6 +168,12 @@ time, also for the folder of a portable copy. `src/fusion/import` does the work,
 - Somebody new gets all settings of Azahar. For somebody who has changed a setting in Fusion3DS or has
   favorites, the boxes for controls and graphics are there, but not ticked. Folders with games are
   added to ours.
+- Miis come over one by one if there are some here. Theirs go to free places, ours stay where they are, and a
+  Mii that is in both does not come twice. A console has room for 100, so if some have to stay behind, the end
+  says how many. The file from before is kept beside the new one, as `CFL_DB.dat.before-` and the date. Until
+  0.2.0 no Mii came over, except into an empty folder, because each console has a file for them from its first
+  start on. If the name and settings of the console here are kept, the Miis count as made on another console,
+  and games such as Tomodachi Life can refuse those that may not be copied. The window says so.
 - *Later*, Cancel or closing the window let the question come again at the next start, and so does a
   missing drive with saves. *No, Thanks* does not.
 
@@ -182,7 +188,8 @@ same tests pass in Wine, with paths longer than 260 letters. Wine cannot make li
 not tried there.
 
 Known limits: a save of the console that both have, such as its list of friends, stays ours without
-a question. Saves larger than 64 MB are not compared, so they are offered also if they are the same.
+a question. Play Coins stay ours, too. If there are Miis on both sides, the player's own Mii from there is
+an ordinary one here. Saves larger than 64 MB are not compared, so they are offered also if they are the same.
 Our extra data stays beside the save from Azahar if Azahar has none for that game. Whether Azahar is
 running is known only on this computer and by the name of its program. Azahar's Flatpak is found
 only if Fusion3DS may read `~/.var/app`. An encrypted game stays encrypted. Not tested on a Mac yet.
@@ -190,6 +197,37 @@ only if Fusion3DS may read `~/.var/app`. An encrypted game stays encrypted. Not 
 On a Windows PC a copy of a folder that Azahar had really used (6.9 GB, 32,472 files) came over in 131
 seconds without a problem. All nine saves were the same, two games went on from theirs, and the folder it
 came from had not changed.
+
+## Miis
+
+- The Standard Mii may be copied now, as the one of a console. Tomodachi Life refused it as a look-alike of
+  somebody else's Mii.
+- The Mii with the name Fusion, which is there so that Super Mario Maker starts, belongs to the console it is
+  on now. In a folder that has one already it stays as it is, since games may know it.
+- When a game asks for a Mii, the list begins with the one that the game means. It was the one before, also on
+  Android. If the game means none, that is the first one. On a PC the program could end there.
+- `src/tests/fusion/mii_file.cpp` tests all of this with made-up files. No game was tried with it here.
+
+## Setting up system files from a console
+
+File > Set Up System Files needs the keys of the player's own console, and the keys that tell whether a system
+file is really from Nintendo. Fusion3DS comes with neither, and does not take the second kind from a keys file.
+So this **cannot work in this version**, and could not in 0.2.0. `docs/system-files.md` says so.
+
+- Until 0.2.0 it removed the system files first and then failed. Now it looks for all keys first. If something
+  is missing, it says what, and nothing changes. The Android app does the same.
+- With all keys, everything is taken over from the console before anything changes. If a step fails, the files,
+  the number of the console and its network address are as before. The old system titles go last.
+- When the program on the console was closed, Fusion3DS waited forever, also with a game that it played from a
+  console. On Linux it could also end. Now it says after about ten seconds that the connection is gone.
+- A keys file with the line ends of Windows is read now. It counted as empty before.
+- `src/tests/fusion/console_setup.cpp` tests this with a stand-in for the console and made-up keys: a console
+  that stops answering at each step, one from another region, data that is not valid, and a file that cannot be
+  written. A real console was not tried.
+- Known limit: once the new system files are being loaded from Nintendo's servers, the old ones are gone. If
+  that breaks off, the setup has to be done again.
+- Known limit: system files that Azahar has loaded with the data of a console are encrypted for that console.
+  They come over, but do not work here without its keys.
 
 ## The home screen
 
@@ -547,9 +585,17 @@ did the same in the desktop app with Vulkan, OpenGL and the Software renderer, a
   Software renderer a message says that there are no screenshots.
 - An applet that opens in a game for the New 3DS, such as the real keyboard, no longer leaves the game with the
   applet's CPU speed.
-- Known limit: the file of a state has no checksum. If single bytes in it changed and it still unpacks, the
-  state may load and the game may then crash. The format stays as it is, so that older states of the same build
-  still load.
+- A state is written beside the old one, sent to the drive, read back and compared, and only then takes its
+  place. If the program or the PC dies on the way, or the drive is full, the older state in the slot is still
+  there. The message about a state that could not be saved says so. Before, the old state was cut to nothing
+  first. The game stands still for about as long as the drive needs for that. The log has the times.
+  `src/tests/common/file_util.cpp` kills a program 30 times while it writes, and gives it a full drive.
+- A new state has a checksum. If any bit of its data changed, it is refused and the game goes on. States of the
+  same build without one load as before. A file that says it needs more than 1 GB unpacked is refused, too.
+- Right after loading a state the speed could show a negative number, or one that was much too high. Now it is
+  measured anew from the state on.
+- Known limit: on Android, if the app may use its folder only through the system's file picker, a state is still
+  written in place of the old one.
 - Known limit: homebrew without a title ID, such as most `.3dsx` files, can save states on the desktop, but the
   menu does not offer them for loading.
 - Not tried on a phone: the Android app has the same guard around the picture during a load. It compiles.

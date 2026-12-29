@@ -8,7 +8,6 @@
 #include <memory>
 #include <random>
 #include <string>
-#include <system_error>
 #include <thread>
 #include <vector>
 #include <catch2/catch_test_macros.hpp>
@@ -18,13 +17,10 @@
 #include "common/zstd_compression.h"
 #include "core/core.h"
 #include "core/dumping/backend.h"
-#include "core/frontend/applets/default_applets.h"
-#include "core/frontend/emu_window.h"
-#include "core/frontend/image_interface.h"
-#include "core/hle/service/service.h"
 #include "core/memory.h"
 #include "core/movie.h"
 #include "core/savestate.h"
+#include "tests/core/test_console.h"
 #include "video_core/gpu.h"
 #include "video_core/renderer_software/renderer_software.h"
 
@@ -34,96 +30,11 @@ using Core::System;
 using Status = System::ResultStatus;
 namespace Zstd = Common::Compression;
 
-class NoWindow final : public Frontend::EmuWindow {
-public:
-    NoWindow() {
-        UpdateCurrentFramebufferLayout(Core::kScreenTopWidth,
-                                       Core::kScreenTopHeight + Core::kScreenBottomHeight);
-    }
-    void PollEvents() override {}
-};
-
 /// The size of what stands before the state in its file, see CSTHeader
 constexpr std::size_t HeaderSize = 256;
 
-/// All folders of the user lie in a temporary one, so that nothing of the player's own is touched.
-class OwnFolders {
+class Console : public Tests::Console {
 public:
-    OwnFolders() {
-        for (std::size_t i = 0; i < Paths.size(); ++i) {
-            before[i] = FileUtil::GetUserPath(Paths[i]);
-        }
-        FileUtil::CreateFullPath(folder);
-        FileUtil::UpdateUserPath(FileUtil::UserPath::UserDir, folder);
-        for (std::size_t i = 0; i < Paths.size(); ++i) {
-            const std::string path = folder + std::to_string(i) + "/";
-            FileUtil::CreateFullPath(path);
-            FileUtil::UpdateUserPath(Paths[i], path);
-        }
-    }
-    ~OwnFolders() {
-        FileUtil::SetUserPath();
-        for (std::size_t i = 0; i < Paths.size(); ++i) {
-            // One that is not there cannot be set. No other test finds anything in it anyway.
-            FileUtil::UpdateUserPath(Paths[i], before[i]);
-        }
-        std::error_code error;
-        std::filesystem::remove_all(folder, error);
-    }
-
-    /// Several tests may run at the same time, each in a program of its own.
-    const std::string folder = (std::filesystem::temp_directory_path() /
-                                fmt::format("fusion3ds_savestates_{}/", std::random_device{}()))
-                                   .generic_string();
-
-private:
-    static constexpr std::array Paths{
-        FileUtil::UserPath::CacheDir,  FileUtil::UserPath::CheatsDir,
-        FileUtil::UserPath::ConfigDir, FileUtil::UserPath::DumpDir,
-        FileUtil::UserPath::LoadDir,   FileUtil::UserPath::NANDDir,
-        FileUtil::UserPath::SDMCDir,   FileUtil::UserPath::ShaderDir,
-        FileUtil::UserPath::StatesDir, FileUtil::UserPath::SysDataDir,
-    };
-    std::array<std::string, Paths.size()> before;
-};
-
-/// A console with the Software renderer, which works everywhere, and a program that only sleeps.
-class Console : public OwnFolders {
-public:
-    Console() {
-        auto& values = Settings::values;
-        values.graphics_api = Settings::GraphicsAPI::Software;
-        values.use_cpu_jit = false;
-        values.frame_limit = 0;
-        values.output_type = AudioCore::SinkType::Null;
-        values.input_type = AudioCore::InputType::Null;
-        values.async_fs_operations = false;
-        for (const auto& service_module : Service::service_module_map) {
-            values.lle_modules.emplace(service_module.name, false);
-        }
-        Frontend::RegisterDefaultApplets(system);
-        system.RegisterImageInterface(std::make_shared<Frontend::ImageInterface>());
-
-        // A 3DSX file: mov r1, #0; ldr r0, =100 ms; svc 0x0A; b
-        const std::string program = folder + "sleeps.3dsx";
-        constexpr std::array<u32, 22> file{
-            0x58534433, 0x0008002C, 0,          0,          20,         0,         0, 0,
-            0,          0,          0,          0,          0,          0,         0, 0,
-            0,          0xE59F0008, 0xE3A01000, 0xEF00000A, 0xEAFFFFFB, 0x05F5E100};
-        FileUtil::IOFile{program, "wb"}.WriteArray(file.data(), file.size());
-        REQUIRE(system.Load(window, program) == Status::Success);
-        system.RegisterCoreLoopThreadId();
-    }
-    ~Console() {
-        system.Shutdown();
-        system.Movie().Shutdown();
-        auto& values = Settings::values;
-        values.graphics_api = values.graphics_api.GetDefault();
-        values.use_cpu_jit = values.use_cpu_jit.GetDefault();
-        values.frame_limit = values.frame_limit.GetDefault();
-        values.audio_emulation = values.audio_emulation.GetDefault();
-    }
-
     /// Something in the console's memory that belongs to a state
     u32& Mark() {
         return *reinterpret_cast<u32*>(system.Memory().GetPhysicalPointer(Memory::VRAM_PADDR));
@@ -159,9 +70,6 @@ public:
     void WriteState(const std::vector<u8>& data) const {
         FileUtil::IOFile{StatePath(), "wb"}.WriteBytes(data.data(), data.size());
     }
-
-    System& system = System::GetInstance();
-    NoWindow window;
 };
 
 } // Anonymous namespace
@@ -201,6 +109,21 @@ TEST_CASE("Save states that cannot be used do no harm", "[core]") {
     refused({good.begin(), good.begin() + HeaderSize + 8}, damaged);
     refused({good.begin(), good.begin() + good.size() / 2}, damaged);
     refused({good.begin(), good.end() - 1}, damaged);
+    // A changed bit somewhere in the packed data. Without its checksum most of these still unpack.
+    for (std::size_t i = 0; i < 20; ++i) {
+        const std::size_t start = HeaderSize + 12;
+        const std::size_t place = start + (good.size() - start) * i / 20;
+        INFO("a bit of byte " << place);
+        auto changed = good;
+        changed[place] ^= 1 << (i % 8);
+        refused(changed, damaged);
+    }
+    // A packed block that claims to hold 2^40 bytes
+    std::vector<u8> huge{good.begin(), good.begin() + HeaderSize};
+    for (const u8 byte : {0x28, 0xB5, 0x2F, 0xFD, 0xE0, 0, 0, 0, 0, 0, 1, 0, 0}) {
+        huge.push_back(byte);
+    }
+    refused(huge, damaged);
     auto other = good;
     other[4] ^= 1; // Another game
     refused(other, not_there);
@@ -237,6 +160,62 @@ TEST_CASE("Save states that cannot be used do no harm", "[core]") {
     CHECK(load(good) == Status::Success);
     CHECK(console.Mark() == 1);
     CHECK(console.Run() == Status::Success);
+}
+
+TEST_CASE("A save that fails leaves the old state", "[core]") {
+    Console console;
+    auto& system = console.system;
+    REQUIRE(console.Run() == Status::Success);
+
+    // Nothing is in the slot, and nothing can be written there.
+    const std::string failed = "The save state could not be written. The drive may be full.";
+    const auto& states = FileUtil::GetUserPath(FileUtil::UserPath::StatesDir);
+    std::filesystem::remove_all(states);
+    FileUtil::CreateEmptyFile(states.substr(0, states.size() - 1));
+    CHECK(console.Do(System::Signal::Save) == Status::ErrorSavestate);
+    CHECK(system.GetStatusDetails() == failed);
+    std::filesystem::remove(states.substr(0, states.size() - 1));
+
+    console.Mark() = 1;
+    REQUIRE(console.Do(System::Signal::Save) == Status::Success);
+    const std::string path = console.StatePath();
+    const auto good = console.ReadState();
+    REQUIRE(good.size() > HeaderSize);
+    CHECK_FALSE(std::filesystem::exists(path + ".new"));
+
+    // The new file cannot be made.
+    console.Mark() = 2;
+    std::filesystem::create_directory(path + ".new");
+    CHECK(console.Do(System::Signal::Save) == Status::ErrorSavestate);
+    CHECK(system.GetStatusDetails() == failed + " The older one in this slot is still there.");
+    CHECK(console.Run() == Status::Success);
+    CHECK(console.Mark() == 2);
+    std::filesystem::remove(path + ".new");
+    CHECK((console.ReadState() == good));
+
+    CHECK(console.Do(System::Signal::Load) == Status::Success);
+    CHECK(console.Mark() == 1);
+    CHECK(console.Run() == Status::Success);
+}
+
+TEST_CASE("The speed after a save state was loaded", "[core]") {
+    using namespace std::chrono_literals;
+
+    Console console;
+    auto& system = console.system;
+    REQUIRE(console.Run() == Status::Success);
+    const auto saved_at = system.CoreTiming().GetGlobalTimeUs();
+    REQUIRE(console.Do(System::Signal::Save) == Status::Success);
+    while (system.CoreTiming().GetGlobalTimeUs() < saved_at + 3s) {
+        REQUIRE(console.Run() == Status::Success);
+    }
+    static_cast<void>(system.GetAndResetPerfStats());
+
+    // The clock goes back by three seconds, but the game never runs backwards.
+    REQUIRE(console.Do(System::Signal::Load) == Status::Success);
+    REQUIRE(console.Run() == Status::Success);
+    REQUIRE(system.CoreTiming().GetGlobalTimeUs() < saved_at + 2s);
+    CHECK(system.GetAndResetPerfStats().emulation_speed > 0.0);
 }
 
 TEST_CASE("A window can look at the console while save states are loaded", "[core]") {

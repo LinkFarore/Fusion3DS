@@ -92,6 +92,8 @@ MiiResult MiiSelector::GetStandardMiiResult() {
     Mii::MiiData mii_data;
     mii_data.version = 0x03;
     mii_data.mii_options.raw = 0x00;
+    // Without this, Tomodachi Life refuses it as a look-alike of somebody else's Mii
+    mii_data.mii_options.allow_copying.Assign(1);
     mii_data.mii_pos.raw = 0x10;
     mii_data.console_identity.raw = 0x30;
     mii_data.system_id = 0xD285B6B300C8850A;

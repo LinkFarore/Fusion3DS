@@ -513,12 +513,17 @@ System::ResultStatus System::Load(Frontend::EmuWindow& emu_window, const std::st
         kernel->RestoreIPCRecorder(std::move(restore_ipc_recorder));
     }
 
-    LoadAMTitles();
+    // The setup of the system files removes titles while it loads
+    const bool is_setup = app_loader->DoingInitialSetup();
+    if (!is_setup) {
+        LoadAMTitles();
+    }
 
     std::shared_ptr<Kernel::Process> process;
     const Loader::ResultStatus load_result{app_loader->Load(process)};
     if (Loader::ResultStatus::Success != load_result) {
         LOG_CRITICAL(Core, "Failed to load ROM (Error {})!", load_result);
+        process.reset(); // It uses the memory of the console until it ends
         System::Shutdown();
 
         switch (load_result) {
@@ -537,6 +542,9 @@ System::ResultStatus System::Load(Frontend::EmuWindow& emu_window, const std::st
         default:
             return ResultStatus::ErrorLoader;
         }
+    }
+    if (is_setup) {
+        LoadAMTitles();
     }
     kernel->SetCurrentProcess(process);
     title_id = 0;
@@ -1119,6 +1127,9 @@ void System::serialize(Archive& ar, const unsigned int file_version) {
                 }
             }
         }
+
+        // The clock is that of the state now. Without this, the speed was negative for a moment.
+        perf_stats->Restart(timing->GetGlobalTimeUs());
     } else {
         u32 cheats_pid = cheat_engine.GetConnectedPID();
         ar & cheats_pid;

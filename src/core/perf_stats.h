@@ -106,6 +106,10 @@ public:
 
     Results GetAndResetStats(std::chrono::microseconds current_system_time_us);
 
+    /// Fusion3DS: counts anew from here. For a save state that was loaded: its clock has nothing to
+    /// do with the one before, and the time that the load took belongs to no game.
+    void Restart(std::chrono::microseconds system_time_us);
+
     Results GetLastStats();
 
     /// Fusion3DS: the last whole ten seconds of this game. Resets nothing, so it can be asked at
@@ -182,6 +186,10 @@ private:
 
     /// Writes where the time went to the log every ten seconds, for faults that players report.
     void LogSpeed(Clock::time_point now, Clock::duration frame_time);
+    /// Begins the next ten seconds
+    void ResetSums(Clock::time_point now);
+    /// Sets the counters to zero that GetAndResetStats sums up
+    void ResetCounters(Clock::time_point now, std::chrono::microseconds system_time_us);
 
     SpeedSums sums;
     TenSeconds last_ten_seconds;

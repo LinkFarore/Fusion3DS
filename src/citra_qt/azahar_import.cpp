@@ -74,6 +74,7 @@ QStringList Names(const Numbers& numbers, bool brief) {
         add(Kind::ConsoleSettings, AzaharImportDialog::tr("name and settings of the console"), {});
         add(Kind::SystemSave, AzaharImportDialog::tr("1 save of the console"),
             AzaharImportDialog::tr("%1 saves of the console"));
+        add(Kind::Miis, AzaharImportDialog::tr("Miis"), {});
         add(Kind::PlayTime, AzaharImportDialog::tr("play times"), {});
     }
     add(Kind::Title, AzaharImportDialog::tr("1 installed game, update or DLC"),
@@ -595,9 +596,16 @@ void AzaharImportDialog::ShowChoices() {
             }
             ticked = ticked || (item.kind == Kind::Save && item.state == State::New);
         }
-        Row row = AddRow(
-            name, tr("%1: %2\nYours: %3").arg(SourceName(), TimeText(time), TimeText(our_time)), {},
-            true, ticked);
+        QString detail =
+            tr("%1: %2\nYours: %3").arg(SourceName(), TimeText(time), TimeText(our_time));
+        if (title_id == console && plan.brings_miis) {
+            detail +=
+                QLatin1Char('\n') +
+                tr("With yours, the Miis from %1 count as made on another console. Some games, "
+                   "such as Tomodachi Life, can then refuse them.")
+                    .arg(SourceName());
+        }
+        Row row = AddRow(name, detail, {}, true, ticked);
         row.items = std::move(items);
         both.push_back(std::move(row));
     }
@@ -737,9 +745,10 @@ void AzaharImportDialog::ShowResult(const Outcome& outcome,
     Numbers done{};
     Numbers kept{};
     QStringList aside;
+    QStringList old_miis; // Nobody has asked to exchange these
     for (const Item& item : plan.items) {
         if (!item.aside.empty()) {
-            aside += ToQString(item.aside);
+            (item.kind == Kind::Miis ? old_miis : aside) += ToQString(item.aside);
         }
         if (item.state == State::Done) {
             Add(done, item);
@@ -804,18 +813,34 @@ void AzaharImportDialog::ShowResult(const Outcome& outcome,
     if (!aside.isEmpty()) {
         add(tr("Your own saves that you have exchanged are still here:"), aside);
     }
+    if (!old_miis.isEmpty()) {
+        add(tr("Your Miis from before are also still here:"), old_miis);
+    }
 
     std::vector<Problem> problems = outcome.problems;
     problems.insert(problems.end(), settings_problems.begin(), settings_problems.end());
     // What could not be looked into has not been tried
     problems.insert(problems.end(), plan.problems.begin(), plan.problems.end());
-    if (!problems.empty()) {
+    const bool some_miis_left =
+        plan.miis_without_room != 0 && std::ranges::any_of(plan.items, [](const Item& item) {
+            return item.kind == Kind::Miis &&
+                   (item.state == State::Done || item.state == State::Kept);
+        });
+    if (!problems.empty() || some_miis_left) {
         QStringList lines;
+        if (some_miis_left) {
+            lines +=
+                plan.miis_without_room == 1
+                    ? tr("1 Mii, because a console has room for 100")
+                    : tr("%1 Miis, because a console has room for 100").arg(plan.miis_without_room);
+        }
+        std::size_t shown = 0;
         for (const Problem& problem : problems) {
-            if (static_cast<std::size_t>(lines.size()) == MostProblems) {
-                lines += tr("%1 more, which are in the log").arg(problems.size() - MostProblems);
+            if (shown == MostProblems) {
+                lines += tr("%1 more, which are in the log").arg(problems.size() - shown);
                 break;
             }
+            ++shown;
             lines += QStringLiteral("%1: %2").arg(
                 QDir::toNativeSeparators(QString::fromStdString(problem.path)),
                 TextOf(problem.reason));

@@ -30,7 +30,8 @@ void AndroidMiiSelector::Setup(const Frontend::MiiSelectorConfig& config) {
                         ToJString(env, config.title));
     env->SetLongField(
         java_config, env->GetFieldID(s_mii_selector_config_class, "initiallySelectedMiiIndex", "J"),
-        static_cast<jlong>(config.initially_selected_mii_index));
+        static_cast<jlong>(
+            Frontend::GetFirstChoice(config.initially_selected_mii_index, miis.size())));
 
     // List mii names
     // The 'Standard Mii' is not included here as we need Java side to translate it

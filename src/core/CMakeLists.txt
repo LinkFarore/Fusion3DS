@@ -591,6 +591,12 @@ if (NOT CMAKE_CXX_COMPILER_ID STREQUAL "MSVC")
     )
 endif()
 
+# Fusion3DS: what the setup of the system files needs first
+target_sources(citra_core PRIVATE
+    ../fusion/setup/console_setup.cpp
+    ../fusion/setup/console_setup.h
+)
+
 if (CITRA_USE_PRECOMPILED_HEADERS)
     target_precompile_headers(citra_core PRIVATE precompiled_headers.h)
 endif()

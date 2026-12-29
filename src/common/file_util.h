@@ -13,6 +13,7 @@
 #include <atomic>
 #include <cstdio>
 #include <functional>
+#include <initializer_list>
 #include <ios>
 #include <limits>
 #include <memory>
@@ -153,6 +154,14 @@ bool DeleteDir(const std::string& filename);
 
 // Renames file srcFullPath to destFullPath, returns true on success
 bool Rename(const std::string& srcFullPath, const std::string& destFullPath);
+
+/// Fusion3DS: writes a complete new file next to `path`, checks it, and only then lets it take the
+/// place of the old one. If anything fails, the old file is as it was, and the result is false.
+/// It waits until the drive has the file, because it is for what a player cannot make again, such
+/// as save states and Miis. What can be made again, such as a cache, should not wait for that.
+/// Not "ReplaceFile", because windows.h puts another name in place of that one.
+[[nodiscard]] bool ReplaceWhole(const std::string& path,
+                                std::initializer_list<std::span<const u8>> parts);
 
 // Copies file srcFilename to destFilename, returns true on success
 bool Copy(const std::string& srcFilename, const std::string& destFilename);

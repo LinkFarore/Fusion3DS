@@ -130,6 +130,7 @@
 #include "fusion/gfx/screen_look.h"
 #include "fusion/import/import_folder.h"
 #include "fusion/launcher/style.h"
+#include "fusion/setup/console_setup.h"
 #include "input_common/main.h"
 #include "ui_main.h"
 #include "video_core/gpu.h"
@@ -2918,6 +2919,18 @@ void GMainWindow::ChangeSettingsFile(const std::function<void()>& change) {
 }
 
 void GMainWindow::OnMenuSetUpSystemFiles() {
+    // Before the player goes to the console for nothing
+    const auto is_possible = [this](bool new_3ds) {
+        const std::string reason = Fusion::Setup::WhyNotPossible(new_3ds);
+        if (!reason.empty()) {
+            Popups::Warning(this, tr("Set Up System Files"), QString::fromStdString(reason));
+        }
+        return reason.empty();
+    };
+    if (!is_possible(false)) {
+        return;
+    }
+
     QDialog dialog(this);
     dialog.setWindowTitle(tr("Set Up System Files"));
 
@@ -2999,6 +3012,9 @@ void GMainWindow::OnMenuSetUpSystemFiles() {
     int res = Popups::Exec(dialog);
     if (res == QDialog::Accepted) {
         bool is_o3ds = radio1.isChecked();
+        if (!is_o3ds && !is_possible(true)) {
+            return;
+        }
         if ((is_o3ds && install_state.first) || (!is_o3ds && install_state.second)) {
             QMessageBox::StandardButton answer =
                 Popups::Question(this, tr("Set Up System Files"),
@@ -3009,8 +3025,6 @@ void GMainWindow::OnMenuSetUpSystemFiles() {
                 return;
             }
         }
-        Core::UninstallSystemFiles(is_o3ds ? Core::SystemTitleSet::Old3ds
-                                           : Core::SystemTitleSet::New3ds);
         QString addr = textInput.text();
         UISettings::values.last_artic_base_addr = addr;
         BootGame(QString::fromStdString(is_o3ds ? "articinio://" : "articinin://").append(addr));

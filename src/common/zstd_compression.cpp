@@ -9,9 +9,12 @@
 #include <algorithm>
 #include <chrono>
 #include <ctime>
+#include <memory>
 #include <mutex>
 #include <sstream>
+#include <utility>
 #include <zstd.h>
+#include <zstd_errors.h>
 #include <zstd_seekable.h>
 
 #include <boost/serialization/base_object.hpp>
@@ -24,7 +27,27 @@
 #include "common/zstd_compression.h"
 
 namespace Common::Compression {
-std::vector<u8> CompressDataZSTD(std::span<const u8> source, s32 compression_level) {
+
+/// Does the same as ZSTD_compress and adds a checksum
+static std::size_t CompressWithChecksum(std::vector<u8>& compressed, std::span<const u8> source,
+                                        s32 compression_level) {
+    const std::unique_ptr<ZSTD_CCtx, decltype(&ZSTD_freeCCtx)> context{ZSTD_createCCtx(),
+                                                                       &ZSTD_freeCCtx};
+    if (!context) {
+        return static_cast<std::size_t>(-ZSTD_error_memory_allocation);
+    }
+    for (const auto& [parameter, value] : {std::pair{ZSTD_c_compressionLevel, compression_level},
+                                           std::pair{ZSTD_c_checksumFlag, 1}}) {
+        const std::size_t result = ZSTD_CCtx_setParameter(context.get(), parameter, value);
+        if (ZSTD_isError(result)) {
+            return result;
+        }
+    }
+    return ZSTD_compress2(context.get(), compressed.data(), compressed.size(), source.data(),
+                          source.size());
+}
+
+std::vector<u8> CompressDataZSTD(std::span<const u8> source, s32 compression_level, bool checksum) {
     compression_level = std::clamp(compression_level, ZSTD_minCLevel(), ZSTD_maxCLevel());
     const std::size_t max_compressed_size = ZSTD_compressBound(source.size());
 
@@ -35,8 +58,10 @@ std::vector<u8> CompressDataZSTD(std::span<const u8> source, s32 compression_lev
     }
 
     std::vector<u8> compressed(max_compressed_size);
-    const std::size_t compressed_size = ZSTD_compress(
-        compressed.data(), compressed.size(), source.data(), source.size(), compression_level);
+    const std::size_t compressed_size =
+        checksum ? CompressWithChecksum(compressed, source, compression_level)
+                 : ZSTD_compress(compressed.data(), compressed.size(), source.data(), source.size(),
+                                 compression_level);
 
     if (ZSTD_isError(compressed_size)) {
         LOG_ERROR(Common, "Error compressing ZSTD data: {} ({})",
@@ -48,8 +73,8 @@ std::vector<u8> CompressDataZSTD(std::span<const u8> source, s32 compression_lev
     return compressed;
 }
 
-std::vector<u8> CompressDataZSTDDefault(std::span<const u8> source) {
-    return CompressDataZSTD(source, ZSTD_CLEVEL_DEFAULT);
+std::vector<u8> CompressDataZSTDDefault(std::span<const u8> source, bool checksum) {
+    return CompressDataZSTD(source, ZSTD_CLEVEL_DEFAULT, checksum);
 }
 
 std::size_t GetDecompressedSize(std::span<const u8> compressed) {

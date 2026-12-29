@@ -100,9 +100,9 @@ std::optional<std::pair<std::size_t, char>> ParseKeySlotName(const std::string& 
     }
 }
 
-void InitSlots() {
+void InitSlots(bool force) {
     static bool initialized = false;
-    if (initialized)
+    if (initialized && !force)
         return;
     initialized = true;
 

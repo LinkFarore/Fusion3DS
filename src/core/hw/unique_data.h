@@ -6,6 +6,7 @@
 
 #include <array>
 #include <cstddef>
+#include <span>
 #include <vector>
 #include "common/common_types.h"
 #include "common/file_util.h"
@@ -148,6 +149,9 @@ SecureDataLoadStatus LoadSecureInfoA();
 SecureDataLoadStatus LoadLocalFriendCodeSeedB();
 SecureDataLoadStatus LoadOTP();
 SecureDataLoadStatus LoadMovable();
+
+/// Whether the content of an otp.bin can be used with the keys that are there. Loads nothing.
+bool IsValidOTP(std::span<const u8> data);
 
 std::string GetSecureInfoAPath();
 std::string GetLocalFriendCodeSeedBPath();

@@ -134,6 +134,15 @@ class SystemFilesFragment : Fragment() {
             .show()
     }
 
+    /** Fusion3DS: says what the setup needs, before anything is changed */
+    private fun showMissing(text: String) {
+        MaterialAlertDialogBuilder(context ?: return)
+            .setTitle(R.string.setup_system_files)
+            .setMessage(text)
+            .setPositiveButton(android.R.string.ok, null)
+            .show()
+    }
+
     private fun reloadUi() {
         val preferences = PreferenceManager.getDefaultSharedPreferences(CitraApplication.appContext)
 
@@ -191,12 +200,17 @@ class SystemFilesFragment : Fragment() {
             )
 
             CoroutineScope(Dispatchers.IO).launch {
+                val missing = NativeLibrary.whySystemFilesCannotBeSetUp(false)
                 val setupState = setupStateCached ?: NativeLibrary.areSystemTitlesInstalled().also {
                     setupStateCached = it
                 }
 
                 withContext(Dispatchers.Main) {
                     progressDialog?.dismiss()
+                    if (missing.isNotEmpty()) {
+                        showMissing(missing)
+                        return@withContext
+                    }
 
                     inputBinding.editTextInput.setText(textInputValue)
                     inputBinding.editTextInput.doOnTextChanged { text, _, _, _ ->
@@ -281,6 +295,15 @@ class SystemFilesFragment : Fragment() {
                                 if (textInputValue.isNotEmpty() &&
                                     !(!buttonO3ds.isChecked && !buttonN3ds.isChecked)
                                 ) {
+                                    val missingForN3ds = if (buttonN3ds.isChecked) {
+                                        NativeLibrary.whySystemFilesCannotBeSetUp(true)
+                                    } else {
+                                        ""
+                                    }
+                                    if (missingForN3ds.isNotEmpty()) {
+                                        showMissing(missingForN3ds)
+                                        return@setPositiveButton
+                                    }
                                     preferences.edit()
                                         .putString(
                                             SettingKeys.last_artic_base_addr(),
@@ -296,26 +319,10 @@ class SystemFilesFragment : Fragment() {
                                         },
                                         filename = ""
                                     )
-                                    val progressDialog2 = showProgressDialog(
-                                        getText(R.string.setup_system_files),
-                                        getString(
-                                            R.string.setup_system_files_preparing
-                                        )
-                                    )
-
-                                    CoroutineScope(Dispatchers.IO).launch {
-                                        NativeLibrary.uninstallSystemFiles(buttonO3ds.isChecked)
-                                        withContext(Dispatchers.Main) {
-                                            setupStateCached = null
-                                            progressDialog2?.dismiss()
-                                            val action =
-                                                HomeNavigationDirections
-                                                    .actionGlobalEmulationActivity(
-                                                        menu
-                                                    )
-                                            binding.root.findNavController().navigate(action)
-                                        }
-                                    }
+                                    setupStateCached = null
+                                    val action = HomeNavigationDirections
+                                        .actionGlobalEmulationActivity(menu)
+                                    binding.root.findNavController().navigate(action)
                                 }
                             }
                             .setNegativeButton(android.R.string.cancel) { _, _ -> }
