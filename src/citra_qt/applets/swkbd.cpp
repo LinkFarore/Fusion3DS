@@ -664,7 +664,8 @@ void QtKeyboard::OpenInputDialog() {
     QtKeyboardDialog dialog(&parent, this);
     dialog.setWindowFlags(dialog.windowFlags() &
                           ~(Qt::WindowCloseButtonHint | Qt::WindowContextHelpButtonHint));
-    dialog.setWindowModality(Qt::WindowModal);
+    // Also for the window of the game: closing it now would stop the game, which waits for this
+    dialog.setWindowModality(Qt::ApplicationModal);
     Popups::Exec(dialog);
 
     TakeAnswer(dialog, *dialog.line_edit, dialog.text, dialog.button);
@@ -676,7 +677,8 @@ void QtKeyboard::OpenSoftwareKeyboardDialog() {
     QtSoftwareKeyboardDialog dialog(&parent, this);
     dialog.setWindowFlags(dialog.windowFlags() &
                           ~(Qt::WindowCloseButtonHint | Qt::WindowContextHelpButtonHint));
-    dialog.setWindowModality(Qt::WindowModal);
+    // Also for the window of the game: closing it now would stop the game, which waits for this
+    dialog.setWindowModality(Qt::ApplicationModal);
     Popups::Exec(dialog);
 
     TakeAnswer(dialog, *dialog.line_edit, dialog.text, dialog.button);

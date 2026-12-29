@@ -107,7 +107,8 @@ void CustomTexManager::FindCustomTextures(u64 title_id) {
     }
 
     const auto textures = GetTextures(title_id);
-    if (!ReadConfig(title_id)) {
+    // Only a pack can use the old hash. The folder alone is made for every game.
+    if (!ReadConfig(title_id) && !textures.empty()) {
         use_new_hash = false;
         skip_mipmap = true;
     }
@@ -191,9 +192,8 @@ bool CustomTexManager::ParseFilename(const FileUtil::FSTEntry& file, CustomTextu
 void CustomTexManager::PrepareDumping(u64 title_id) {
     // If a pack exists in the load folder that uses the old hash, dump textures using the old hash.
     // This occurs either if a configuration file doesn't exist or that file sets the old hash.
-    const std::string load_path =
-        fmt::format("{}textures/{:016X}/", GetUserPath(FileUtil::UserPath::LoadDir), title_id);
-    if (FileUtil::Exists(load_path) && !ReadConfig(title_id, true)) {
+    // The folder alone is no pack, because it is made for every game.
+    if (!ReadConfig(title_id, true) && !GetTextures(title_id).empty()) {
         use_new_hash = false;
     }
 
@@ -213,11 +213,13 @@ void CustomTexManager::PrepareDumping(u64 title_id) {
     auto& options = json["options"];
     options["skip_mipmap"] = false;
     options["flip_png_files"] = true;
-    options["use_new_hash"] = true;
+    options["use_new_hash"] = use_new_hash; // As the names of the dumped files
 
-    FileUtil::IOFile file{pack_config, "w"};
-    const std::string output = json.dump(4);
-    file.WriteString(output);
+    // The first dump makes the folder. Without this file the pictures in it fit nothing.
+    if (!FileUtil::CreateFullPath(dump_path) ||
+        !FileUtil::WriteStringToFile(true, pack_config, json.dump(4))) {
+        LOG_ERROR(Render, "Unable to write {}", pack_config);
+    }
 }
 
 void CustomTexManager::PreloadTextures(const std::atomic_bool& stop_run,

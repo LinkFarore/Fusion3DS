@@ -13,9 +13,11 @@
 #include "video_core/renderer_vulkan/vk_instance.h"
 #include "video_core/renderer_vulkan/vk_present_window.h"
 #endif
+#include "video_core/renderer_vulkan/vk_present_timer.h"
 #include "video_core/renderer_vulkan/vk_rasterizer.h"
 #include "video_core/renderer_vulkan/vk_render_manager.h"
 #include "video_core/renderer_vulkan/vk_scheduler.h"
+#include "video_core/renderer_vulkan/vk_screen_look.h"
 
 namespace Core {
 class System;
@@ -81,6 +83,7 @@ public:
     void NotifySurfaceChanged(bool second) override;
 
     void SwapBuffers() override;
+    bool Redraw() override;
     void TryPresent(int timeout_ms, bool is_secondary) override {}
 
 private:
@@ -97,8 +100,12 @@ private:
     void RenderScreenshotWithStagingCopy();
     bool TryRenderScreenshotWithHostMemory();
     void PrepareDraw(Frame* frame, const Layout::FramebufferLayout& layout);
+    bool PrepareLook(const Layout::FramebufferLayout& layout);
     void RenderToWindow(PresentWindow& window, const Layout::FramebufferLayout& layout,
                         bool flipped);
+    /// Fusion3DS: returns whether the second window can be drawn on. Android may give it a surface
+    /// later than the first one, and may take that away at any time.
+    bool PrepareSecondaryPresentWindow();
 
     void DrawScreens(Frame* frame, const Layout::FramebufferLayout& layout, bool flipped);
     void DrawBottomScreen(const Layout::FramebufferLayout& layout,
@@ -146,6 +153,11 @@ private:
     std::array<ScreenInfo, 3> screen_infos{};
     PresentUniformData draw_info{};
     vk::ClearColorValue clear_color{};
+
+    PresentTimer present_timer; ///< Fusion3DS
+    LookDrawer look_drawer;     ///< Fusion3DS
+    bool look_changed = false;  ///< In this refresh
+    bool draws_look = false;    ///< In the picture that is just being drawn
 
     vk::ShaderModule cursor_vertex_shader{};
     vk::ShaderModule cursor_fragment_shader{};

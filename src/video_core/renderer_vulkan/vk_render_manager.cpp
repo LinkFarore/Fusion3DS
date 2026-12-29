@@ -42,10 +42,12 @@ void RenderManager::BeginRendering(const Framebuffer* framebuffer,
         .clears = {},
         .do_clear = false,
     };
+    // This may end the last pass, whose barriers are for the images it drew into. So keep the new
+    // ones afterwards.
+    BeginRendering(new_pass);
     images = framebuffer->Images();
     aspects = framebuffer->Aspects();
     shadow_rendering = framebuffer->shadow_rendering;
-    BeginRendering(new_pass);
 }
 
 void RenderManager::BeginRendering(const RenderPass& new_pass) {

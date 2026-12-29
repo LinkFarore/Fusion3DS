@@ -40,7 +40,10 @@ MultiplayerState::MultiplayerState(Core::System& system_, QWidget* parent,
     qRegisterMetaType<Common::WebResult>();
     {
         Validation validation;
-        QString username = QString::fromStdString(Service::CFG::GetUsername(system));
+        // The settings of the console can still come from Azahar. Asking for the name makes some.
+        QString username = UISettings::values.azahar_import_pending
+                               ? QString{}
+                               : QString::fromStdString(Service::CFG::GetUsername(system));
         int pos = 0;
         announce_multiplayer_session = std::make_shared<Network::AnnounceMultiplayerSession>(
             validation.GetNickname()->validate(username, pos) == QValidator::State::Acceptable

@@ -3,7 +3,15 @@
 // Refer to the misc/licenses/gplv2.txt file included.
 
 #include <filesystem>
+#ifdef _WIN32
+#include <io.h>
+#else
+#include <unistd.h>
+#endif
 #include "common/alignment.h"
+#ifdef ANDROID
+#include "common/android_utils.h"
+#endif
 #include "common/common_paths.h"
 #include "common/file_util.h"
 #include "common/logging/log.h"
@@ -64,9 +72,18 @@ std::string GetCurrentUserPlayTimePath() {
 [[nodiscard]] bool WritePlayTimeFile(const PlayTimeDatabase& play_time_db) {
     const auto filepath = GetCurrentUserPlayTimePath();
 
-    FileUtil::IOFile file{filepath, "wb"};
+    // Fusion3DS: this happens every 30 seconds. If the program ends in between, the times until
+    // then must still be there, so a complete new file takes the place of the old one.
+#ifdef ANDROID
+    const bool replace = AndroidUtils::CanUseRawFS();
+#else
+    constexpr bool replace = true;
+#endif
+    const auto written_path = replace ? filepath + ".new" : filepath;
+
+    FileUtil::IOFile file{written_path, "wb"};
     if (!file.IsOpen()) {
-        LOG_ERROR(Frontend, "Failed to open play time file: {}", filepath);
+        LOG_ERROR(Frontend, "Failed to open play time file: {}", written_path);
         return false;
     }
 
@@ -79,7 +96,21 @@ std::string GetCurrentUserPlayTimePath() {
         }
     }
 
-    return file.WriteSpan<PlayTimeElement>(elements) == elements.size();
+    bool written = file.WriteSpan<PlayTimeElement>(elements) == elements.size() && file.Flush();
+    if (!replace) {
+        return written;
+    }
+#ifdef _WIN32
+    written = written && _commit(file.GetFd()) == 0;
+#else
+    written = written && fsync(file.GetFd()) == 0;
+#endif
+    written = file.Close() && written;
+    if (written && FileUtil::Rename(written_path, filepath)) {
+        return true;
+    }
+    FileUtil::Delete(written_path);
+    return false;
 }
 
 } // namespace
@@ -124,18 +155,30 @@ void PlayTimeManager::AutoTimestamp(std::stop_token stop_token) {
     while (!stop_token.stop_requested()) {
         Common::StoppableTimedWait(stop_token, 30s);
 
-        database[running_program_id] += GetDuration();
+        {
+            std::scoped_lock lock{mutex};
+            database[running_program_id] += GetDuration();
+        }
         Save();
     }
 }
 
 void PlayTimeManager::Save() {
+    std::scoped_lock lock{mutex};
     if (!WritePlayTimeFile(database)) {
         LOG_ERROR(Frontend, "Failed to update play time database!");
     }
 }
 
+void PlayTimeManager::Reload() {
+    std::scoped_lock lock{mutex};
+    if (!ReadPlayTimeFile(database)) {
+        LOG_ERROR(Frontend, "Failed to read play time database!");
+    }
+}
+
 u64 PlayTimeManager::GetPlayTime(u64 program_id) const {
+    std::scoped_lock lock{mutex};
     auto it = database.find(program_id);
     if (it != database.end()) {
         return it->second;
@@ -145,7 +188,10 @@ u64 PlayTimeManager::GetPlayTime(u64 program_id) const {
 }
 
 void PlayTimeManager::ResetProgramPlayTime(u64 program_id) {
-    database.erase(program_id);
+    {
+        std::scoped_lock lock{mutex};
+        database.erase(program_id);
+    }
     Save();
 }
 

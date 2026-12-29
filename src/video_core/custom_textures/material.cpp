@@ -56,10 +56,10 @@ CustomTexture::CustomTexture(Frontend::ImageInterface& image_interface_)
 
 CustomTexture::~CustomTexture() = default;
 
-void CustomTexture::LoadFromDisk(bool flip_png) {
+bool CustomTexture::LoadFromDisk(bool flip_png, u64& loaded_size) {
     std::scoped_lock lock{decode_mutex};
     if (IsLoaded()) {
-        return;
+        return true;
     }
 
     bool is_read = false;
@@ -68,7 +68,7 @@ void CustomTexture::LoadFromDisk(bool flip_png) {
         std::vector<u8> input(file.GetSize());
         if (file.ReadBytes(input.data(), input.size()) != input.size()) {
             LOG_CRITICAL(Render, "Failed to open custom texture: {}", path);
-            return;
+            return false;
         }
         switch (file_format) {
         case CustomFileFormat::PNG:
@@ -91,11 +91,13 @@ void CustomTexture::LoadFromDisk(bool flip_png) {
         data.size() < CustomFormatDataSize(format, width, height)) {
         LOG_ERROR(Render, "{} is damaged or of a kind that cannot be shown, ignoring it", path);
         data = {};
-        return;
+        return false;
     }
     if (flip_png && file_format == CustomFileFormat::PNG) {
         Common::FlipRGBA8Texture(data, width, height);
     }
+    loaded_size += data.size();
+    return true;
 }
 
 bool CustomTexture::LoadPNG(std::span<const u8> input) {
@@ -117,15 +119,15 @@ void Material::LoadFromDisk(bool flip_png) noexcept {
         return;
     }
     for (CustomTexture* const texture : textures) {
-        if (!texture || texture->IsLoaded()) {
+        if (!texture) {
             continue;
         }
-        texture->LoadFromDisk(flip_png);
-        if (!texture->IsLoaded()) {
+        // Another worker can be at the same file for another material. Only the return value says
+        // whether the picture is ready, as its data is there before that
+        if (!texture->LoadFromDisk(flip_png, size)) {
             state = DecodeState::Failed;
             return;
         }
-        size += texture->data.size();
         LOG_DEBUG(Render, "Loading {} map {}", MapTypeName(texture->type), texture->path);
     }
     if (!textures[0]) {

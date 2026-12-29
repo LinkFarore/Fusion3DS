@@ -125,20 +125,26 @@ RendererVulkan::RendererVulkan(Core::System& system, Pica::PicaCore& pica_,
                                          renderpass_cache,
                                          update_queue,
                                          main_present_window.ImageCount()},
-      present_heap{instance, scheduler.GetMasterSemaphore(), PRESENT_BINDINGS, 32} {
+      present_heap{instance, scheduler.GetMasterSemaphore(), PRESENT_BINDINGS, 32},
+      present_timer{instance, scheduler},
+      look_drawer{instance, scheduler, renderpass_cache, update_queue} {
     CompileShaders();
     BuildLayouts();
     BuildPipelines();
     if (secondary_window) {
-        secondary_present_window_ptr = std::make_unique<PresentWindow>(
-            *secondary_window, instance, scheduler, IsLowRefreshRate());
+        PrepareSecondaryPresentWindow();
     }
 }
 
 RendererVulkan::~RendererVulkan() {
     vk::Device device = instance.GetDevice();
     scheduler.Finish();
+    main_present_window.StopWaitingForSurface();
     main_present_window.WaitPresent();
+    if (secondary_present_window_ptr) {
+        secondary_present_window_ptr->StopWaitingForSurface();
+        secondary_present_window_ptr->WaitPresent();
+    }
     device.waitIdle();
 
     device.destroyShaderModule(present_vertex_shader);
@@ -185,7 +191,44 @@ void RendererVulkan::PrepareRendertarget() {
     }
 }
 
+// Fusion3DS: whether the screens of a layout are drawn with a look, for which it then has all it
+// needs
+bool RendererVulkan::PrepareLook(const Layout::FramebufferLayout& layout) {
+    if (!look_drawer.IsOn() || current_pipeline != 0) {
+        return false;
+    }
+    std::array<bool, 3> is_shown{};
+    is_shown[2] = layout.bottom_screen_enabled;
+    switch (layout.render_3d_mode) {
+    case Settings::StereoRenderOption::Off:
+        is_shown[static_cast<u32>(Settings::values.mono_render_option.GetValue())] =
+            layout.top_screen_enabled;
+        break;
+    case Settings::StereoRenderOption::Anaglyph:
+    case Settings::StereoRenderOption::Interlaced:
+    case Settings::StereoRenderOption::ReverseInterlaced:
+        // These mix both eyes into one picture with shaders of their own.
+        return false;
+    default:
+        is_shown[0] = is_shown[1] = layout.top_screen_enabled;
+        break;
+    }
+    for (u32 i = 0; i < is_shown.size(); i++) {
+        if (is_shown[i] && !screen_infos[i].image_view) {
+            return false;
+        }
+    }
+    for (u32 i = 0; i < is_shown.size(); i++) {
+        if (is_shown[i]) {
+            look_drawer.Shrink(i, screen_infos[i].image_view, screen_infos[i].texcoords);
+        }
+    }
+    return true;
+}
+
 void RendererVulkan::PrepareDraw(Frame* frame, const Layout::FramebufferLayout& layout) {
+    draws_look = PrepareLook(layout);
+
     const auto sampler = present_samplers[!Settings::values.filter_mode.GetValue()];
     const auto present_set = present_heap.Commit();
     for (u32 index = 0; index < screen_infos.size(); index++) {
@@ -237,7 +280,8 @@ void RendererVulkan::PrepareDraw(Frame* frame, const Layout::FramebufferLayout& 
 void RendererVulkan::RenderToWindow(PresentWindow& window, const Layout::FramebufferLayout& layout,
                                     bool flipped) {
     if (!Settings::values.use_skip_duplicate_frames.GetValue() ||
-        Core::PerfStats::game_frames_updated) {
+        Core::PerfStats::game_frames_updated || look_changed) {
+        window.TakeNewSurface();
         Frame* frame = window.GetRenderFrame();
 
         if (layout.width != frame->width || layout.height != frame->height) {
@@ -251,7 +295,10 @@ void RendererVulkan::RenderToWindow(PresentWindow& window, const Layout::Framebu
         clear_color.float32[2] = Settings::values.bg_blue.GetValue();
         clear_color.float32[3] = 1.0f;
 
+        renderpass_cache.EndRendering();
+        present_timer.Begin();
         DrawScreens(frame, layout, flipped);
+        present_timer.End();
         scheduler.Flush(frame->render_ready);
         window.Present(frame);
         if ((secondaryWindowEnabled && isSecondaryWindow) || (!secondaryWindowEnabled)) {
@@ -626,7 +673,7 @@ void RendererVulkan::ConfigureFramebufferTexture(TextureInfo& texture,
         .mipLevels = 1,
         .arrayLayers = 1,
         .samples = vk::SampleCountFlagBits::e1,
-        .usage = vk::ImageUsageFlagBits::eSampled,
+        .usage = vk::ImageUsageFlagBits::eSampled | vk::ImageUsageFlagBits::eTransferDst,
     };
 
     const VmaAllocationCreateInfo alloc_info = {
@@ -694,10 +741,11 @@ void RendererVulkan::FillScreen(Common::Vec3<u8> color, const TextureInfo& textu
             .layerCount = VK_REMAINING_ARRAY_LAYERS,
         };
 
+        // Fusion3DS: nothing of what was there stays, and the image may be a new one.
         const vk::ImageMemoryBarrier pre_barrier = {
-            .srcAccessMask = vk::AccessFlagBits::eShaderRead | vk::AccessFlagBits::eTransferRead,
+            .srcAccessMask = vk::AccessFlagBits::eShaderRead,
             .dstAccessMask = vk::AccessFlagBits::eTransferWrite,
-            .oldLayout = vk::ImageLayout::eGeneral,
+            .oldLayout = vk::ImageLayout::eUndefined,
             .newLayout = vk::ImageLayout::eTransferDstOptimal,
             .srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
             .dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
@@ -707,7 +755,7 @@ void RendererVulkan::FillScreen(Common::Vec3<u8> color, const TextureInfo& textu
 
         const vk::ImageMemoryBarrier post_barrier = {
             .srcAccessMask = vk::AccessFlagBits::eTransferWrite,
-            .dstAccessMask = vk::AccessFlagBits::eShaderRead | vk::AccessFlagBits::eTransferRead,
+            .dstAccessMask = vk::AccessFlagBits::eShaderRead,
             .oldLayout = vk::ImageLayout::eTransferDstOptimal,
             .newLayout = vk::ImageLayout::eGeneral,
             .srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
@@ -803,6 +851,13 @@ void RendererVulkan::DrawSingleScreen(u32 screen_id, float x, float y, float w, 
                         1.0f / static_cast<f32>(screen_info.texture.height * scale_factor));
     draw_info.o_resolution = Common::MakeVec(h, w, 1.0f / h, 1.0f / w);
     draw_info.screen_id_l = screen_id;
+
+    if (draws_look) {
+        // The push constants below fit its pipeline too.
+        look_drawer.Bind(screen_id, screen_info.image_view,
+                         present_samplers[!Settings::values.filter_mode.GetValue()], texcoords, w,
+                         h);
+    }
 
     scheduler.Record([this, offset = offset, info = draw_info](vk::CommandBuffer cmdbuf) {
         const u32 first_vertex = static_cast<u32>(offset) / sizeof(ScreenRectVertex);
@@ -1136,13 +1191,10 @@ void RendererVulkan::SwapBuffers() {
 #endif
 
 #ifdef ANDROID
-    if (secondary_window) {
-        secondaryWindowEnabled = true;
-    } else {
-        secondaryWindowEnabled = false;
-    }
+    secondaryWindowEnabled = secondary_window && PrepareSecondaryPresentWindow();
 #endif
 
+    look_changed = look_drawer.Update(main_present_window.Renderpass(), present_vertex_shader);
     const Layout::FramebufferLayout& layout = render_window.GetFramebufferLayout();
     PrepareRendertarget();
     RenderScreenshot();
@@ -1152,10 +1204,7 @@ void RendererVulkan::SwapBuffers() {
     if (Settings::values.layout_option.GetValue() == Settings::LayoutOption::SeparateWindows) {
         ASSERT(secondary_window);
         const auto& secondary_layout = secondary_window->GetFramebufferLayout();
-        if (!secondary_present_window_ptr) {
-            secondary_present_window_ptr = std::make_unique<PresentWindow>(
-                *secondary_window, instance, scheduler, IsLowRefreshRate());
-        }
+        PrepareSecondaryPresentWindow();
         isSecondaryWindow = true;
         RenderToWindow(*secondary_present_window_ptr, secondary_layout, false);
         secondary_window->PollEvents();
@@ -1163,12 +1212,8 @@ void RendererVulkan::SwapBuffers() {
 #endif
 
 #ifdef ANDROID
-    if (secondary_window) {
+    if (secondaryWindowEnabled) {
         const auto& secondary_layout = secondary_window->GetFramebufferLayout();
-        if (!secondary_present_window_ptr) {
-            secondary_present_window_ptr = std::make_unique<PresentWindow>(
-                *secondary_window, instance, scheduler, IsLowRefreshRate());
-        }
         isSecondaryWindow = true;
         RenderToWindow(*secondary_present_window_ptr, secondary_layout, false);
         secondary_window->PollEvents();
@@ -1182,6 +1227,33 @@ void RendererVulkan::SwapBuffers() {
     system.perf_stats->EndSwap();
     rasterizer.TickFrame();
     EndFrame();
+}
+
+bool RendererVulkan::Redraw() {
+    // Before the first refresh there is nothing to show.
+    if (current_frame == 0 ||
+        !look_drawer.Update(main_present_window.Renderpass(), present_vertex_shader)) {
+        return false;
+    }
+    // "Skip duplicate frames" must neither hold this one back nor take it for the game's next one.
+    const bool game_frames_updated = Core::PerfStats::game_frames_updated;
+    look_changed = true;
+
+    // Saving a state or another resolution may have freed the screens since the last refresh.
+    PrepareRendertarget();
+    isSecondaryWindow = false;
+    RenderToWindow(main_present_window, render_window.GetFramebufferLayout(), false);
+    if (secondaryWindowEnabled && PrepareSecondaryPresentWindow()) {
+        isSecondaryWindow = true;
+        RenderToWindow(*secondary_present_window_ptr, secondary_window->GetFramebufferLayout(),
+                       false);
+    }
+    // Hands the picture to the thread that presents. No other work may follow for a long time.
+    scheduler.DispatchWork();
+
+    look_changed = false;
+    Core::PerfStats::game_frames_updated = game_frames_updated;
+    return true;
 }
 
 void RendererVulkan::LimitFramesAheadOfGpu() {
@@ -1493,6 +1565,21 @@ bool RendererVulkan::TryRenderScreenshotWithHostMemory() {
     device.destroyImageView(frame.image_view);
 
     return true;
+}
+
+bool RendererVulkan::PrepareSecondaryPresentWindow() {
+#ifdef ANDROID
+    if (!secondary_window->GetWindowInfo().render_surface) {
+        return false;
+    }
+#endif
+    if (!secondary_present_window_ptr) {
+        secondary_window->WithSurface([this] {
+            secondary_present_window_ptr = std::make_unique<PresentWindow>(
+                *secondary_window, instance, scheduler, IsLowRefreshRate());
+        });
+    }
+    return secondary_present_window_ptr != nullptr;
 }
 
 void RendererVulkan::NotifySurfaceChanged(bool is_second_window) {

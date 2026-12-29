@@ -47,6 +47,14 @@ public:
     /// Finalize rendering the guest frame and draw into the presentation texture
     virtual void SwapBuffers() = 0;
 
+    /// Fusion3DS: shows the last picture again if a menu chose another look for it, so that a
+    /// paused game shows it too, and returns whether it did. Counts no frame and waits for none,
+    /// and the game notices nothing of it. Only for the emulation thread, also while it waits in
+    /// SwapBuffers.
+    virtual bool Redraw() {
+        return false;
+    }
+
     /// Draws the latest frame to the window waiting timeout_ms for a frame to arrive (Renderer
     /// specific implementation)
     virtual void TryPresent(int timeout_ms, bool is_secondary) = 0;

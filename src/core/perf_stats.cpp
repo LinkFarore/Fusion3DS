@@ -34,6 +34,8 @@ namespace Core {
 bool PerfStats::game_frames_updated = true;
 std::atomic<u32> PerfStats::pipelines_made = 0;
 std::atomic<u64> PerfStats::pipeline_time_us = 0;
+std::atomic<u64> PerfStats::present_time_ns = 0;
+std::atomic<u32> PerfStats::presents_timed = 0;
 
 PerfStats::PerfStats(u64 title_id) : title_id(title_id) {}
 
@@ -141,6 +143,8 @@ void PerfStats::EndSystemFrame() {
 void PerfStats::LogSpeed(Clock::time_point now, Clock::duration frame_time) {
     const auto reset = [this, now] {
         sums = {.start = now,
+                .present_time_ns = present_time_ns.load(),
+                .presents_timed = presents_timed.load(),
                 .pipelines = pipelines_made.load(),
                 .pipeline_time_us = pipeline_time_us.load()};
         static_cast<void>(Fusion::Readbacks::Take(0));
@@ -160,6 +164,13 @@ void PerfStats::LogSpeed(Clock::time_point now, Clock::duration frame_time) {
         return;
     }
 
+    // Goes on beside the rest, and not every renderer can tell it.
+    const u32 presents = presents_timed.load() - sums.presents_timed;
+    const std::string window =
+        presents != 0
+            ? fmt::format("window drawn in {:.2f} by the graphics card; ",
+                          (present_time_ns.load() - sums.present_time_ns) / 1e6 / presents)
+            : "";
     const auto per_frame = [this](Clock::duration time) {
         return std::max(duration_cast<DoubleSecs>(time).count(), 0.0) * 1000.0 /
                sums.system_frames;
@@ -169,11 +180,12 @@ void PerfStats::LogSpeed(Clock::time_point now, Clock::duration frame_time) {
     // Most waits for a readback are in the GPU's.
     LOG_INFO(Core,
              "Speed {:.0f}%, {:.0f} FPS, {:.1f} ms per refresh (longest {:.0f}, {} of {} too slow): "
+             "{}"
              "game code {:.1f}, kernel {:.1f}, services {:.1f}, GPU {:.1f}, display {:.1f}; "
              "{} pipelines made in {} ms; {:.2f} readbacks per refresh, {:.0f} KiB, {:.2f} ms",
              sums.system_frames * FRAME_LENGTH / seconds * 100.0, sums.game_frames / seconds,
              per_frame(sums.frame), duration_cast<DoubleSecs>(sums.longest).count() * 1000.0,
-             sums.slow_frames, sums.system_frames, per_frame(sums.code),
+             sums.slow_frames, sums.system_frames, window, per_frame(sums.code),
              per_frame(sums.svc - sums.ipc), per_frame(sums.ipc - sums.gpu), per_frame(sums.gpu),
              per_frame(sums.swap), pipelines_made.load() - sums.pipelines,
              (pipeline_time_us.load() - sums.pipeline_time_us) / 1000, readbacks.count,

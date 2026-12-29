@@ -23,6 +23,9 @@ public:
     /// Returns true if sub_surface is a subrect of params
     bool CanSubRect(const SurfaceParams& sub_surface) const;
 
+    /// Returns true if sub_surface ends in the level that it begins in, and in its rows
+    bool IsInOneLevel(const SurfaceParams& sub_surface) const;
+
     /// Returns true if other_surface can be used for reinterpretion.
     bool CanReinterpret(const SurfaceParams& other_surface);
 

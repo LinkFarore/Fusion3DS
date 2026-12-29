@@ -36,9 +36,19 @@ class SettingsActivityPresenter(
         this.gameId = gameId
         this.gameTitle = gameTitle
 
-        if (savedInstanceState != null) {
+        if (savedInstanceState != null && viewModel.isLoaded) {
             shouldSave = savedInstanceState.getBoolean(KEY_SHOULD_SAVE)
         } else {
+            // Android can end the app in the background and bring back only this page. The main page
+            // has not read the settings then, and saving would empty the file.
+            if (savedInstanceState != null &&
+                CitraSettings.activeSettings.getAllGlobal().isEmpty() &&
+                DirectoryInitialization.areCitraDirectoriesReady()
+            ) {
+                SettingsFile.loadGlobalSettings(CitraSettings.activeSettings)
+            }
+            viewModel.isLoaded = true
+
             // sync the active settings into my local settings appropriately
             // if we are editing global settings rom a game, this should just work
             // to sync only the global settings into the local version

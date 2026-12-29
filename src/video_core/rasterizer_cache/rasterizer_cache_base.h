@@ -58,8 +58,10 @@ class CustomTexManager;
 class RendererBase;
 enum class SurfaceFlagBits : u32;
 
-/// What the content of a surface is loaded for.
+/// What a surface is needed for, and its content is loaded for.
 enum class LoadFor {
+    Showing, ///< As a texture, on a screen or by a display transfer. Only for this a texture pack's
+             ///< picture may take its place, which can have another size and format than the game's
     Reading,
     DrawTarget,
     ColumnGaps, ///< What lies between the rows that a texture copy writes
@@ -113,13 +115,15 @@ public:
 
     /// Load a texture from 3DS memory to OpenGL and cache it (if not already cached)
     SurfaceId GetSurface(const SurfaceParams& params, ScaleMatch match_res_scale,
-                         bool load_if_create, const SurfaceFlagBits& create_initial_flags = {});
+                         bool load_if_create, const SurfaceFlagBits& create_initial_flags = {},
+                         LoadFor purpose = LoadFor::Reading);
 
     /// Attempt to find a subrect (resolution scaled) of a surface, otherwise loads a texture from
     /// 3DS memory to OpenGL and caches it (if not already cached)
     SurfaceRect_Tuple GetSurfaceSubRect(const SurfaceParams& params, ScaleMatch match_res_scale,
                                         bool load_if_create,
-                                        const SurfaceFlagBits& create_initial_flags = {});
+                                        const SurfaceFlagBits& create_initial_flags = {},
+                                        LoadFor purpose = LoadFor::Reading);
 
     /// Get a surface based on the texture configuration
     Surface& GetTextureSurface(const Pica::TexturingRegs::FullTextureConfig& config);
@@ -130,6 +134,9 @@ public:
 
     /// Get the color and depth surfaces based on the framebuffer configuration
     FramebufferHelper<T> GetFramebufferSurfaces(bool using_color_fb, bool using_depth_fb);
+
+    /// Get the surface that a draw goes to, and where in it. It is never a smaller level
+    SurfaceRect_Tuple GetDrawTarget(const SurfaceParams& params);
 
     /// Get a surface that matches a "texture copy" display transfer config
     SurfaceRect_Tuple GetTexCopySurface(const SurfaceParams& params);
@@ -181,7 +188,13 @@ private:
     /// Get the best surface match (and its match type) for the given flags
     template <MatchFlags find_flags>
     SurfaceId FindMatch(const SurfaceParams& params, ScaleMatch match_scale_type,
-                        std::optional<SurfaceInterval> validate_interval = std::nullopt);
+                        std::optional<SurfaceInterval> validate_interval = std::nullopt,
+                        LoadFor purpose = LoadFor::Reading);
+
+    /// Returns where a rectangle of a surface's level lies in its image. The two differ only for a
+    /// picture of a texture pack
+    static Common::Rectangle<u32> ImageRect(const Surface& surface, Common::Rectangle<u32> rect,
+                                            u32 level);
 
     /// Queues a surface for deletion. It can be recycled until the garbage collector deletes it.
     void SentenceSurface(SurfaceId surface_id);
@@ -235,9 +248,10 @@ private:
     /// Downloads a fill surface to guest VRAM
     void DownloadFillSurface(Surface& surface, SurfaceInterval interval);
 
-    /// Attempt to find a reinterpretable surface in the cache and use it to copy for validation
+    /// Attempt to find a reinterpretable surface in the cache and use it to copy for validation.
+    /// If it returns true, `interval` is what is valid now, which can be only a part of it
     bool ValidateByReinterpretation(Surface& surface, SurfaceParams params,
-                                    const SurfaceInterval& interval, LoadFor purpose);
+                                    SurfaceInterval& interval, LoadFor purpose);
 
     /// Create a new surface
     SurfaceId CreateSurface(const SurfaceParams& params, const SurfaceFlagBits& initial_flags = {});

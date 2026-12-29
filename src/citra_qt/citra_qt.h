@@ -19,6 +19,7 @@
 #include <QFutureWatcher>
 #endif
 #include <QMainWindow>
+#include <QPointer>
 #include <QPushButton>
 #include <QString>
 #include <QTimer>
@@ -26,7 +27,6 @@
 #include "citra_qt/compatibility_list.h"
 #include "citra_qt/hotkeys.h"
 #include "citra_qt/notification_led.h"
-#include "citra_qt/user_data_migration.h"
 #include "core/core.h"
 #include "core/savestate.h"
 #include "video_core/rasterizer_interface.h"
@@ -127,6 +127,10 @@ private:
 
 class RecompileDialog;
 
+namespace ScreenLooks {
+class Window;
+}
+
 class GMainWindow : public QMainWindow {
     Q_OBJECT
 
@@ -146,6 +150,7 @@ public:
     GameList* game_list = nullptr;
     std::unique_ptr<PlayTime::PlayTimeManager> play_time_manager;
     RecompileDialog* recompile_dialog = nullptr;
+    QPointer<ScreenLooks::Window> screen_look_window; ///< Only while a game runs
 #ifdef ENABLE_DISCORD_RPC
     std::unique_ptr<DiscordRPC::DiscordInterface> discord_rpc;
 #endif
@@ -213,6 +218,8 @@ private:
     bool LoadROM(const QString& filename);
     void BootGame(const QString& filename);
     void ShutdownGame();
+    /// Until its thread has ended, after it was asked to
+    void WaitForEmulation();
 
 #ifdef ENABLE_DISCORD_RPC
     void SetDiscordEnabled(bool state);
@@ -298,8 +305,11 @@ private slots:
     void UpdateHomeChrome();
     void OnGameListOpenPerGameProperties(const QString& file);
     void OnConfigurePerGame();
+    void OnScreenLook();
+    void OnNextScreenLook();
     void OnMenuLoadFile();
     void OnMenuSetUpSystemFiles();
+    void OnMenuBringOver();
     void OnMenuInstallCIA();
     void OnMenuConnectArticBase();
     void OnMenuBootHomeMenu(u32 region);
@@ -340,6 +350,7 @@ private slots:
     void OnRecordMovie();
     void OnPlayMovie();
     void OnCloseMovie();
+    void CloseRunningMovie();
     void OnSaveMovie();
     void OnCaptureScreenshot();
     void OnCompressFile();
@@ -389,6 +400,26 @@ private:
     void UpdateVolumeUI();
     void UpdateAPIIndicator(bool update = false);
     void UpdateStatusButtons();
+    /// Without a game, takes back the settings that the last one had for itself. While the settings
+    /// or a game's properties are open, it waits: they still show the values of that game, and OK
+    /// would write them for all games.
+    void RestoreGlobalSettings();
+    /// Call it when they have been closed, after what was chosen is applied.
+    void OnSettingsClosed();
+    /// Like game_config_name, but for the program that runs now. The one that the player has
+    /// started can have started another one.
+    std::string RunningConfigName() const;
+    /// Shows something that has to be over before a game starts, and then starts the game that was
+    /// chosen meanwhile.
+    void HoldGames(const std::function<void()>& show);
+    /// Starts it as soon as nothing is open.
+    void StartHeldGame();
+    /// Tells that a folder for saves is not there, if it is so.
+    void TellMissingStorage();
+    /// What the player wants to have from Azahar. `asked` is false if it opens by itself.
+    void ShowAzaharImport(bool asked);
+    /// Uses the settings that are in the file after `change`.
+    void ChangeSettingsFile(const std::function<void()>& change);
 #ifdef __unix__
     void SetGamemodeEnabled(bool state);
 #endif
@@ -429,9 +460,8 @@ private:
 
     LedWidget* notification_led = nullptr;
 
-    // Created before `config` to ensure that emu data directory
-    // isn't created before the check is performed
-    UserDataMigrator user_data_migrator;
+    // Before `config`, which makes the first files
+    const bool is_new_user;
     std::unique_ptr<QtConfig> config;
 
     // Fast forward: on until it is switched off, and on while a key is held
@@ -445,8 +475,17 @@ private:
     QString game_title;
     // The path to the game currently running
     QString game_path;
+    /// While `HoldGames` shows something, or is going to at the start
+    bool holds_games = false;
+    QString held_game;
+    QTimer held_game_timer;
     // The title id of the game currently running
     u64 game_title_id;
+    // Fusion3DS: the file with the settings of the game currently running, as in QtConfig. Empty if
+    // it cannot have any
+    std::string game_config_name;
+    /// Whether the settings or the properties of a game are open
+    bool settings_are_open = false;
 
     bool auto_paused = false;
     bool auto_muted = false;
@@ -465,6 +504,9 @@ private:
     QString video_dumping_path;
     // Whether game shutdown is delayed due to video dumping
     bool game_shutdown_delayed = false;
+    QString next_game_path; ///< Starts then
+    bool closes_after_video = false; ///< The window does then
+    bool is_writing_video = false;   ///< It has ended, but its file has not
     // Whether game was paused due to stopping video dumping
     bool game_paused_for_dumping = false;
 

@@ -42,6 +42,15 @@ void HotkeyRegistry::UpdateControllerHotkey(QString name, Hotkey& hk) {
         }
     }
 }
+void HotkeyRegistry::ForgetKeys() {
+    for (auto& [group, hotkeys] : hotkey_groups) {
+        for (auto& [name, hotkey] : hotkeys) {
+            hotkey.keyseq = {};
+            hotkey.controller_keyseq.clear();
+        }
+    }
+}
+
 void HotkeyRegistry::LoadHotkeys() {
     // Make sure NOT to use a reference here because it would become invalid once we call
     // beginGroup()

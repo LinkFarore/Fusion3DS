@@ -43,6 +43,7 @@
 #include "citra_qt/aboutdialog.h"
 #include "citra_qt/applets/mii_selector.h"
 #include "citra_qt/applets/swkbd.h"
+#include "citra_qt/azahar_import.h"
 #include "citra_qt/bootmanager.h"
 #include "citra_qt/camera/qt_multimedia_camera.h"
 #include "citra_qt/camera/still_image_camera.h"
@@ -73,6 +74,7 @@
 #include "citra_qt/dumping/dumping_dialog.h"
 #endif
 #include "citra_qt/game_list.h"
+#include "citra_qt/game_list_p.h"
 #include "citra_qt/hotkeys.h"
 #include "citra_qt/links.h"
 #include "citra_qt/loading_screen.h"
@@ -82,6 +84,7 @@
 #include "citra_qt/qt_image_interface.h"
 #include "citra_qt/qt_swizzle.h"
 #include "citra_qt/recompile_dialog.h"
+#include "citra_qt/screen_look.h"
 #include "citra_qt/uisettings.h"
 #include "common/play_time_manager.h"
 #ifdef ENABLE_QT_UPDATE_CHECKER
@@ -116,6 +119,7 @@
 #include "core/hle/service/am/am.h"
 #include "core/hle/service/fs/archive.h"
 #include "core/hle/service/nfc/nfc.h"
+#include "core/hw/unique_data.h"
 #include "core/loader/loader.h"
 #include "core/movie.h"
 #include "core/savestate.h"
@@ -123,6 +127,8 @@
 #include "fusion/cpu/arm_recomp.h"
 #include "fusion/cpu/recomp_store.h"
 #include "fusion/gfx/pack_files.h"
+#include "fusion/gfx/screen_look.h"
+#include "fusion/import/import_folder.h"
 #include "fusion/launcher/style.h"
 #include "input_common/main.h"
 #include "ui_main.h"
@@ -269,11 +275,30 @@ static bool ShouldCheckForPrereleaseUpdates() {
 }
 #endif
 
+/// Where our saves and settings are
+static Fusion::Import::Folders OurFolders() {
+    using FileUtil::UserPath;
+    const auto path = [](UserPath which) { return PathFromUTF8(FileUtil::GetUserPath(which)); };
+    return {path(UserPath::UserDir), path(UserPath::ConfigDir), path(UserPath::SDMCDir),
+            path(UserPath::NANDDir)};
+}
+
 GMainWindow::GMainWindow(Core::System& system_)
     : ui{std::make_unique<Ui::MainWindow>()}, system{system_}, movie{system.Movie()},
-      user_data_migrator{this}, config{std::make_unique<QtConfig>()}, emu_thread{nullptr} {
+      is_new_user{Fusion::Import::IsNewUser(OurFolders())}, config{std::make_unique<QtConfig>()},
+      emu_thread{nullptr} {
     Common::Log::Initialize();
     Common::Log::Start();
+
+    // If it was interrupted, it has to end before anybody looks for a save
+    Fusion::Import::Recover(OurFolders().user);
+    if (is_new_user && !Fusion::Import::FindSources(Fusion::Import::SystemPlaces()).empty()) {
+        // Stays until the player has decided
+        UISettings::values.azahar_import_pending = true;
+        config->Save();
+    }
+    holds_games = UISettings::values.azahar_import_pending || !config->MissingSdmc().empty() ||
+                  !config->MissingNand().empty();
 
     Debugger::ToggleConsole();
 
@@ -548,7 +573,20 @@ GMainWindow::GMainWindow(Core::System& system_)
     physical_devices = QtConcurrent::run(GetVulkanPhysicalDevices);
 #endif
 
-    if (!game_path.isEmpty()) {
+    if (holds_games) {
+        if (!game_path.isEmpty()) {
+            held_game = game_path;
+        }
+        // Once everything is there. A game waits for it, because its save can come over.
+        QTimer::singleShot(0, this, [this] {
+            HoldGames([this] {
+                TellMissingStorage();
+                if (UISettings::values.azahar_import_pending && isVisible()) {
+                    ShowAzaharImport(false);
+                }
+            });
+        });
+    } else if (!game_path.isEmpty()) {
         BootGame(game_path);
     }
 }
@@ -941,6 +979,7 @@ void GMainWindow::InitializeHotkeys() {
     };
 
     connect_shortcut(QStringLiteral("Toggle Screen Layout"), &GMainWindow::ToggleScreenLayout);
+    connect_shortcut(QStringLiteral("Next Screen Look"), &GMainWindow::OnNextScreenLook);
     connect_shortcut(QStringLiteral("Toggle Overlay Screen"), [&] {
         if (Settings::values.layout_option.GetValue() == Settings::LayoutOption::Overlay) {
             Settings::values.hide_overlay = !Settings::values.hide_overlay.GetValue();
@@ -1069,7 +1108,7 @@ void GMainWindow::OnAppFocusStateChanged(Qt::ApplicationState state) {
     if (state != Qt::ApplicationActive) {
         filter->ReleaseHeldHotkeys();
     }
-    if (!emulation_running) {
+    if (!emulation_running || !emu_thread) { // Its thread ends before the last messages of a game
         return;
     }
     if (UISettings::values.pause_when_in_background) {
@@ -1216,6 +1255,8 @@ void GMainWindow::ConnectAppEvents() {
     QGuiApplication::instance()->installEventFilter(filter);
 
     connect(filter, &GApplicationEventFilter::FileOpen, this, &GMainWindow::OnFileOpen);
+    held_game_timer.setSingleShot(true);
+    connect(&held_game_timer, &QTimer::timeout, this, &GMainWindow::StartHeldGame);
 }
 
 void GMainWindow::ConnectWidgetEvents() {
@@ -1287,6 +1328,7 @@ void GMainWindow::ConnectMenuEvents() {
     connect_menu(ui->action_Install_CIA, &GMainWindow::OnMenuInstallCIA);
     connect_menu(ui->action_Connect_Artic, &GMainWindow::OnMenuConnectArticBase);
     connect_menu(ui->action_Setup_System_Files, &GMainWindow::OnMenuSetUpSystemFiles);
+    connect_menu(ui->action_Bring_Over, &GMainWindow::OnMenuBringOver);
     for (u32 region = 0; region < Core::NUM_SYSTEM_TITLE_REGIONS; region++) {
         connect_menu(ui->menu_Boot_Home_Menu->actions().at(region),
                      [this, region] { OnMenuBootHomeMenu(region); });
@@ -1315,6 +1357,7 @@ void GMainWindow::ConnectMenuEvents() {
     connect(ui->action_Show_Status_Bar, &QAction::triggered, statusBar(), &QStatusBar::setVisible);
     connect(ui->action_Show_Status_Bar, &QAction::triggered, this, &GMainWindow::UpdateHomeChrome);
     connect_menu(ui->action_Home_Screen, &GMainWindow::OnToggleHomeScreen);
+    connect_menu(ui->action_Screen_Look, &GMainWindow::OnScreenLook);
 
     // Multiplayer
     connect(ui->action_View_Lobby, &QAction::triggered, multiplayer_state,
@@ -1416,12 +1459,14 @@ void GMainWindow::UpdateMenuState() {
         ui->action_Pause,
         ui->action_Fast_Forward,
         ui->action_Advance_Frame,
+        ui->action_Screen_Look,
     };
 
     for (QAction* action : running_actions) {
         action->setEnabled(emulation_running);
     }
 
+    ui->action_Bring_Over->setEnabled(!emulation_running);
     ui->action_Capture_Screenshot->setEnabled(emulation_running);
     ui->action_Advance_Frame->setEnabled(emulation_running && is_paused);
 
@@ -1641,11 +1686,25 @@ std::vector<QString> GMainWindow::GetPhysicalDevices() const {
 }
 
 void GMainWindow::BootGame(const QString& filename) {
+    if (settings_are_open) {
+        // With the settings of another game, OK would write those of the first one for all games
+        LOG_INFO(Frontend, "The game starts once the settings are closed");
+        held_game = filename;
+        held_game_timer.start(200);
+        return;
+    }
+
     // It sets the Vulkan functions that the game uses, too
     physical_devices.waitForFinished();
 
     if (emu_thread) {
-        ShutdownGame();
+        if (!game_shutdown_delayed) {
+            ShutdownGame();
+        }
+        if (game_shutdown_delayed) {
+            next_game_path = filename; // Once the video is written
+            return;
+        }
     }
 
     const bool is_artic = filename.startsWith(QString::fromStdString("articbase:/")) ||
@@ -1671,6 +1730,7 @@ void GMainWindow::BootGame(const QString& filename) {
         StoreRecentFile(filename); // Put the filename on top of the list
     }
 
+    Settings::SetRepeatable(movie_record_on_start || movie_playback_on_start);
     if (movie_record_on_start) {
         movie.PrepareForRecording();
     }
@@ -1680,6 +1740,11 @@ void GMainWindow::BootGame(const QString& filename) {
 
     const std::string path = filename.toStdString();
     auto loader = Loader::GetLoader(path);
+
+    // Fusion3DS: a program without an ID has no settings of its own, so that the look of the game
+    // before would stay
+    game_config_name.clear();
+    Settings::values.screen_look.SetGlobal(true);
 
     u64 title_id{0};
     Loader::ResultStatus res =
@@ -1692,6 +1757,7 @@ void GMainWindow::BootGame(const QString& filename) {
             title_id == 0 ? name : fmt::format("{:016X}", title_id);
         LOG_INFO(Frontend, "Loading per application config file for title {}", config_file_name);
         QtConfig per_game_config(config_file_name, QtConfig::ConfigType::PerGameConfig);
+        game_config_name = config_file_name;
     }
 
     // Artic Server cannot accept a client multiple times, so multiple loaders are not
@@ -1719,10 +1785,10 @@ void GMainWindow::BootGame(const QString& filename) {
     if (!LoadROM(filename)) {
         render_window->ReleaseRenderTarget();
         secondary_window->ReleaseRenderTarget();
-        UISettings::RestoreGlobalState(system.IsPoweredOn());
-        UpdateStatusButtons();
+        RestoreGlobalSettings();
         return;
     }
+    SyncMenuUISettings(); // The game can have a layout of its own
 
     // Set everything up
     if (movie_record_on_start) {
@@ -1735,6 +1801,9 @@ void GMainWindow::BootGame(const QString& filename) {
         movie.StartPlayback(movie_playback_path.toStdString());
         movie_playback_on_start = false;
         movie_playback_path.clear();
+        if (movie.GetPlayMode() == Core::Movie::PlayMode::None) {
+            Settings::SetRepeatable(false); // The file could not be read
+        }
     }
 
     ui->action_Advance_Frame->setEnabled(false);
@@ -1772,6 +1841,17 @@ void GMainWindow::BootGame(const QString& filename) {
             &RegistersWidget::OnDebugModeLeft, Qt::BlockingQueuedConnection);
     connect(emu_thread.get(), &EmuThread::DebugModeLeft, waitTreeWidget,
             &WaitTreeWidget::OnDebugModeLeft, Qt::BlockingQueuedConnection);
+
+    qRegisterMetaType<Core::System::ResultStatus>("Core::System::ResultStatus");
+    qRegisterMetaType<std::string>("std::string");
+    // It can arrive when this game has been stopped, and must not end the next one
+    connect(emu_thread.get(), &EmuThread::ErrorThrown, this,
+            [this, game = QPointer(emu_thread.get())](Core::System::ResultStatus result,
+                                                      const std::string& details) {
+                if (game) {
+                    OnCoreError(result, details);
+                }
+            });
 
     connect(emu_thread.get(), &EmuThread::LoadProgress, loading_screen,
             &LoadingScreen::OnLoadProgress, Qt::QueuedConnection);
@@ -1817,6 +1897,11 @@ void GMainWindow::ShutdownGame() {
     }
 
 #ifdef ENABLE_FFMPEG
+    if (is_writing_video) { // It still needs the game
+        game_shutdown_delayed = true;
+        next_game_path.clear();
+        return;
+    }
     auto video_dumper = system.GetVideoDumper();
     if (video_dumper && video_dumper->IsDumping()) {
         game_shutdown_delayed = true;
@@ -1824,6 +1909,10 @@ void GMainWindow::ShutdownGame() {
         return;
     }
 #endif
+    // The end of a video has nothing more to do with this game or the next one
+    game_shutdown_delayed = false;
+    game_paused_for_dumping = false;
+    next_game_path.clear();
 
     AllowOSSleep();
 
@@ -1851,9 +1940,11 @@ void GMainWindow::ShutdownGame() {
     system.frame_limiter.SetFrameAdvancing(false);
 
     emit EmulationStopping();
+    // Fusion3DS: a look that was only tried out ends with the game
+    Fusion::Look::EndTrial();
 
     // Wait for emulation thread to complete and delete it
-    emu_thread->wait();
+    WaitForEmulation();
     emu_thread = nullptr;
     game_list->SetHomeRunning(false);
     // Not every end of a game goes through OnStopGame, which reads the list again
@@ -1862,7 +1953,10 @@ void GMainWindow::ShutdownGame() {
 
     system.EjectCartridge();
 
-    OnCloseMovie();
+    // One that begins with the next game stays
+    CloseRunningMovie();
+    ui->action_Close_Movie->setEnabled(movie_record_on_start);
+    ui->action_Save_Movie->setEnabled(false);
 
 #ifdef ENABLE_DISCORD_RPC
     discord_rpc->Update(false);
@@ -1934,8 +2028,48 @@ void GMainWindow::ShutdownGame() {
 
     // The game's own settings are not for the next game, however this one ended
     graphics_api_button->setEnabled(true);
-    UISettings::RestoreGlobalState(false);
+    RestoreGlobalSettings();
+}
+
+void GMainWindow::WaitForEmulation() {
+    // It can be waiting for this thread in turn: when it goes on or stops, until the debug windows
+    // have shown it, or because the game asks the player for something. Without an answer, both
+    // would wait forever. Nobody needs what the game asks for now, so that is dropped.
+    std::vector<QObject*> asked{registersWidget, waitTreeWidget,
+                                Camera::QtCameraInterface::PictureTaker()};
+    if (auto* const keyboard = dynamic_cast<QtKeyboard*>(system.GetSoftwareKeyboard().get())) {
+        asked.push_back(keyboard);
+    }
+    if (auto* const mii_selector = dynamic_cast<QtMiiSelector*>(system.GetMiiSelector().get())) {
+        asked.push_back(mii_selector);
+    }
+    while (!emu_thread->wait(10)) {
+        for (QObject* const object : asked) {
+            QCoreApplication::removePostedEvents(object, QEvent::MetaCall);
+        }
+        // A camera is needed even now, and opens without asking the player for anything
+        QCoreApplication::sendPostedEvents(qt_cameras.get(), QEvent::MetaCall);
+    }
+}
+
+void GMainWindow::RestoreGlobalSettings() {
+    if (settings_are_open) {
+        return; // OnSettingsClosed does it
+    }
+    UISettings::RestoreGlobalState(emulation_running);
+    SyncMenuUISettings();
     UpdateStatusButtons();
+}
+
+void GMainWindow::OnSettingsClosed() {
+    settings_are_open = false;
+    // The game can have ended in the meantime
+    RestoreGlobalSettings();
+    if (screen_look_window && !Fusion::Look::Tried()) {
+        // A look was chosen in the settings, and this window would bring back the one before
+        screen_look_window->reject();
+        Fusion::Look::EndTrial();
+    }
 }
 
 #ifdef ENABLE_DEVELOPER_OPTIONS
@@ -2616,6 +2750,23 @@ void GMainWindow::OnHomeFilesDropped(const QStringList& paths) {
     }
 }
 
+static std::string ConfigNameOf(u64 title_id, const std::string& file) {
+    return title_id == 0 ? std::string(FileUtil::GetFilename(file))
+                         : fmt::format("{:016X}", title_id);
+}
+
+std::string GMainWindow::RunningConfigName() const {
+    if (!system.IsPoweredOn()) {
+        return game_config_name; // It is just starting
+    }
+    auto& loader = system.GetAppLoader();
+    u64 title_id{};
+    if (loader.ReadProgramId(title_id) != Loader::ResultStatus::Success) {
+        return {};
+    }
+    return ConfigNameOf(title_id, loader.GetFilePath());
+}
+
 void GMainWindow::OnGameListOpenPerGameProperties(const QString& file) {
     const auto loader = Loader::GetLoader(file.toStdString());
 
@@ -2623,6 +2774,13 @@ void GMainWindow::OnGameListOpenPerGameProperties(const QString& file) {
     if (!loader || loader->ReadProgramId(title_id) != Loader::ResultStatus::Success) {
         Popups::Information(this, tr("Properties"),
                             tr("The application properties could not be loaded."));
+        return;
+    }
+    if (emulation_running && ConfigNameOf(title_id, file.toStdString()) != RunningConfigName()) {
+        // Opening them reads all of its settings, and the running game would go on with those
+        Popups::Information(this, tr("Properties"),
+                            tr("While a game is running, you can only open its own properties. "
+                               "Stop the game first."));
         return;
     }
 
@@ -2643,6 +2801,120 @@ void GMainWindow::OnMenuLoadFile() {
 
     UISettings::values.roms_path = QFileInfo(filename).path();
     BootGame(filename);
+}
+
+void GMainWindow::OnMenuBringOver() {
+    HoldGames([this] { ShowAzaharImport(true); });
+}
+
+void GMainWindow::HoldGames(const std::function<void()>& show) {
+    holds_games = true;
+    show();
+    holds_games = false;
+    StartHeldGame();
+}
+
+void GMainWindow::StartHeldGame() {
+    if (held_game.isEmpty()) {
+        return;
+    }
+    // Not behind something that is open. The last question is about a window that is closing.
+    if (holds_games || settings_are_open || !isVisible() || Popups::IsOpen() ||
+        QApplication::activeModalWidget() || Popups::HoldsClose()) {
+        held_game_timer.start(200);
+        return;
+    }
+    const QString game = std::exchange(held_game, {});
+    if (ConfirmChangeGame()) {
+        BootGame(game);
+    }
+}
+
+void GMainWindow::TellMissingStorage() {
+    const bool only_console = config->MissingSdmc().empty();
+    const std::string& folder = only_console ? config->MissingNand() : config->MissingSdmc();
+    if (folder.empty()) {
+        return;
+    }
+    const QString first = only_console ? tr("The folder for the data of the console is not there:")
+                                       : tr("The folder for your saves is not there:");
+    Popups::Warning(
+        this, QStringLiteral("Fusion3DS"),
+        first + QStringLiteral("\n") + QDir::toNativeSeparators(QString::fromStdString(folder)) +
+            QStringLiteral("\n\n") +
+            tr("If it is on another drive, connect that drive and start Fusion3DS again. Until "
+               "then, the usual folder is used, and what you have saved is not in it. You can "
+               "choose another folder in the settings under Storage."));
+}
+
+void GMainWindow::ShowAzaharImport(bool asked) {
+    if (emulation_running) {
+        return;
+    }
+    if (!asked && Fusion::Import::FindSources(Fusion::Import::SystemPlaces()).empty()) {
+        UISettings::values.azahar_import_pending = false; // It is gone by now
+        return;
+    }
+    game_list->SetDirectoryWatcherEnabled(false);
+    AzaharImportDialog dialog(
+        this,
+        {.name_of =
+             [this](u64 title_id) {
+                 return game_list->FindGameByProgramID(title_id, GameListItemPath::TitleRole);
+             },
+         .prepare = [this] { play_time_manager->Save(); },
+         .change_settings =
+             [this](const std::function<void()>& change) { ChangeSettingsFile(change); }},
+        OurFolders(), asked);
+    Popups::Exec(dialog, Popups::Shape::Page);
+    game_list->SetDirectoryWatcherEnabled(true);
+
+    if (dialog.IsDone()) {
+        UISettings::values.azahar_import_pending = false;
+        config->Save();
+        if (!multiplayer_state->IsHostingPublicRoom()) {
+            multiplayer_state->UpdateCredentials(); // The console can have another name
+        }
+    }
+    if (dialog.HasBroughtFiles()) {
+        HW::UniqueData::InvalidateSecureData();
+        play_time_manager->Reload();
+        UpdateBootHomeMenuState();
+        game_list->PopulateAsync(UISettings::values.game_dirs);
+    }
+}
+
+void GMainWindow::ChangeSettingsFile(const std::function<void()>& change) {
+    const QString old_language = UISettings::values.language;
+#ifdef ENABLE_DISCORD_RPC
+    const bool old_discord_presence = UISettings::values.enable_discord_presence.GetValue();
+#endif
+    config->ChangeFile(change);
+
+    if (const QString language = UISettings::values.language; language != old_language) {
+        UISettings::values.language = old_language;
+        OnLanguageChanged(language);
+    }
+    hotkey_registry.ForgetKeys();
+    InitializeHotkeys();
+#ifdef ENABLE_DISCORD_RPC
+    if (UISettings::values.enable_discord_presence.GetValue() != old_discord_presence) {
+        SetDiscordEnabled(UISettings::values.enable_discord_presence.GetValue());
+        discord_rpc->Update(system.IsPoweredOn());
+    }
+#endif
+    system.ApplySettings();
+    Settings::LogSettings();
+    ui->action_Single_Window_Mode->setChecked(UISettings::values.single_window_mode.GetValue());
+    ToggleWindowMode();
+    emit UpdateThemedIcons(); // The home screen looks at the controllers again
+    SyncMenuUISettings();
+    ReloadTurbo();
+    UpdateSecondaryWindowVisibility();
+    UpdateBootHomeMenuState();
+    UpdateStatusButtons();
+    UpdateRecentFiles();
+    game_list->PopulateAsync(UISettings::values.game_dirs);
 }
 
 void GMainWindow::OnMenuSetUpSystemFiles() {
@@ -2982,10 +3254,6 @@ void GMainWindow::OnResumeGame(bool first_start) {
     emu_thread->SetRunning(true);
     system.frame_limiter.SetFrameAdvancing(false);
     graphics_api_button->setEnabled(false);
-    qRegisterMetaType<Core::System::ResultStatus>("Core::System::ResultStatus");
-    qRegisterMetaType<std::string>("std::string");
-    connect(emu_thread.get(), &EmuThread::ErrorThrown, this, &GMainWindow::OnCoreError,
-            Qt::UniqueConnection);
 
     UpdateMenuState();
 
@@ -3418,10 +3686,12 @@ void GMainWindow::OnConfigure() {
 #ifdef __unix__
     const bool old_gamemode = Settings::values.enable_gamemode.GetValue();
 #endif
+    settings_are_open = true;
     auto result = Popups::Exec(configureDialog, Popups::Shape::Page);
     game_list->SetDirectoryWatcherEnabled(true);
     if (result == QDialog::Accepted) {
         configureDialog.ApplyConfiguration();
+        OnSettingsClosed();
         InitializeHotkeys();
         if (UISettings::values.theme != old_theme) {
             UpdateUITheme();
@@ -3457,6 +3727,7 @@ void GMainWindow::OnConfigure() {
         Settings::values.input_profiles = old_input_profiles;
         Settings::values.touch_from_button_maps = old_touch_from_button_maps;
         Settings::LoadProfile(old_input_profile_index);
+        OnSettingsClosed();
     }
 }
 
@@ -3605,11 +3876,7 @@ void GMainWindow::OnCloseMovie() {
             OnPauseGame();
         }
 
-        const bool was_recording = movie.GetPlayMode() == Core::Movie::PlayMode::Recording;
-        movie.Shutdown();
-        if (was_recording) {
-            Popups::Information(this, tr("Movie Saved"), tr("The movie is successfully saved."));
-        }
+        CloseRunningMovie();
 
         if (was_running) {
             OnResumeGame(false);
@@ -3618,6 +3885,15 @@ void GMainWindow::OnCloseMovie() {
 
     ui->action_Close_Movie->setEnabled(false);
     ui->action_Save_Movie->setEnabled(false);
+}
+
+void GMainWindow::CloseRunningMovie() {
+    const bool was_recording = movie.GetPlayMode() == Core::Movie::PlayMode::Recording;
+    movie.Shutdown();
+    Settings::SetRepeatable(false);
+    if (was_recording) {
+        Popups::Information(this, tr("Movie Saved"), tr("The movie is successfully saved."));
+    }
 }
 
 void GMainWindow::OnSaveMovie() {
@@ -3643,6 +3919,14 @@ void GMainWindow::OnCaptureScreenshot() {
         return;
     }
 
+    if (Settings::GetWorkingGraphicsAPI() == Settings::GraphicsAPI::Software) {
+        Popups::Information(
+            this, tr("No screenshot"),
+            tr("Screenshots are not yet supported when using the Software renderer. "
+               "Choose Vulkan or OpenGL in the graphics settings to take them."));
+        return;
+    }
+
     const bool was_running = emu_thread->IsRunning();
 
     if (was_running || (Popups::Question(this, tr("Application will unpause"),
@@ -3658,6 +3942,9 @@ void GMainWindow::OnCaptureScreenshot() {
             // The settings fill it in, but they may never have been opened.
             path = FileUtil::GetUserPath(FileUtil::UserPath::UserDir) + "screenshots/";
         }
+        if (!path.ends_with('/')) {
+            path.push_back('/'); // Otherwise only the folder above it would be made again.
+        }
         if (!FileUtil::IsDirectory(path)) {
             if (!FileUtil::CreateFullPath(path)) {
                 Popups::Information(this, tr("Invalid Screenshot Directory"),
@@ -3665,21 +3952,25 @@ void GMainWindow::OnCaptureScreenshot() {
                                        "path is set back to its default value."));
                 path = FileUtil::GetUserPath(FileUtil::UserPath::UserDir);
                 path.append("screenshots/");
+                FileUtil::CreateFullPath(path);
                 UISettings::values.screenshot_path = path;
             };
         }
 
-        static QRegularExpression expr(QStringLiteral("[\\/:?\"<>|]"));
-        const std::string filename = game_title.remove(expr).toStdString();
+        static QRegularExpression expr(QStringLiteral("[\\x00-\\x1F\\\\/:*?\"<>|]"));
+        const std::string filename = QString{game_title}.remove(expr).toStdString();
         const std::string timestamp = QDateTime::currentDateTime()
                                           .toString(QStringLiteral("dd.MM.yy_hh.mm.ss.z"))
                                           .toStdString();
-        path.append(fmt::format("/{}_{}.png", filename, timestamp));
+        path.append(fmt::format("{}_{}.png", filename, timestamp));
         auto* const screenshot_window =
             secondary_window->HasFocus() ? secondary_window : render_window;
-        screenshot_window->CaptureScreenshot(
-            UISettings::values.screenshot_resolution_factor.GetValue(),
-            QString::fromStdString(path));
+        if (!screenshot_window->CaptureScreenshot(
+                UISettings::values.screenshot_resolution_factor.GetValue(),
+                QString::fromStdString(path))) {
+            // A save state is being loaded. The picture shows what comes after it.
+            QTimer::singleShot(50, this, &GMainWindow::OnCaptureScreenshot);
+        }
         OnResumeGame(false);
     }
 }
@@ -4127,12 +4418,20 @@ void GMainWindow::OnStopVideoDumping() {
         game_paused_for_dumping = emu_thread->IsRunning();
         OnPauseGame();
 
+        is_writing_video = true;
         auto future = QtConcurrent::run([dumper] { dumper->StopDumping(); });
         auto* future_watcher = new QFutureWatcher<void>(this);
         connect(future_watcher, &QFutureWatcher<void>::finished, this, [this] {
+            is_writing_video = false;
             if (game_shutdown_delayed) {
                 game_shutdown_delayed = false;
+                const QString next = next_game_path; // ShutdownGame forgets it
                 ShutdownGame();
+                if (std::exchange(closes_after_video, false)) {
+                    close();
+                } else if (!next.isEmpty()) {
+                    BootGame(next);
+                }
             } else if (game_paused_for_dumping) {
                 game_paused_for_dumping = false;
                 OnResumeGame(false);
@@ -4559,7 +4858,7 @@ void GMainWindow::OnCoreError(Core::System::ResultStatus result, std::string det
                "downgrade to <b>Fusion3DS %1</b>, load this savestate and use the application's "
                "built-in save functionality.")
                 .arg(QString::fromStdString(details));
-        error_severity_icon = QMessageBox::Icon::Critical;
+        error_severity_icon = QMessageBox::Icon::Warning;
     } else {
         title = tr("Fatal Error");
         message = tr("A fatal error occurred. "
@@ -4654,6 +4953,8 @@ void GMainWindow::closeEvent(QCloseEvent* event) {
             if (exit_state == ExitState::Confirmed) {
                 close();
                 exit_state = ExitState::None;
+            } else {
+                QtConfig::SetResetOnExit(false);
             }
         });
         return;
@@ -4666,6 +4967,11 @@ void GMainWindow::closeEvent(QCloseEvent* event) {
     // Shutdown session if the emu thread is active...
     if (emu_thread) {
         ShutdownGame();
+        if (game_shutdown_delayed) {
+            closes_after_video = true;
+            event->ignore();
+            return;
+        }
     }
 
     // Save settings in case they were changed from outside the configuration menu.
@@ -4727,7 +5033,8 @@ bool GMainWindow::DropAction(QDropEvent* event) {
 }
 
 void GMainWindow::OnFileOpen(const QFileOpenEvent* event) {
-    BootGame(event->file());
+    held_game = event->file();
+    StartHeldGame();
 }
 
 void GMainWindow::dropEvent(QDropEvent* event) {
@@ -4923,28 +5230,79 @@ void GMainWindow::OnConfigurePerGame() {
     OpenPerGameConfiguration(title_id, game_path);
 }
 
+void GMainWindow::OnScreenLook() {
+    if (!emulation_running) {
+        return;
+    }
+    if (!screen_look_window) {
+        ScreenLooks::Window::Game game;
+        game.can_have_own = !RunningConfigName().empty();
+        game.pixels_per_cell = [this] {
+            const float first = Fusion::Look::PixelsPerCell(render_window->GetFramebufferLayout());
+            // With separate windows, each has one of the screens
+            return secondary_window->isVisible()
+                       ? std::max(first, Fusion::Look::PixelsPerCell(
+                                             secondary_window->GetFramebufferLayout()))
+                       : first;
+        };
+        game.keep = [this](const Fusion::Look::ScreenLook& look, bool only_this_game) {
+            if (ScreenLooks::Keep(look, only_this_game, RunningConfigName(), *config)) {
+                return;
+            }
+            // Once the window with the look is closed
+            QTimer::singleShot(0, this, [this] {
+                Popups::Warning(this, tr("Screen look"),
+                                tr("The look could not be written to the settings. Look for a full "
+                                   "disk or a folder that cannot be written to."));
+            });
+        };
+        screen_look_window = new ScreenLooks::Window(Fusion::Look::Shown(), std::move(game),
+                                                     render_window->window());
+        connect(this, &GMainWindow::EmulationStopping, screen_look_window, &QDialog::reject);
+        connect(screen_look_window, &QDialog::finished, screen_look_window, &QObject::deleteLater);
+        screen_look_window->PlaceBeside(*render_window->window());
+    }
+    Popups::ShowBeside(screen_look_window);
+}
+
+void GMainWindow::OnNextScreenLook() {
+    if (!emulation_running) {
+        return;
+    }
+    // Until the game ends. In the window with the looks, it can be kept
+    const auto kept = Fusion::Look::Parse(Settings::values.screen_look.GetValue());
+    const auto next = Fusion::Look::NextLook(Fusion::Look::Shown(), kept);
+    if (screen_look_window && screen_look_window->isVisible()) {
+        screen_look_window->SetLook(next);
+    } else if (next == kept) {
+        Fusion::Look::EndTrial();
+    } else {
+        Fusion::Look::Try(next);
+    }
+    const auto* const ready = Fusion::Look::FindReady(next);
+    statusBar()->showMessage(
+        tr("Screen look: %1")
+            .arg(ScreenLooks::Translated(ready ? ready->name : Fusion::Look::OwnLookName)),
+        3000);
+}
+
 void GMainWindow::OpenPerGameConfiguration(u64 title_id, const QString& file_name) {
     Settings::SetConfiguringGlobal(false);
     const std::vector<QString> devices = GetPhysicalDevices();
     ConfigurePerGame dialog(this, title_id, file_name, gl_renderer, devices, system);
+    settings_are_open = true;
     const auto result = Popups::Exec(dialog, Popups::Shape::Page);
 
-    if (result != QDialog::Accepted) {
-        UISettings::RestoreGlobalState(system.IsPoweredOn());
-        return;
-    } else if (result == QDialog::Accepted) {
+    if (result == QDialog::Accepted) {
         dialog.ApplyConfiguration();
     }
 
     // Do not cause the global config to write local settings into the config file
-    const bool is_powered_on = system.IsPoweredOn();
-    UISettings::RestoreGlobalState(system.IsPoweredOn());
+    OnSettingsClosed();
 
-    if (!is_powered_on) {
+    if (result == QDialog::Accepted && !emulation_running) {
         config->Save();
     }
-
-    UpdateStatusButtons();
 }
 
 void GMainWindow::OnMoviePlaybackCompleted() {

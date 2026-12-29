@@ -8,6 +8,7 @@
 #include <chrono>
 #include <memory>
 #include <mutex>
+#include <shared_mutex>
 #include <string>
 #include <boost/optional.hpp>
 #include <boost/serialization/version.hpp>
@@ -200,6 +201,21 @@ public:
      */
     [[nodiscard]] bool IsPoweredOn() const {
         return is_powered_on;
+    }
+
+    /**
+     * Fusion3DS: For all threads but the emulation's. Loading a save state takes the console apart
+     * and builds it again, while the window goes on. The console waits with that as long as the
+     * result is held, so hold it only for a moment.
+     * @returns Nothing that is held, thus false, if the system is not powered on or if a state is
+     * being loaded.
+     */
+    [[nodiscard]] std::shared_lock<std::shared_mutex> KeepPoweredOn() {
+        std::shared_lock lock{power_mutex};
+        if (!is_powered_on || save_state_status == SaveStateStatus::LOADING) {
+            lock.unlock();
+        }
+        return lock;
     }
 
     /// Prepare the core emulation for a reschedule
@@ -401,6 +417,10 @@ public:
 
     void LoadState(u32 slot);
 
+    /// Fusion3DS: Puts the console into the state that was read from a file. If that fails, it
+    /// throws, and the game goes on or was started again.
+    void RestoreState(std::vector<u8> data);
+
     std::vector<u8> SaveStateBuffer() const;
 
     bool LoadStateBuffer(std::vector<u8> buffer);
@@ -548,8 +568,9 @@ private:
     Common::Event pending_work_event;
 
     std::atomic_bool is_powered_on{};
+    std::shared_mutex power_mutex;
 
-    SaveStateStatus save_state_status = SaveStateStatus::NONE;
+    std::atomic<SaveStateStatus> save_state_status = SaveStateStatus::NONE;
     SaveStateStatus save_state_request_status = SaveStateStatus::NONE;
     u32 save_state_slot = 0;
     std::chrono::steady_clock::time_point save_state_request_time{};

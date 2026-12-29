@@ -105,7 +105,6 @@ PresentWindow::PresentWindow(Frontend::EmuWindow& emu_window_, const Instance& i
       swapchain{instance, emu_window.GetFramebufferLayout().width,
                 emu_window.GetFramebufferLayout().height, surface, low_refresh_rate_},
       graphics_queue{instance.GetGraphicsQueue()}, present_renderpass{CreateRenderpass()},
-      vsync_enabled{Settings::values.use_vsync.GetValue()},
       blit_supported{
           CanBlitToSwapchain(instance.GetPhysicalDevice(), swapchain.GetSurfaceFormat().format)},
       use_present_thread{Settings::values.async_presentation.GetValue()},
@@ -370,33 +369,67 @@ void PresentWindow::NotifySurfaceChanged() {
 #endif
 }
 
+void PresentWindow::TakeNewSurface() {
+#ifdef ANDROID
+    if (emu_window.GetWindowInfo().render_surface != last_render_surface) {
+        emu_window.WithSurface([this] { NotifySurfaceChanged(); });
+    }
+#endif
+}
+
+void PresentWindow::StopWaitingForSurface() {
+    std::scoped_lock lock{recreate_surface_mutex};
+    is_last_surface = true;
+    recreate_surface_cv.notify_all();
+}
+
 void PresentWindow::CopyToSwapchain(Frame* frame) {
     const auto recreate_swapchain = [&] {
 #ifdef ANDROID
+        vk::SurfaceKHR old_surface;
         {
             std::unique_lock lock{recreate_surface_mutex};
-            recreate_surface_cv.wait(lock, [this]() { return surface != next_surface; });
+            recreate_surface_cv.wait(
+                lock, [this]() { return surface != next_surface || is_last_surface; });
+            if (surface == next_surface) {
+                return false;
+            }
+            old_surface = surface;
             surface = next_surface;
         }
 #endif
         std::scoped_lock submit_lock{scheduler.submit_mutex};
         graphics_queue.waitIdle();
         swapchain.Create(frame->width, frame->height, surface, low_refresh_rate);
+#ifdef ANDROID
+        // Fusion3DS: its swapchain is gone now, so it can go, too
+        instance.GetInstance().destroySurfaceKHR(old_surface);
+#endif
+        return true;
     };
 
 #ifndef ANDROID
-    const bool use_vsync = Settings::values.use_vsync.GetValue();
     const bool size_changed =
         swapchain.GetWidth() != frame->width || swapchain.GetHeight() != frame->height;
-    const bool vsync_changed = vsync_enabled != use_vsync;
-    if (vsync_changed || size_changed) [[unlikely]] {
-        vsync_enabled = use_vsync;
+    if (size_changed || swapchain.NeedsOtherPresentMode()) [[unlikely]] {
         recreate_swapchain();
     }
 #endif
 
-    while (!swapchain.AcquireNextImage()) {
-        recreate_swapchain();
+    // Fusion3DS: a game that is faster than the window's images come back does not wait for them.
+    // Its newest picture is always shown.
+    std::function<bool()> is_replaced;
+    if (use_present_thread) {
+        is_replaced = [this] {
+            std::scoped_lock lock{queue_mutex};
+            return !present_queue.empty();
+        };
+    }
+    while (!swapchain.AcquireNextImage(is_replaced)) {
+        if (swapchain.IsLeftOut() || !recreate_swapchain()) {
+            LeaveOut(frame);
+            return;
+        }
     }
 
     const vk::Image swapchain_image = swapchain.Image();
@@ -510,6 +543,24 @@ void PresentWindow::CopyToSwapchain(Frame* frame) {
     }
 
     swapchain.Present();
+}
+
+void PresentWindow::LeaveOut(Frame* frame) {
+    // Whoever draws the next picture into the frame waits for the fence, and signals the semaphore
+    static constexpr vk::PipelineStageFlags wait_stage_mask =
+        vk::PipelineStageFlagBits::eAllCommands;
+    const vk::SubmitInfo submit_info = {
+        .waitSemaphoreCount = 1,
+        .pWaitSemaphores = &frame->render_ready,
+        .pWaitDstStageMask = &wait_stage_mask,
+    };
+    std::scoped_lock submit_lock{scheduler.submit_mutex};
+    try {
+        graphics_queue.submit(submit_info, frame->present_done);
+    } catch (vk::DeviceLostError& err) {
+        LOG_CRITICAL(Render_Vulkan, "Device lost during present submit: {}", err.what());
+        UNREACHABLE();
+    }
 }
 
 vk::RenderPass PresentWindow::CreateRenderpass() {

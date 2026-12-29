@@ -94,6 +94,26 @@ Spirit Camera needs its paper book in front of the camera to go on after the tut
   time.
 - A Link Between Worlds ran at full speed to its title screen with OpenGL and Vulkan on an NVIDIA
   RTX 4070 Ti.
+- A game can be stopped, restarted or changed at any moment. Before, all of Fusion3DS froze if the game had just
+  finished loading, asked for a text or a Mii, opened a camera or took a picture with it: its thread waited for
+  the window, and the window for the thread. 1200 quick starts and ends at random moments went through, with
+  the home screen and without it. The program before froze 24 times in 65 starts.
+- A game that ends by itself just as another one is started no longer takes the new one with it.
+- With separate windows, the window of a game stays open while the game waits for a text or a Mii. Closing it
+  then froze Fusion3DS.
+- Record Movie works while a game runs: the game starts again, and the movie with it. Before, the message was
+  "Movie recording cancelled.", and nothing was recorded.
+- A movie that was recorded with the settings as they are at first was out of step with the game after about
+  half a second of playing it, because files took as long as the computer needed. The settings "deterministic
+  async operations" and "async file operations" change that, and with both the other way round a movie ended at
+  the same picture on the PC. A game that records or plays a movie now runs as with these, whatever is set.
+  Movies of 33 seconds were in step until the end: Mario Kart 7 with Vulkan and Metal Gear Solid 3D with OpenGL,
+  both in their opening and menus. A movie of an older version can still go out of step.
+  What waits for the network goes on as before, so an online game cannot be played back.
+- Known limits of movies, as in Azahar: the game's save data has to be as it was when the recording began, and
+  the windows for a movie say so now. The microphone, texts, Miis and the battery of a laptop are not in a movie.
+- Known limit: Fusion3DS can still freeze if a game is stopped just as it asks for a file in place of the
+  camera, as a played movie ends, or as the graphics debugger stops it. This was read in the code, not seen.
 
 Not tested yet: long play, mods, and most games with OpenGL and Vulkan.
 
@@ -103,9 +123,59 @@ The Pokémon games of the 3DS load parts of themselves, such as a battle, as mod
 processor about each word that they change. For each call the interpreter looked through all of its
 decoded code, 16,384 places, so a recompiled game stood still for up to half a second when a battle began
 or ended. Now the first call for a page removes all decoded code that starts in it, and the others have
-nothing left to do. On a PC the longest system call of Ultra Sun went from 501 to 10 ms. Memory and
-pictures stayed the same in six games. `src/tests/core/arm/fastinterp_cache.cpp` compares the cache with a
+nothing left to do. On a PC the longest system call of Ultra Sun went from 429 to 12 ms, and that of Omega
+Ruby from 102 to 17 ms. What is left builds something for the graphics card. Memory and pictures stayed the
+same in six games. `src/tests/core/arm/fastinterp_cache.cpp` compares the cache with a
 simple model over random changes.
+
+## Moving over from Azahar
+
+At the first start on Windows, Linux or Mac, a window shows what there is in the folder of Azahar,
+Citra or Lime3DS, and copies what is ticked. File > **Bring over from Azahar...** opens it at any
+time, also for the folder of a portable copy. `src/fusion/import` does the work, without Qt.
+
+- It brings saves, extra data, Miis and other data of the console, play times, installed games,
+  updates and DLC, texture packs, mods, picture filters, cheats, the settings of single games,
+  controls, graphics, layout, sound, language and the folders with games.
+- The other folder is only read. No setting of ours leads into it afterwards: a path that does is
+  left out, also if it has another name there because of a link. A folder with games that is left out
+  for this is named at the end. If Azahar was told to keep its saves elsewhere, they are read from
+  there, and a drive that is missing is named.
+- A save is copied as a whole or not at all. What we have stays, unless the player ticks a single
+  game to use the other save. Then ours is kept beside it, as `data.before-` and the date. A save
+  that has the same bytes in both is not offered.
+- The save of a game and its extra data come or stay together, with one tick. If only our extra data
+  is there, the tick is set.
+- The name and settings of the console can be exchanged in the same way. They are ticked for
+  somebody who has no save here yet, because the first start makes new ones.
+- Everything is copied under a temporary name first. After a stop, a full drive or a crash, each
+  save is the old or the complete new one. The next start puts an interrupted exchange in order and
+  removes what was half copied. If the drive with that save is not there, it waits for it.
+- Somebody new gets all settings of Azahar. For somebody who has changed a setting in Fusion3DS or has
+  favorites, the boxes for controls and graphics are there, but not ticked. Folders with games are
+  added to ours.
+- *Later*, Cancel or closing the window let the question come again at the next start, and so does a
+  missing drive with saves. *No, Thanks* does not.
+
+Stays behind: save states, which load only in the exact version that made them, shader caches,
+screenshots, logs, dumps, the name and token for multiplayer, window positions, the design of the
+window, and settings for logs, updates and debugging.
+
+`src/tests/fusion/import_folder.cpp` tests it with made-up folders: a stop after each step, a
+process that is killed, a full drive, files that cannot be read, links, other programs that write
+meanwhile, and that the other folder has the same bytes and times afterwards. Built for Windows, the
+same tests pass in Wine, with paths longer than 260 letters. Wine cannot make links, so those were
+not tried there.
+
+Known limits: a save of the console that both have, such as its list of friends, stays ours without
+a question. Saves larger than 64 MB are not compared, so they are offered also if they are the same.
+Our extra data stays beside the save from Azahar if Azahar has none for that game. Whether Azahar is
+running is known only on this computer and by the name of its program. Azahar's Flatpak is found
+only if Fusion3DS may read `~/.var/app`. An encrypted game stays encrypted. Not tested on a Mac yet.
+
+On a Windows PC a copy of a folder that Azahar had really used (6.9 GB, 32,472 files) came over in 131
+seconds without a problem. All nine saves were the same, two games went on from theirs, and the folder it
+came from had not changed.
 
 ## The home screen
 
@@ -390,11 +460,20 @@ Above 400% a sound card that asks for more than 1,000 samples at a time still ge
 plugin raises the speed, the sound is as before.
 
 On Android it is in the menu of a running game, too, where the entry says "Back to Normal Speed" while it is
-on. The button on the touch screen and the controller's hotkeys are the same as before. The app's Kotlin code
-and resources build, but it was tried on no device yet.
+on. The button on the touch screen and the controller's hotkeys are the same as before. The menu and the button
+were tried in BlueStacks with Mario Kart 7, on no phone yet.
 
-Not measured: with Vulkan and vertical sync the picture may hold fast forward back to the refresh rate of the
-monitor, so that 200% stay near 100% at 60 Hz.
+With Vulkan and V-Sync the picture held fast forward back to the refresh rate of the monitor: 241% of 950% that
+were possible at 144 Hz, and at 60 Hz it would have done nothing. Now the pictures no longer wait for the
+monitor while the speed is above normal. Even so, the driver on the PC gave back only two of the window's
+images per refresh, which made 481% at 144 Hz. So a picture is left out now if a newer one is there before the
+window has room for it, and the newest one is always shown. `tests "[.driver]"` checks that with a window that
+gives back an image every 0.1 seconds: 40 refreshes no longer take 3.4 seconds. On the PC, Mario Kart 7 now
+reaches 690% at 144 Hz and 703% at 60 Hz with V-Sync at full screen (5x, CRT look), instead of 481 and 200%.
+That is as fast as without V-Sync. On Android, tried in BlueStacks, it reaches 380 to 399% at a limit of 400%,
+with V-Sync and without. Older versions of Android may wait all the same. On a Mac nothing is left out, because
+MoltenVK never says that the window has no room. With "asynchronous presentation" off nothing is left out
+either.
 
 ## Save states
 
@@ -404,10 +483,41 @@ before. A state of a small program was saved, its folder renamed and the state l
 nothing was written to the old place. `src/tests/core/file_sys/state_paths.cpp` tests the paths.
 
 An Amiibo that was loaded from another folder is still in the state with its full path.
+
+Loading a state takes the console apart and builds it again, while the window goes on.
+`src/tests/core/savestate.cpp` loads good and damaged states with the Software renderer. A made-up program
+did the same in the desktop app with Vulkan, OpenGL and the Software renderer, also while it was paused.
+
+- With the Software renderer, loading a state ended the program within a few tries, because the window looked
+  at a renderer that was gone. A screenshot during a load did the same with OpenGL, and was lost with Vulkan.
+  Now it is taken as soon as the state is there.
+- A video that is being recorded ends when a state is loaded, as before, but without using the renderer that is
+  gone. The menu shows it as being recorded until it is clicked. Only tested with a stand-in for FFmpeg.
+- A state that is cut off, damaged, of another game or of another version leaves the running game as it is, and
+  a message says why. The message about another version offered "Quit Application" first. It only has OK now.
+- If a state turns out to be unusable only halfway, the old game is gone by then. The game starts again from
+  the beginning, and the message says so. Before, it stood still or the program ended.
+- With LLE audio, loading a state ended the program. Now it is refused, and the message says what to change.
+- While a movie plays in Read-Only Mode, a state that was made during the same playback could not be loaded, and
+  the game stood still afterwards.
+- A screenshot folder that was deleted is made again. If a picture cannot be saved, a message says so. With the
+  Software renderer a message says that there are no screenshots.
+- An applet that opens in a game for the New 3DS, such as the real keyboard, no longer leaves the game with the
+  applet's CPU speed.
+- Known limit: the file of a state has no checksum. If single bytes in it changed and it still unpacks, the
+  state may load and the game may then crash. The format stays as it is, so that older states of the same build
+  still load.
+- Known limit: homebrew without a title ID, such as most `.3dsx` files, can save states on the desktop, but the
+  menu does not offer them for loading.
+- Not tried on a phone: the Android app has the same guard around the picture during a load. It compiles.
+
 ## Texture packs
 
 `src/tests/video_core/custom_textures.cpp` shows made-up packs through the real texture cache, without a
-game. `tests "[vulkan]"` runs it on a graphics card or on lavapipe.
+game. `tests "[.vulkan]"` runs it on a graphics card or on lavapipe. `pack_life.cpp` there lives like a game with
+a pack: hundreds of textures of all formats and sizes, with smaller levels and as cube maps, which the game also
+draws into, fills, copies and changes. It passes when the Khronos validation layer finds nothing wrong with what
+goes to the graphics card, and is left out without the layer: `tests "A game with a texture pack*"`.
 
 - With Vulkan, a texture filter and a raised resolution, the pictures of a pack were invisible. They are
   shown now, as they are in the pack. OpenGL also puts the filter over them, as before.
@@ -422,15 +532,53 @@ game. `tests "[vulkan]"` runs it on a graphics card or on lavapipe.
 - A `pack.json` that is empty, cut off or lacks one of its three options ended the program. Now it counts as
   if there was none, and a message names the file. An entry that is not a hexadecimal hash with file names
   is left out, and the others are used. `src/fusion/gfx/pack_files.*` reads the file.
-- A damaged picture is left out, and the game's own is shown. PNG files were read safely before. For DDS and
-  KTX files nothing looked whether the file is as long as its header says, and a file that was cut off was
-  read past its end. Pictures over 16384 pixels, or larger than the graphics card takes, are left out too.
+- The first dump of a game's textures lacked its `pack.json`, because the folder was not there yet. Without that
+  file the names of the pictures count as the old kind, so none of them fitted when they were used as a pack.
+  Dumps made while the game had an empty folder for a pack, which is made by itself, had names of the old kind
+  and a `pack.json` that said otherwise. Now the file is always there and says what the names are. A dump of
+  0.1.0 without the file gets it by dumping once more into the same folder.
+- A damaged picture is left out, and the game's own is shown if the texture did not show a picture of the
+  pack before. PNG files were read safely before. For DDS and KTX files nothing looked whether the file is as
+  long as its header says, and a file that was cut off was read past its end. Pictures over 16384 pixels, or
+  larger than the graphics card takes, are left out too.
+- With asynchronous loading, a picture that `pack.json` names for several textures could be shown upside down
+  or empty when two of them came at once. The second one waits now until the file is read.
 - KTX files with ASTC 6x6 or 8x6 blocks were read past their end even when they were fine.
+- A pack is searched only by the bytes of a texture. The memory of a picture that a game is about to draw, or
+  of a depth buffer, is often nothing but zeros at the start of a game, and so is an empty texture. A pack that
+  was made from the dump of a game's start can have a picture for that, or for some rows of zeros. It took the
+  place of the draw target or the depth buffer then: with Vulkan the game drew past the edge of a small image,
+  or used a picture with colors as its depth buffer, and lavapipe crashed. OpenGL cuts or leaves out such draws.
+  Now a pack's picture takes the place of what is shown and of nothing else. The texture code of 0.1.0-beta3
+  gives the graphics card the same wrong orders in our test. On the PC with the RTX 4070 Ti, Mario Kart 7 lost
+  the graphics card again and again with such a pack on Vulkan. With the repair, 10 runs went well, and the menu
+  is the same as with OpenGL to the dot.
+- Not repaired: when a game changes only a part of a texture for which the pack has a picture, that picture stays
+  as it is. No game has been seen to do that.
+- What a game copies, fills or draws into a texture that shows a picture of the pack is shown and goes to the
+  console's memory as the game made it. Before, it landed in the picture of the pack, in the wrong place.
+- With asynchronous loading, a picture that was read late covered what the game had drawn there meanwhile.
+- The faces of cube maps, textures whose size is no multiple of 8, and pictures that a game copies from memory
+  to a screen show the whole picture of a pack, whatever its size. Before, it was cut to the size of the game's
+  own, or read past its edge. With asynchronous loading, cube maps did not show pictures of a pack at all.
+- A shadow map is never replaced by a picture of a pack. An empty one was, and its shadows went wrong.
+- When a game wrote the largest picture of a texture again and kept the smaller ones, the pack's picture went to
+  the graphics card in the middle of a drawing, unless it was loaded asynchronously. Vulkan forbids that.
+- With Vulkan and a raised resolution, also without a pack: a texture that got its resolution only later, as
+  with a texture filter when its image is used again, was drawn into without being made for that.
+- Known limit, from Azahar: the validation layer's check of synchronization, which the test leaves off, finds
+  missing waits between drawing a picture and reading it, with and without a pack.
 - Known limit: on Android the damaged file is only named in the log.
 - Known limit: smaller pictures that a pack with compressed files (DDS, KTX) lacks cannot be made, except on
   OpenGL with a filter.
-- Known limit: pictures for the faces of cube maps, and for textures whose smallest level has 4 pixels, are
-  cut to the size of the game's own.
+- When a game used the memory of a texture in another format at a raised resolution, only an enlarged corner of
+  the pack's picture was left. It stays whole now.
+- Known limit, as in 0.1.0: a cube map keeps its old picture when the game draws one of its faces again at
+  another resolution than before.
+- Known limit: cube maps have the size of the game's own pictures, so larger ones of a pack are made smaller.
+  With OpenGL, compressed files (DDS, KTX) leave them black.
+- Known limit, as in 0.1.0: when a texture shows a picture of the pack and the game changes it to something for
+  which the pack has no picture, or only a damaged one, the old picture of the pack stays.
 
 ## Shaders for the whole screen
 
@@ -455,6 +603,21 @@ A game's own settings end with the game. `src/tests/common/settings.cpp` checks 
 - None of the game's own settings was taken back when it could not start, or when it ended through an error
   message or because the next game was started.
 - After such an end the button for the renderer in the status bar stayed gray. It can be used again.
+- **When the game ends while the settings or its properties are open**, its own values are taken back once
+  they are closed. The page still shows them, and OK would write them for all games. A game that is chosen
+  meanwhile, from the Finder of a Mac for example, starts after that.
+- **While a game runs**, only its own properties open. Those of another game would bring the settings of that
+  game into the running one.
+- The menu shows the layout that the running game has for itself, so the first press of Swap Screens counts.
+- "Reset All Settings" takes the settings away when the program ends. Before, they were written again then.
+- When another game is started or the window is closed during a recording, the video is finished first. Before,
+  closing could leave Fusion3DS running without a window. This was tried with a stand-in for FFmpeg, which is
+  off in our builds.
+- Known limit: a program that another one has started, as the HOME Menu does, runs with the settings of the
+  first. It gets its own when it is started from the list. Only a look that is kept goes to the right one.
+- Known limit: a few things in the properties of a game have no choice for one game, and OK changes them for
+  all: the size and the place of the small screen, the gap between the screens, the custom layout, and most of
+  the page Debug.
 
 ## Encrypted files
 
@@ -462,9 +625,12 @@ A game or a CIA file that is still encrypted cannot be played or installed. The 
 the file again from the player's own 3DS without encryption, and links to the help page. The list of games
 says the same in place of the title. No tools or keys are named.
 
-- Known limit: these texts are English in every language, as they are new. The two titles were kept, and are
-  still translated.
+- On Android the messages for a game and for a CIA file say this too. The second is a notification and has no
+  link. The home screen only shows the file's name, and a tap on it brings the message.
+- Known limit: these texts are English in every language on a computer, as they are new. The two titles were
+  kept, and are still translated. The Android app has older, shorter ones in 13 other languages.
 - Known limit: the link needs a mouse. A controller only reaches the button.
+
 ## Pictures that go back to the console's memory
 
 When a game reads a picture that the graphics card has drawn, the emulator first reads it back from the card
@@ -478,36 +644,156 @@ game that causes this on every refresh of the screen is slow however fast the ca
 - **Pictures made of columns:** some games put a picture together out of columns, which they copy into it one
   after the other. Before each copy 0.1.0 fetched what lies beside the column from the graphics card, although
   the next column replaces it. Now that stays where it is until something needs it. Luigi's Mansion: Dark Moon
-  runs 1.6 times as fast: 119 to 187 % recompiled and 102 to 169 % with the JIT, with 0.003 readbacks for each
-  refresh instead of 1.92 (i5-12600K, RTX 4070 Ti, Vulkan at 3x, middle of three runs with a trial version).
-  Pictures and memory were the same as in 0.1.0 in 16 scenes from 15 games. The log says how many columns were
-  copied without a readback.
+  runs 1.6 times as fast: 116 to 185 % recompiled and 102 to 166 % with the JIT, with 0.003 readbacks for each
+  refresh instead of 1.92 (i5-12600K, RTX 4070 Ti, Vulkan at 3x, middle of three runs). OpenGL gains less, 190
+  to 209 %. In 16 scenes from 15 games none of 19,200 pictures was different from 0.1.0. The log says how many
+  columns were copied without a readback.
 - All parts of one picture that a game asks for are read back at once.
 - When memory is used for a picture of another format whose rows have as many bytes, what was there is read
   back now. 0.1.0 took it for something else and did not load it, so a game could see an old picture there.
 - **Costs:** a game that uses memory again like this and then draws over all of it waits where 0.1.0 did not,
   because the emulator cannot know that nothing of it is needed. The log marks these readbacks with "not in
   0.1.0". A game that copies a single column and then uses the whole picture still waits once, and what lies
-  beside the column is loaded row by row, which takes one or two milliseconds more. If the column is in the
-  middle of the rows it waits twice, and the column is then as sharp as on the console. None of the 16 scenes
-  does any of this.
+  beside the column is loaded row by row, which takes one or two milliseconds more, or up to six for a picture
+  of 1,024 rows that is not in tiles (software drivers). If the column is in the middle of the rows it waits
+  twice, and the column is then as sharp as on the console.
+  None of the 16 scenes pays these costs: none waited more often than with 0.1.0. Kid Icarus: Uprising is as fast
+  as before, 865 against 901 % in the middle of four runs that differ by up to 26 %.
+- With Vulkan, the graphics card now waits for the right pictures between two passes. A room in Pokémon Ultra
+  Sun became about 6 % slower on the same PC, 1382 to 1299 %, probably through that. The other 15 scenes stayed
+  within 3 %, where two runs of one version differ by up to 30 %.
+- When a game reads a picture in another format whose pixels are as large, the graphics card converts what it
+  has of the picture. In 0.1.0 the rest then counted as loaded too, so the game could see an old picture there.
+  Now the rest is loaded, which can take one or two waits, also marked "not in 0.1.0". Of 400 made-up runs with
+  two such formats 65 were wrong in the way of 0.1.0 and none is now. The repair took 6 % more readbacks there.
+  It stays on with `FUSION3DS_WHOLE_COPIES=1`. A picture in the console's size is made larger first when it is
+  converted for a draw at a higher resolution. Only a corner of it arrived before. With OpenGL, a converted
+  part could also land in the wrong rows.
 - **To compare:** start the program with the environment variable `FUSION3DS_WHOLE_COPIES=1` to get the way of
   0.1.0 back. The log says that it is set.
 - **To try:** the environment variable `FUSION3DS_SKIP_OLD_FILLS=1` takes away the four waits for each refresh
-  of Kid Icarus: Uprising. With a trial version none of 1,200 pictures in a row was different. It is off because
-  it can show old parts of a picture in a game that draws over only a part of what was there, and whether Kid
-  Icarus: Uprising ever does that is not known.
+  of Kid Icarus: Uprising, which then reaches 1,115 instead of 865 %. None of 1,200 pictures in a row was
+  different. It is off because it can show old parts of a picture in a game that draws over only a part of what
+  was there, and whether Kid Icarus: Uprising ever does that is not known.
 - Known limit, as in 0.1.0: when memory is used for a picture whose rows really have another length, what was
   there is not loaded. That costs no time, but a game that needs it sees an old picture. After a single column
   this can also happen where 0.1.0 was right, because 0.1.0 had already waited for the column (2 of 400 made-up
   runs, against 118 that were wrong in 0.1.0 and are right now).
+- With Vulkan, a fill now reaches the smaller levels of a texture, also when it covers only a part of one. In
+  0.1.0 it went into the largest one. So did a picture in another format that the graphics card converted for a
+  smaller level, with Vulkan and OpenGL.
+- When the memory of a texture with smaller levels is used for a picture that begins in one level and ends in
+  the next, that is no longer copied past the edge, which ended the program with Mesa's Vulkan driver. A draw
+  to such a place or to a smaller level, and a copy of a level into the rows of a larger picture, ended it with
+  every driver. None of this waits more than before. In 200 short made-up runs with such textures 63 ended the
+  program before, and none does now.
+- With Vulkan, a depth buffer whose size is not a power of two gave a game the depth of the wrong pixel in 5 %
+  of the picture, or 10 % at 3x. Now it is the right one.
+- Known limit, as in 0.1.0: with OpenGL, a depth buffer that a game reads as colors lacks its stencil part.
+- Known limit, as in 0.1.0: with hardware anti-aliasing, a picture that a game reads in another format can be
+  empty or old. Made-up cases show it, but none of them draws like a game does.
 - Parts of a picture that begin in the middle of a row are now written correctly. In 0.1.0 such a part, when
   it was longer than one row, was taken from the start of the row, so the game found it shifted. The same goes
   for parts of 24-bit pictures that begin or end inside a pixel. Only pictures whose rows are stored one after
   the other had the fault, and no game is known in which it showed.
   `src/tests/video_core/readbacks.cpp` tests this for all formats.
 - The same file has tests that play made-up draws, fills and copies in any order and compare the memory with
-  what plain copies give. They need a graphics card with Vulkan or lavapipe: `tests "[.vulkan]"`.
+  what plain copies give. They need a graphics card with Vulkan or lavapipe: `tests "[.vulkan]"`. Some also run
+  with OpenGL: `tests "[.opengl]"`.
+
+## Looks of the screen
+
+A look changes how the finished picture is shown, not what the game draws: a pattern, colors, or both.
+`src/fusion/gfx/screen_look.*` holds the looks, their sliders and their numbers,
+`host_shaders/screen_look.frag` draws them. The looks are **LCD grid**, **3DS panel**, **3DS colors**,
+**CRT**, **Sharp pixels**, **Vivid** and **Black and white**. Any other mix of the sliders is "Your own".
+
+- A look is a short text in the setting `screen_look`, such as `pattern=lcd colors=3ds gap=18`, so it can be
+  copied and sent to others. `off` is the start value. Words that the program does not know are left out.
+- **Patterns** sit on the console's own pixels (400 by 240 above, 427 or 560 with widescreen, 320 by 240
+  below), whatever the internal resolution, the layout or the rotation. How much of a monitor pixel a line
+  covers is worked out exactly, so nothing shimmers at odd sizes.
+- **Too small:** the grid and the CRT need about 3 monitor pixels for each pixel of the console, the 3DS
+  panel about 6. With fewer the pattern fades out, down to nothing at 2.25 and at 3, instead of making false
+  stripes. The picture keeps its brightness while it does. One screen gets 4.5 on a full 1080p monitor and 6
+  at 1440p; both screens above each other get half of that. So the 3DS panel is only half as strong with one
+  screen at 1080p, and the grid cannot be seen with both.
+- **3DS colors** are close to a real 3DS screen, not exact. The middle tones are brighter than on a monitor
+  and the colors a little weaker. As measured, blue is much brighter in the middle than red and green, which
+  turns grays blue on a monitor. "3DS" therefore has one curve for all three colors, as bright as the measured
+  ones together, and grays stay neutral. "3DS, as measured" and "New 3DS XL, as measured" are there to choose,
+  too.
+- **Where the colors come from:** `tools/look-colors/from_readings.py` works the numbers out of what a
+  colorimeter (Calibrite Display Plus HL) read from the upper screens of one 3DS and one New 3DS XL with an
+  IPS screen, each set to 80 cd/m². Both were measured by pica200 and are dated December 21, 2024. The readings
+  are in the [Handheld Color Space Project](https://github.com/Brankale/Handheld-Color-Space-Project), which
+  marks its data for these two consoles as incomplete or possibly unreliable. The smooth curves are at most 2
+  of 255 steps off the readings of the 3DS and 3 off those of the New 3DS XL.
+- **While the game is paused** another look is seen at once. The last picture is drawn again, and the game
+  notices nothing of it. After saving a state during the pause, that picture is at 1x until the game goes on.
+- **Screenshots and videos** show the look too. With a pattern on they are at least 3 times as large as the
+  console's screens, for the 3DS panel 6 times, so that the pattern has room, even if a smaller size is set.
+  A look that is only about colors, or none, leaves the size as it was. This may show a pattern for which the
+  window itself is too small. A picture is not made larger than 4,096 pixels for it, as encoders for videos
+  often take no more, a custom layout keeps its size, and a program that asks for a picture over the scripting
+  port gets the size it asked for. Videos, which need OpenGL, get their size when they begin. One of the 3DS
+  panel has 2,400 by 2,880 pixels, so recording it slows most computers down.
+- **What a look costs:** the line "Speed" that the log gets every ten seconds says how long the graphics card
+  takes to draw the window, "window drawn in 0.35 by the graphics card", in milliseconds. So the same place
+  can be compared with a look and without. OpenGL ES, phones and Macs do not tell it.
+- **On the PC** it is chosen under Settings > Graphics > Enhancements, for all games or in the properties of
+  one game. "Adjust..." opens a small window with the sliders that belong to the pattern, the colors, "Copy
+  as text", "Paste text" and "Reset".
+- **While a game runs**, View > Screen look... opens the same window beside it (`citra_qt/screen_look.*`),
+  and every change shows at once. "Only this game" writes the look into the file of that game and "All games"
+  into the settings for all, which also takes away what the game had for itself. No other setting is
+  written. Cancel, Escape and the end of the game bring back the look from before.
+- The window says when the picture is too small for the pattern, and that the software renderer and the 3D
+  modes Anaglyph and Interlaced show no look. The look stays chosen. If the driver could not draw a look, the
+  window and the settings say so, also on Android.
+- The hotkey "Next Screen Look" goes through the looks and writes nothing. What it shows stays until the game
+  ends or a look is chosen in the settings. It has no key at first. One of the player's own stays among them,
+  and the window can keep what the hotkey has found.
+- **On Android** it is chosen in the graphics settings, for all games or for one. The list has the ready
+  looks. Below it, the text of any look can be pasted or copied. There are no sliders.
+- The look reaches the renderer as numbers. The window changes it without the settings being applied again,
+  which would restart sound and controllers. A look that is only tried out is kept apart from the setting
+  (`Fusion::Look::Try`), so it cannot get into a file.
+- `src/tests/fusion/screen_look.cpp` tests the texts, the numbers, the brightness at five sizes, the colors
+  and that the shaders compile for Vulkan, OpenGL and OpenGL ES. `screen_look_reference.*` does the same as
+  the shaders in C++. Mesa's software OpenGL and OpenGL ES draw the same as that to within one step of
+  255, at eight sizes, in all four rotations and upside down as in videos. With textures of 8 bits as in a
+  game, there and on Mesa's software Vulkan, their rounding changes single pixels by up to 20 steps, 0.3 on
+  average.
+- Vulkan, OpenGL and OpenGL ES draw the looks in every layout, with both eyes side by side and in Cardboard
+  VR. In Anaglyph and the interlaced modes there is no look, as these mix both eyes into one picture. If a
+  driver cannot draw the looks, they stay off until the game starts again, and the log has the reason. If a
+  shader file is chosen for OpenGL as well, the look goes before it.
+- `src/tests/fusion/picture_bench.*` draws a made-up picture with the real renderers, without a game or a
+  window, and gives back what they show. `tests "[.driver]"` compares that with the C++ version on Mesa's
+  software Vulkan, OpenGL and OpenGL ES: all ready looks at 1x, 2x and 3x and three sizes, two looks in 14
+  layouts and modes, and the grid at 1x to 6x. The pictures are 0.23 steps of 255 off or less on average. At
+  1x and 3x no pixel is more than 2 off with the patterns and with black and white. At 2x single pixels are 4
+  off with the grid and 12 with the panel, and at any resolution up to 5 with 3DS colors and 9 with Vivid:
+  the driver's own smoothing already differs by a step or two, and these magnify it. With looks off, the
+  pictures in all 18 layouts and modes are the same as before, to the last bit.
+- `fusion_look_preview` (`-DENABLE_LAUNCHER_PREVIEW=ON`, source in `tools/look-preview`) starts the program
+  with an empty user folder and three tiny programs of its own. It goes through the pages and the window by
+  itself, saves pictures of them and checks what is shown, what each file has in it afterwards and that a
+  controller gets to every slider and button. It also stops a game at many moments while it starts, lets games
+  end while the settings are open, chooses one then, starts one from another, and resets all settings.
+  `tools/checks/android_settings.py` compares the looks in the Android app with those in the C++ code.
+
+Known limits: the pattern is that of the upper screen of an old 3DS on both screens. The colors were measured
+on one console of each kind, and screens differ. The window beside a game needs a mouse or a keyboard, because the
+controller belongs to the game; the hotkey can be put on a controller. A program without an ID (`.3dsx`,
+`.elf`) cannot have a look of its own, only the one for all games. Wayland does not let a program choose the
+place of a window, so there it can open in front of the picture. Nothing of the looks was tried on a phone.
+
+On a PC with an RTX 4070 Ti the looks were seen with Vulkan and OpenGL in Mario Kart 7, full screen at
+2560x1440: sharp, in the right colors and without flicker, also when they were changed during a pause. With both
+screens and Vulkan the card takes 0.1 ms to draw the window without a look, 1.1 with the grid, 1.2 with the 3DS
+panel, 2.1 with the CRT and 0.2 to 1.0 with the others. One screen alone takes up to 0.3 ms more.
 
 ## Mac
 
@@ -540,6 +826,24 @@ and run in the background, with a notification.
 
 - `tools/checks/android_settings.py` finds settings that Android's default settings file lacks. The app
   stops at its start if there is one, so run it after adding a setting.
+- Version 0.2.0 was installed over beta3 in Google's emulator with Android 11, on a PC processor. The settings
+  of beta3 stayed, a look was chosen and saved, and encrypted and damaged files brought their messages. No
+  game could be started there: the emulator runs out of memory, with beta3 too, or crashes with another driver.
+- When Android had ended the app while the page System of the settings was open, the app crashed each time it
+  came back, until it was closed. After a file that did not start, the buttons on the screen did nothing in the
+  next game. Both were so in 0.1.0 and were found in BlueStacks.
+- With Vulkan, each turn of the screen and each trip to the home screen left the old surface of the window
+  behind, with its memory. It is freed now.
+- The app draws in two windows. The second one is for another screen, and is there without one, too. Going to
+  the home screen while a save state was being loaded took it away, and the app crashed (4 of 6 tries in
+  BlueStacks, also so in 0.1.0). Loading waits for the windows now, and does without the second one if it does
+  not come. Closing a game while a state loads, and a finger on the screen when a game ends, had faults of the
+  same kind, found by reading the code. Then 15 trips home, 12 turns of the screen and 6 closed games while a
+  state was being loaded all went well in BlueStacks with Mario Kart 7.
+- Ended hard 28 times while a game ran, twice just as it saved the play times, the app kept the times of all
+  games.
+- Known limit: changes in the settings are saved when the player leaves them. If Android ends the app before
+  that, they are lost.
 
 On a Galaxy S21 Ultra with Android 14 the first two test builds closed at the start, or once a folder was
 chosen. Both faults are fixed. The third got through the setup, but no game started, because the

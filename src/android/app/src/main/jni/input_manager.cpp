@@ -321,6 +321,11 @@ NDKMotionFactory* NDKMotionHandler() {
 }
 
 void Init() {
+    if (button) {
+        // Fusion3DS: the game before did not start. Its factories would stay in place of the new
+        // ones, and no button would reach this game.
+        Shutdown();
+    }
     button = std::make_shared<ButtonFactory>();
     analog = std::make_shared<AnalogFactory>();
     motion = std::make_shared<NDKMotionFactory>();

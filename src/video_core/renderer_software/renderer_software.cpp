@@ -25,6 +25,7 @@ void RendererSoftware::SwapBuffers() {
 }
 
 void RendererSoftware::PrepareRenderTarget() {
+    const auto lock = LockScreens();
     const auto& regs_lcd = pica.regs_lcd;
     for (u32 i = 0; i < 3; i++) {
         const u32 fb_id = i == 2 ? 1 : 0;

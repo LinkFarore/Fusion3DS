@@ -185,7 +185,9 @@ void RPCServer::HandleTakeScreenshot(std::unique_ptr<Packet> packet, u32 res_sca
         res_scale = renderer.GetResolutionScaleFactor();
     }
     const bool is_secondary = True(flags & ScreenshotFlags::SecondaryWindow);
-    const auto layout = Layout::FrameLayoutFromResolutionScale(res_scale, is_secondary);
+    // A program gets the size that it asked for.
+    const auto layout =
+        Layout::FrameLayoutFromResolutionScale(res_scale, is_secondary, false, true);
 
     struct CaptureState {
         std::vector<u8> pixels;

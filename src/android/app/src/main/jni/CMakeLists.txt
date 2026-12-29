@@ -20,6 +20,7 @@ add_library(citra-android SHARED
     emu_window/emu_window.cpp
     emu_window/emu_window.h
     fusion_recompiler.cpp
+    fusion_screen_look.cpp
     fusion_themes.cpp
     game_info.cpp
     id_cache.cpp

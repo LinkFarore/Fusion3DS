@@ -6,6 +6,7 @@
 """Finds settings that Android's default settings file neither has nor leaves out on purpose.
 
 The Android app stops at its first start with a user folder if there is one (Config::Reload).
+Also compares the ready looks of the screen in the Android app with those in the C++ code.
 """
 
 import pathlib
@@ -24,4 +25,12 @@ known = set(re.findall(r"Keys::(\w+)", omitted)) | set(re.findall(r"DECLARE_KEY\
 
 missing = sorted(keys - known)
 print(f"{len(keys)} settings, missing on Android: {', '.join(missing) or 'none'}")
-sys.exit(1 if missing or len(keys) < 100 else 0)
+
+# The unit test compares these with the C++ code
+test = (root / "src/tests/fusion/screen_look.cpp").read_text()
+texts = re.findall(r'"([^"]+)"', test.split("AndroidTexts{", 1)[1].split("};", 1)[0])
+kotlin = "src/android/app/src/main/java/org/citra/citra_emu/fusion/ScreenLooks.kt"
+looks = re.findall(r'Look\(\s*"([^"]+)"', (root / kotlin).read_text())
+same = len(texts) > 1 and texts == looks
+print(f"{len(looks)} looks of the screen on Android, {'the same' if same else 'NOT the same'} as in C++")
+sys.exit(1 if missing or len(keys) < 100 or not same else 0)

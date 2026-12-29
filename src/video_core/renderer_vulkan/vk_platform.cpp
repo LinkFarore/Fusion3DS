@@ -197,6 +197,10 @@ vk::SurfaceKHR CreateSurface(vk::Instance instance, const Frontend::EmuWindow& e
     }
 #endif
 
+    if (window_info.type == Frontend::WindowSystemType::Offscreen) {
+        surface = instance.createHeadlessSurfaceEXT(vk::HeadlessSurfaceCreateInfoEXT{});
+    }
+
     if (!surface) {
         LOG_CRITICAL(Render_Vulkan, "Presentation not supported on this platform");
         UNREACHABLE();
@@ -225,6 +229,9 @@ std::vector<const char*> GetInstanceExtensions(Frontend::WindowSystemType window
 
     switch (window_type) {
     case Frontend::WindowSystemType::Headless:
+        break;
+    case Frontend::WindowSystemType::Offscreen:
+        extensions.push_back(VK_EXT_HEADLESS_SURFACE_EXTENSION_NAME);
         break;
 #if defined(VK_USE_PLATFORM_WIN32_KHR)
     case Frontend::WindowSystemType::Windows:

@@ -167,9 +167,11 @@ void Movie::serialize(Archive& ar, const unsigned int file_version) {
         ar & savestate_movie_id;
         if (id != savestate_movie_id) {
             if (savestate_movie_id == 0) {
-                throw std::runtime_error("You must close your movie to load this state");
+                throw std::runtime_error(
+                    "This save state was made without a movie. Close the movie "
+                    "before you load it.");
             } else {
-                throw std::runtime_error("You must load the same movie to load this state");
+                throw std::runtime_error("This save state belongs to another movie.");
             }
         }
     } else {
@@ -194,17 +196,22 @@ void Movie::serialize(Archive& ar, const unsigned int file_version) {
             if (play_mode == PlayMode::Recording) {
                 SaveMovie();
             }
-            if (recorded_input_.size() >= recorded_input.size()) {
-                throw std::runtime_error("Future event savestate not allowed in R/O mode");
+            // Fusion3DS: a state that was made while this movie played has all of its input
+            if (recorded_input_.size() > recorded_input.size()) {
+                throw std::runtime_error("This save state comes after the end of the movie. To "
+                                         "record from there, turn off Read-Only Mode.");
             }
             // Ensure that the current movie and savestate movie are in the same timeline
             if (std::mismatch(recorded_input_.begin(), recorded_input_.end(),
                               recorded_input.begin())
                     .first != recorded_input_.end()) {
-                throw std::runtime_error("Timeline mismatch not allowed in R/O mode");
+                throw std::runtime_error("This save state is from another recording of the movie. "
+                                         "To record from there, turn off Read-Only Mode.");
             }
 
-            play_mode = PlayMode::Playing;
+            play_mode = current_byte + sizeof(ControllerState) > recorded_input.size()
+                            ? PlayMode::MovieFinished
+                            : PlayMode::Playing;
             total_input = GetInputCount(recorded_input);
         } else {
             play_mode = PlayMode::Recording;

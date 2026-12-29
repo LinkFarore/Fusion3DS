@@ -8,6 +8,7 @@
 #include "common/settings.h"
 #include "core/3ds.h"
 #include "core/frontend/framebuffer_layout.h"
+#include "fusion/gfx/screen_look.h"
 
 namespace Layout {
 
@@ -471,8 +472,7 @@ FramebufferLayout CustomFrameLayout(u32 width, u32 height, bool is_swapped, bool
     }
 }
 
-FramebufferLayout FrameLayoutFromResolutionScale(u32 res_scale, bool is_secondary,
-                                                 bool is_portrait) {
+static FramebufferLayout LayoutOfScale(u32 res_scale, bool is_secondary, bool is_portrait) {
     u32 width, height, gap;
     gap = (int)(Settings::values.screen_gap.GetValue()) * res_scale;
 
@@ -635,6 +635,22 @@ FramebufferLayout FrameLayoutFromResolutionScale(u32 res_scale, bool is_secondar
 
     return layout;
     UNREACHABLE();
+}
+
+FramebufferLayout FrameLayoutFromResolutionScale(u32 res_scale, bool is_secondary, bool is_portrait,
+                                                 bool keeps_scale) {
+    if (!keeps_scale) {
+        // Fusion3DS: a pattern has room in the picture. Encoders for videos often take no more than
+        // this many pixels.
+        constexpr u32 Largest = 4096;
+        for (u32 scale = Fusion::Look::ScaleNeeded(); scale > res_scale; --scale) {
+            const auto layout = LayoutOfScale(scale, is_secondary, is_portrait);
+            if (layout.width <= Largest && layout.height <= Largest) {
+                return layout;
+            }
+        }
+    }
+    return LayoutOfScale(res_scale, is_secondary, is_portrait);
 }
 
 FramebufferLayout GetCardboardSettings(const FramebufferLayout& layout) {

@@ -67,7 +67,7 @@ target_compile_definitions(fusion_launcher PRIVATE
 )
 
 option(ENABLE_LAUNCHER_PREVIEW
-       "Build fusion_launcher_preview, which draws the home screen with made-up games into files" OFF)
+       "Build fusion_launcher_preview and fusion_look_preview, which draw windows into files" OFF)
 if (ENABLE_LAUNCHER_PREVIEW)
     set(PREVIEW ${PROJECT_SOURCE_DIR}/tools/launcher-preview)
     add_executable(fusion_launcher_preview ${PREVIEW}/controls.cpp ${PREVIEW}/controls.h ${PREVIEW}/main.cpp)

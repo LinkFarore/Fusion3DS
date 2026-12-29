@@ -24,6 +24,11 @@ struct SaveStateInfo {
 
 constexpr u32 SaveStateSlotCount = 11; // Maximum count of savestate slots
 
+/// Fusion3DS: what the player reads
+constexpr const char* LLE_AUDIO_ERROR =
+    "Save states do not work with LLE audio. Choose HLE for the audio emulation in the settings, "
+    "then start the game again.";
+
 std::vector<SaveStateInfo> ListSaveStates(u64 program_id, u64 movie_id);
 
 SaveStateInfo GetSaveStateInfo(u64 program_id, u64 movie_id, u32 slot);

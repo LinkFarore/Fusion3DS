@@ -84,3 +84,23 @@ TEST_CASE("The value for all games comes back after a game with its own", "[comm
     CHECK(loading.GetValue() == old_loading);
     CHECK(region.GetValue() == old_region);
 }
+
+TEST_CASE("A game with a movie goes the same way each time", "[common]") {
+    auto& deterministic = Settings::values.deterministic_async_operations;
+    auto& async_files = Settings::values.async_fs_operations;
+    REQUIRE_FALSE(deterministic.GetValue());
+    REQUIRE(async_files.GetValue());
+    CHECK_FALSE(Settings::HasDeterministicAsyncOperations());
+    CHECK(Settings::HasAsyncFsOperations());
+
+    Settings::SetRepeatable(true);
+    CHECK(Settings::HasDeterministicAsyncOperations());
+    CHECK_FALSE(Settings::HasAsyncFsOperations());
+    // The settings themselves stay, and are what is stored
+    CHECK_FALSE(deterministic.GetValue());
+    CHECK(async_files.GetValue());
+
+    Settings::SetRepeatable(false);
+    CHECK_FALSE(Settings::HasDeterministicAsyncOperations());
+    CHECK(Settings::HasAsyncFsOperations());
+}

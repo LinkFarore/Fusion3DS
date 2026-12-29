@@ -9,4 +9,7 @@ import androidx.lifecycle.ViewModel
 class SettingsViewModel : ViewModel() {
     /** a local copy of settings that is used while editing, but not currently active */
     val editingSettings = CitraSettings()
+
+    /** stays true when the screen turns, but not when Android has ended the app in the background */
+    var isLoaded = false
 }

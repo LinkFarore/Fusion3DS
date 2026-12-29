@@ -46,6 +46,10 @@ public:
      */
     void LoadHotkeys();
 
+    /// Takes the keys away from all hotkeys. LoadHotkeys() leaves those alone that have none in the
+    /// settings.
+    void ForgetKeys();
+
     /**
      * Saves all registered hotkeys to the settings file.
      *

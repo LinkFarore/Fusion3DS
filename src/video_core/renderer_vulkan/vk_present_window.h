@@ -55,6 +55,13 @@ public:
     /// This is called to notify the rendering backend of a surface change
     void NotifySurfaceChanged();
 
+    /// Fusion3DS: the same on the emulation thread, for a surface that came while a save state was
+    /// being loaded. Nobody is told then.
+    void TakeNewSurface();
+
+    /// Fusion3DS: for a renderer that ends. Frames that wait for another surface are left out.
+    void StopWaitingForSurface();
+
     [[nodiscard]] vk::RenderPass Renderpass() const noexcept {
         return present_renderpass;
     }
@@ -71,6 +78,9 @@ private:
     void PresentThread(std::stop_token token);
 
     void CopyToSwapchain(Frame* frame);
+
+    /// Fusion3DS: makes a frame that is not shown ready for the next picture.
+    void LeaveOut(Frame* frame);
 
     vk::RenderPass CreateRenderpass();
 
@@ -96,10 +106,10 @@ private:
     std::mutex queue_mutex;
     std::mutex free_mutex;
     std::jthread present_thread;
-    bool vsync_enabled{};
     bool blit_supported;
     bool use_present_thread{true};
-    void* last_render_surface{};
+    std::atomic<void*> last_render_surface{};
+    bool is_last_surface{}; // Guarded by recreate_surface_mutex
 };
 
 } // namespace Vulkan

@@ -30,6 +30,10 @@ add_library(video_core STATIC EXCLUDE_FROM_ALL
     ../fusion/gfx/rounder.h
     ../fusion/gfx/scene.cpp
     ../fusion/gfx/scene.h
+    ../fusion/gfx/screen_look.cpp
+    ../fusion/gfx/screen_look.h
+    ../fusion/gfx/screen_look_reference.cpp
+    ../fusion/gfx/screen_look_reference.h
     ../fusion/gfx/smoother.cpp
     ../fusion/gfx/smoother.h
     ../fusion/gfx/occlusion.cpp
@@ -144,11 +148,15 @@ if (ENABLE_OPENGL)
         renderer_opengl/gl_blit_helper.h
         renderer_opengl/gl_driver.cpp
         renderer_opengl/gl_driver.h
+        renderer_opengl/gl_present_timer.cpp
+        renderer_opengl/gl_present_timer.h
         renderer_opengl/gl_rasterizer.cpp
         renderer_opengl/gl_rasterizer.h
         renderer_opengl/gl_rasterizer_cache.cpp
         renderer_opengl/gl_resource_manager.cpp
         renderer_opengl/gl_resource_manager.h
+        renderer_opengl/gl_screen_look.cpp
+        renderer_opengl/gl_screen_look.h
         renderer_opengl/gl_shader_disk_cache.cpp
         renderer_opengl/gl_shader_disk_cache.h
         renderer_opengl/gl_shader_manager.cpp
@@ -205,8 +213,12 @@ if (ENABLE_VULKAN)
         renderer_vulkan/vk_platform.h
         $<$<NOT:$<BOOL:${ENABLE_LIBRETRO}>>:renderer_vulkan/vk_present_window.cpp>
         $<$<NOT:$<BOOL:${ENABLE_LIBRETRO}>>:renderer_vulkan/vk_present_window.h>
+        renderer_vulkan/vk_present_timer.cpp
+        renderer_vulkan/vk_present_timer.h
         renderer_vulkan/vk_render_manager.cpp
         renderer_vulkan/vk_render_manager.h
+        renderer_vulkan/vk_screen_look.cpp
+        renderer_vulkan/vk_screen_look.h
         renderer_vulkan/vk_shader_disk_cache.cpp
         renderer_vulkan/vk_shader_disk_cache.h
         renderer_vulkan/vk_shader_util.cpp

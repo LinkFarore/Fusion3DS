@@ -5,6 +5,7 @@
 #pragma once
 
 #include <array>
+#include <functional>
 #include <memory>
 #include <string>
 #include <QVariant>
@@ -23,12 +24,39 @@ public:
 
     void Reload();
     void Save();
+    /// Writes everything to the file, lets `change` write to it, and uses what is in it then.
+    void ChangeFile(const std::function<void()>& change);
+
+    /// Fusion3DS: when the program ends, the settings for all games and those of single games are
+    /// deleted instead of written.
+    static void SetResetOnExit(bool reset);
+
+    /// Fusion3DS: a folder for saves that the settings name, but that is not there, or nothing. Its
+    /// drive can be missing. The usual folder is used then, and this one stays in the settings.
+    const std::string& MissingSdmc() const {
+        return missing_sdmc;
+    }
+    /// The same for the data of the console
+    const std::string& MissingNand() const {
+        return missing_nand;
+    }
+
+    /// Fusion3DS: writes the look of the screen for all games into this file, and nothing else.
+    /// Returns false if the file cannot be written.
+    bool SaveScreenLook();
+    /// The same for the file of one game, which has the name that the constructor would get. With
+    /// the look for all games, it only notes that the game has none of its own.
+    static bool SaveScreenLookOfGame(const std::string& config_name);
 
     static const std::array<int, Settings::NativeButton::NumButtons> default_buttons;
     static const std::array<std::array<int, 5>, Settings::NativeAnalog::NumAnalogs> default_analogs;
     static const std::vector<UISettings::Shortcut> default_hotkeys;
 
 private:
+    /// For SaveScreenLookOfGame: neither reads nor writes any setting.
+    explicit QtConfig(ConfigType config_type);
+
+    void OpenFile(const std::string& config_name);
     void Initialize(const std::string& config_name);
 
     void ReadValues();
@@ -140,4 +168,6 @@ private:
     std::unique_ptr<QSettings> qt_config;
     std::string qt_config_loc;
     bool global;
+    std::string missing_sdmc;
+    std::string missing_nand;
 };

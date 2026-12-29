@@ -148,7 +148,7 @@ void File::Read(Kernel::HLERequestContext& ctx) {
                 auto time_took = std::chrono::duration_cast<std::chrono::nanoseconds>(
                                      std::chrono::steady_clock::now() - async_data->pre_timer)
                                      .count();
-                if (Settings::values.deterministic_async_operations) {
+                if (Settings::HasDeterministicAsyncOperations()) {
                     time_took = std::chrono::nanoseconds(0).count();
                 }
                 /*
@@ -288,7 +288,7 @@ void File::SetSize(Kernel::HLERequestContext& ctx) {
         return;
     }
 
-    if (!backend->AllowsCachedReads() && !Settings::values.async_fs_operations) {
+    if (!backend->AllowsCachedReads() && !Settings::HasAsyncFsOperations()) {
         IPC::RequestBuilder rb = rp.MakeBuilder(1, 0);
         file->size = size;
         backend->SetSize(size);
@@ -317,7 +317,7 @@ void File::Close(Kernel::HLERequestContext& ctx) {
         LOG_WARNING(Service_FS, "Closing File backend but {} clients still connected",
                     connected_sessions.size());
 
-    if (!backend->AllowsCachedReads() && !Settings::values.async_fs_operations) {
+    if (!backend->AllowsCachedReads() && !Settings::HasAsyncFsOperations()) {
         backend->Close();
         IPC::RequestBuilder rb = rp.MakeBuilder(1, 0);
         rb.Push(ResultSuccess);
@@ -348,7 +348,7 @@ void File::Flush(Kernel::HLERequestContext& ctx) {
         return;
     }
 
-    if (!backend->AllowsCachedReads() && !Settings::values.async_fs_operations) {
+    if (!backend->AllowsCachedReads() && !Settings::HasAsyncFsOperations()) {
         IPC::RequestBuilder rb = rp.MakeBuilder(1, 0);
         backend->Flush();
         rb.Push(ResultSuccess);

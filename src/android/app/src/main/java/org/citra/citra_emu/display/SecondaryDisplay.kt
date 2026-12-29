@@ -48,6 +48,7 @@ class SecondaryDisplay(val context: Context) : DisplayManager.DisplayListener {
     fun updateSurface() {
         val surface = pres?.getSurfaceHolder()?.surface
         if (surface != null && surface.isValid) {
+            owner = this
             NativeLibrary.secondarySurfaceChanged(surface)
         } else {
             Log.warning("SecondaryDisplay Attempted to update null or invalid surface")
@@ -55,7 +56,12 @@ class SecondaryDisplay(val context: Context) : DisplayManager.DisplayListener {
     }
 
     fun destroySurface() {
-        NativeLibrary.secondarySurfaceDestroyed()
+        // Fusion3DS: the activity of a game that was just closed may tell this after the next one
+        // has handed over its own surface.
+        if (owner === this) {
+            owner = null
+            NativeLibrary.secondarySurfaceDestroyed()
+        }
     }
 
     private fun getSecondaryDisplays(): List<Display> {
@@ -168,6 +174,11 @@ class SecondaryDisplay(val context: Context) : DisplayManager.DisplayListener {
     override fun onDisplayChanged(displayId: Int) {
         rejectedDisplays.remove(displayId)
         updateDisplay()
+    }
+
+    companion object {
+        /** Whose surface the native code has now. */
+        private var owner: SecondaryDisplay? = null
     }
 }
 class SecondaryDisplayPresentation(

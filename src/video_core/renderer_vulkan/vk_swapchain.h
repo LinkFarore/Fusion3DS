@@ -4,6 +4,8 @@
 
 #pragma once
 
+#include <chrono>
+#include <functional>
 #include <mutex>
 #include <vector>
 #include "common/common_types.h"
@@ -23,11 +25,21 @@ public:
     /// Creates (or recreates) the swapchain with a given size.
     void Create(u32 width, u32 height, vk::SurfaceKHR surface, bool low_refresh_rate);
 
-    /// Acquires the next image in the swapchain.
-    bool AcquireNextImage();
+    /// Acquires the next image in the swapchain. Fusion3DS: with `is_replaced`, it gives up as soon
+    /// as that says that a newer picture is there, see IsLeftOut.
+    bool AcquireNextImage(const std::function<bool()>& is_replaced = {});
+
+    /// Fusion3DS: whether AcquireNextImage gave up for a newer picture.
+    [[nodiscard]] bool IsLeftOut() const {
+        return is_left_out;
+    }
 
     /// Presents the current image and move to the next one
     void Present();
+
+    /// Fusion3DS: whether the settings now ask for another present mode than the one it was created
+    /// with. With V-Sync, a speed above normal needs one that does not wait for the monitor.
+    [[nodiscard]] bool NeedsOtherPresentMode() const;
 
     vk::SurfaceKHR GetSurface() const {
         return surface;
@@ -94,6 +106,8 @@ private:
     vk::SurfaceKHR surface{};
     vk::SurfaceFormatKHR surface_format;
     vk::PresentModeKHR present_mode;
+    bool made_with_vsync = false;
+    bool made_above_normal = false;
     vk::Extent2D extent;
     vk::SurfaceTransformFlagBitsKHR transform;
     vk::CompositeAlphaFlagBitsKHR composite_alpha;
@@ -106,7 +120,9 @@ private:
     u32 image_index = 0;
     u32 frame_index = 0;
     bool needs_recreation = true;
-    bool low_refresh_rate;
+    bool low_refresh_rate = false;
+    bool is_left_out = false;
+    std::chrono::steady_clock::time_point next_ask{};
 };
 
 } // namespace Vulkan

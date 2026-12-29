@@ -117,6 +117,8 @@ bool BlitHelper::ConvertDS24S8ToRGBA8(Surface& source, Surface& dest,
     state.texture_units[0].sampler = 0;
     state.texture_units[1].sampler = 0;
 
+    // The shader reads the copy at the same place as the source
+    const VideoCore::Extent extent = source.RealExtent();
     if (use_texture_view) {
         temp_tex.Create();
         glActiveTexture(GL_TEXTURE1);
@@ -126,8 +128,8 @@ bool BlitHelper::ConvertDS24S8ToRGBA8(Surface& source, Surface& dest,
             glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
             glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
         }
-    } else if (copy.extent.width > temp_extent.width || copy.extent.height > temp_extent.height) {
-        temp_extent = copy.extent;
+    } else if (extent.width > temp_extent.width || extent.height > temp_extent.height) {
+        temp_extent = extent;
         temp_tex.Release();
         temp_tex.Create();
         state.texture_units[1].texture_2d = temp_tex.handle;
@@ -159,13 +161,14 @@ bool BlitHelper::ConvertDS24S8ToRGBA8(Surface& source, Surface& dest,
     glTexParameteri(textarget, GL_DEPTH_STENCIL_TEXTURE_MODE, GL_STENCIL_INDEX);
 
     const Common::Rectangle src_rect{copy.src_offset.x, copy.src_offset.y + copy.extent.height,
-                                     copy.src_offset.x + copy.extent.width, copy.src_offset.x};
+                                     copy.src_offset.x + copy.extent.width, copy.src_offset.y};
     const Common::Rectangle dst_rect{copy.dst_offset.x, copy.dst_offset.y + copy.extent.height,
-                                     copy.dst_offset.x + copy.extent.width, copy.dst_offset.x};
+                                     copy.dst_offset.x + copy.extent.width, copy.dst_offset.y};
 
     OGLProgram& blit_program = multisample ? d24s8_to_rgba8_ms : d24s8_to_rgba8;
     SetParams(blit_program, source.RealExtent(), src_rect);
-    Draw(blit_program, dest.Handle(multisample ? 3 : 1), draw_fbo.handle, 0, dst_rect, multisample);
+    Draw(blit_program, dest.Handle(multisample ? 3 : 1), draw_fbo.handle, copy.dst_level, dst_rect,
+         multisample);
 
     if (use_texture_view) {
         temp_tex.Release();
@@ -193,13 +196,14 @@ bool BlitHelper::ConvertRGBA4ToRGB5A1(Surface& source, Surface& dest,
     state.texture_units[0].texture_2d = source.Handle(multisample ? 3 : 1);
 
     const Common::Rectangle src_rect{copy.src_offset.x, copy.src_offset.y + copy.extent.height,
-                                     copy.src_offset.x + copy.extent.width, copy.src_offset.x};
+                                     copy.src_offset.x + copy.extent.width, copy.src_offset.y};
     const Common::Rectangle dst_rect{copy.dst_offset.x, copy.dst_offset.y + copy.extent.height,
-                                     copy.dst_offset.x + copy.extent.width, copy.dst_offset.x};
+                                     copy.dst_offset.x + copy.extent.width, copy.dst_offset.y};
 
     OGLProgram& blit_program = multisample ? rgba4_to_rgb5a1_ms : rgba4_to_rgb5a1;
     SetParams(blit_program, source.RealExtent(), src_rect);
-    Draw(blit_program, dest.Handle(multisample ? 3 : 1), draw_fbo.handle, 0, dst_rect, multisample);
+    Draw(blit_program, dest.Handle(multisample ? 3 : 1), draw_fbo.handle, copy.dst_level, dst_rect,
+         multisample);
 
     if (multisample) {
         // Resolve the destination image if needed

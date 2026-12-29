@@ -92,6 +92,8 @@ struct Values {
     Settings::Setting<bool> first_start{true, Settings::Keys::firstStart};
     /// What the player has been shown, see fusion/news/news.h
     Fusion::News::Seen seen;
+    /// The player has not decided yet what to bring over from Azahar
+    Settings::Setting<bool> azahar_import_pending{false, Settings::Keys::azahar_import_pending};
     Settings::Setting<bool> pause_when_in_background{false, Settings::Keys::pauseWhenInBackground};
     Settings::Setting<bool> mute_when_in_background{false, Settings::Keys::muteWhenInBackground};
     Settings::Setting<bool> hide_mouse{false, Settings::Keys::hideInactiveMouse};

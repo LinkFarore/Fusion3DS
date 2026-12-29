@@ -92,6 +92,15 @@ EmuWindow_Android_OpenGL::EmuWindow_Android_OpenGL(Core::System& system_, ANativ
 
     CreateWindowSurface();
 
+    if (is_secondary && !host_window) {
+        // Fusion3DS: Android has no surface for it yet. PollEvents takes it over later.
+        egl_context = *sharedContext;
+        core_context = CreateSharedContext();
+        presenting_state = PresentingState::Stopped;
+        OnFramebufferSizeChanged();
+        return;
+    }
+
     if (eglQuerySurface(egl_display, egl_surface, EGL_WIDTH, &window_width) != EGL_TRUE) {
         return;
     }
@@ -129,6 +138,12 @@ EmuWindow_Android_OpenGL::EmuWindow_Android_OpenGL(Core::System& system_, ANativ
     }
 
     OnFramebufferSizeChanged();
+}
+
+EmuWindow_Android_OpenGL::~EmuWindow_Android_OpenGL() {
+    // Fusion3DS: the destructor of the base class does not get here. A surface that is left keeps
+    // the next game from drawing on the same window. The context stays, as both windows share it.
+    DestroyWindowSurface();
 }
 
 EGLContext* EmuWindow_Android_OpenGL::GetEGLContext() {
@@ -190,13 +205,16 @@ void EmuWindow_Android_OpenGL::PollEvents() {
     ReportFrameWork();
 
     if (render_window) {
-        host_window = render_window;
-        render_window = nullptr;
+        // Fusion3DS: Android must not take it away meanwhile
+        WithSurface([this] {
+            host_window = render_window;
+            render_window = nullptr;
 
-        DestroyWindowSurface();
-        CreateWindowSurface();
-        OnFramebufferSizeChanged();
-        presenting_state = PresentingState::Initial;
+            DestroyWindowSurface();
+            CreateWindowSurface();
+            OnFramebufferSizeChanged();
+            presenting_state = PresentingState::Initial;
+        });
     }
 
     {
@@ -243,6 +261,8 @@ void EmuWindow_Android_OpenGL::TryPresenting() {
     surface_current = true;
     glBindFramebuffer(GL_DRAW_FRAMEBUFFER, 0);
     eglSwapInterval(egl_display, Settings::values.use_vsync ? 1 : 0);
-    system.GPU().Renderer().TryPresent(0, is_secondary);
+    if (const auto powered_on = system.KeepPoweredOn()) {
+        system.GPU().Renderer().TryPresent(0, is_secondary);
+    }
     eglSwapBuffers(egl_display, egl_surface);
 }

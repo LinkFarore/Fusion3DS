@@ -420,6 +420,63 @@
        </widget>
       </item>
       <item>
+       <widget class="QWidget" name="widget_screen_look" native="true">
+        <layout class="QVBoxLayout" name="screen_look_layout">
+         <property name="leftMargin">
+          <number>0</number>
+         </property>
+         <property name="topMargin">
+          <number>0</number>
+         </property>
+         <property name="rightMargin">
+          <number>0</number>
+         </property>
+         <property name="bottomMargin">
+          <number>0</number>
+         </property>
+         <item>
+          <layout class="QHBoxLayout" name="screen_look_choice">
+           <item>
+            <widget class="QLabel" name="screen_look_label">
+             <property name="text">
+              <string>Screen look</string>
+             </property>
+            </widget>
+           </item>
+           <item>
+            <widget class="QComboBox" name="screen_look_combobox">
+             <property name="toolTip">
+              <string>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Changes how the finished picture is shown: a pattern such as an LCD grid, other colors, or both. Takes the place of a post-processing shader. Cannot be seen with the 3D modes Anaglyph and Interlaced. Works with OpenGL and Vulkan.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</string>
+             </property>
+            </widget>
+           </item>
+          </layout>
+         </item>
+         <item>
+          <layout class="QHBoxLayout" name="screen_look_more" stretch="1,0">
+           <item>
+            <widget class="QLabel" name="screen_look_description">
+             <property name="text">
+              <string notr="true"/>
+             </property>
+             <property name="wordWrap">
+              <bool>true</bool>
+             </property>
+            </widget>
+           </item>
+           <item>
+            <widget class="QPushButton" name="screen_look_adjust">
+             <property name="text">
+              <string>Adjust...</string>
+             </property>
+            </widget>
+           </item>
+          </layout>
+         </item>
+        </layout>
+       </widget>
+      </item>
+      <item>
        <widget class="QCheckBox" name="toggle_linear_filter">
         <property name="text">
          <string>Enable Linear Filtering</string>

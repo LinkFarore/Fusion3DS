@@ -338,7 +338,9 @@ bool TextureRuntime::Reinterpret(Surface& source, Surface& dest,
         return true;
     }
 
-    if (src_format == PixelFormat::D24S8 && dst_format == PixelFormat::RGBA8) {
+    // The shader writes to the largest level only
+    if (src_format == PixelFormat::D24S8 && dst_format == PixelFormat::RGBA8 &&
+        copy.dst_level == 0) {
         return blit_helper.ConvertDS24S8ToRGBA8(source, dest, copy);
     }
 
@@ -361,7 +363,8 @@ bool TextureRuntime::ClearTexture(Surface& surface, const VideoCore::TextureClea
     // MSAA images should always use a render-pass to clear both the MSAA texture and the regular
     // texture at the same time
 
-    if (clear.texture_rect == surface.GetScaledRect() && (surface.GetSampleCount() == 1)) {
+    if (clear.texture_rect == surface.GetScaledRect(clear.texture_level) &&
+        (surface.GetSampleCount() == 1)) {
         scheduler.Record([params, clear](vk::CommandBuffer cmdbuf) {
             const vk::ImageSubresourceRange range = {
                 .aspectMask = params.aspect,
@@ -799,19 +802,7 @@ Surface::Surface(TextureRuntime& runtime_, const VideoCore::SurfaceParams& param
         flags |= vk::ImageCreateFlagBits::eMutableFormat;
     }
 
-    // Ensure color formats have the color attachment bit set for framebuffers
-    auto usage = traits.usage;
-    const bool is_color =
-        (traits.aspect & vk::ImageAspectFlagBits::eColor) != vk::ImageAspectFlags{};
-    if (is_color) {
-        usage |= vk::ImageUsageFlagBits::eColorAttachment;
-    }
-    if (traits.native == vk::Format::eR8G8B8A8Unorm && traits.storage_support) {
-        // Add Storage-usage support when available in case it is found out later that this is a
-        // shadow-source texture that will get used in the utility descriptor-set
-        usage |= vk::ImageUsageFlagBits::eStorage;
-    }
-
+    const vk::ImageUsageFlags usage = ImageUsage();
     const bool need_format_list = is_mutable && instance.IsImageFormatListSupported();
     handles[Type::Base].Create(width, height, levels, texture_type, format,
                                vk::SampleCountFlagBits::e1, usage, flags, traits.aspect,
@@ -999,6 +990,9 @@ void Surface::UploadCustom(const VideoCore::Material* material, u32 level) {
     const auto color = material->textures[0];
     const Common::Rectangle rect{0U, height, width, 0U};
 
+    // The draws before this one can still be open when only a part of the pictures is new
+    runtime.renderpass_cache.EndRendering();
+
     const auto upload = [&](Type type, VideoCore::CustomTexture* texture) {
         const u32 custom_size = static_cast<u32>(texture->data.size());
         const RecordParams params = {
@@ -1152,6 +1146,22 @@ void Surface::Download(const VideoCore::BufferTextureCopy& download,
         });
 }
 
+vk::ImageUsageFlags Surface::ImageUsage() const {
+    // Ensure color formats have the color attachment bit set for framebuffers
+    auto usage = traits.usage;
+    const bool is_color =
+        (traits.aspect & vk::ImageAspectFlagBits::eColor) != vk::ImageAspectFlags{};
+    if (is_color) {
+        usage |= vk::ImageUsageFlagBits::eColorAttachment;
+    }
+    if (traits.native == vk::Format::eR8G8B8A8Unorm && traits.storage_support) {
+        // Add Storage-usage support when available in case it is found out later that this is a
+        // shadow-source texture that will get used in the utility descriptor-set
+        usage |= vk::ImageUsageFlagBits::eStorage;
+    }
+    return usage;
+}
+
 void Surface::ScaleUp(u32 new_scale, u8 new_sample_count) {
     const bool is_mutable = pixel_format == VideoCore::PixelFormat::RGBA8;
 
@@ -1168,7 +1178,7 @@ void Surface::ScaleUp(u32 new_scale, u8 new_sample_count) {
         res_scale = new_scale;
 
         handles[Type::Scaled].Create(GetScaledWidth(), GetScaledHeight(), levels, texture_type,
-                                     traits.native, vk::SampleCountFlagBits::e1, traits.usage,
+                                     traits.native, vk::SampleCountFlagBits::e1, ImageUsage(),
                                      flags, traits.aspect, false, DebugName(true));
         current = Type::Scaled;
 

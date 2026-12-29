@@ -49,10 +49,18 @@ std::vector<u16> QtCameraInterface::ReceiveFrame() {
     } else { // If not on Qt thread, switch to Qt thread to call QtReceiveFrame, as calling it from
              // a different thread will cause deadlocks in msys2 builds
         QMetaObject::invokeMethod(
-            QCoreApplication::instance(), [&]() { img = QtReceiveFrame(); },
-            Qt::BlockingQueuedConnection);
+            PictureTaker(), [&]() { img = QtReceiveFrame(); }, Qt::BlockingQueuedConnection);
     }
     return CameraUtil::ProcessImage(img, width, height, output_rgb, flip_horizontal, flip_vertical);
+}
+
+QObject* QtCameraInterface::PictureTaker() {
+    static QObject* const taker = [] {
+        auto* const object = new QObject; // Stays until the program ends
+        object->moveToThread(QCoreApplication::instance()->thread());
+        return object;
+    }();
+    return taker;
 }
 
 std::unique_ptr<CameraInterface> QtCameraFactory::CreatePreview(const std::string& config,

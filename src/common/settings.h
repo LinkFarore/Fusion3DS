@@ -781,6 +781,13 @@ float Volume();
 
 void LogSettings();
 
+/// Fusion3DS: a game that records or plays a movie has to go the same way each time. Set before it
+/// starts. What it asks for in the background then takes the time that the console would need, not
+/// that of this computer, whatever the settings say.
+void SetRepeatable(bool is_repeatable);
+bool HasDeterministicAsyncOperations();
+bool HasAsyncFsOperations();
+
 /// How wide the top screen's picture is shown, where its height is 240.
 u32 GetTopScreenWidth();
 

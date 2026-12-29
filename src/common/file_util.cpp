@@ -1062,9 +1062,11 @@ bool StringReplace(std::string& haystack, const std::string& a, const std::strin
 std::string SerializePath(const std::string& input, bool is_saving) {
     auto result = input;
     StringReplace(result, "%CITRA_ROM_FILE%", g_currentRomPath, is_saving);
-    StringReplace(result, "%CITRA_USER_DIR%", GetUserPath(UserPath::UserDir), is_saving);
+    // Fusion3DS: these two before the user folder, which they are in unless the player has chosen
+    // others. After another choice, a state would go on with the old ones
     StringReplace(result, "%CITRA_USER_SDMC%", GetUserPath(UserPath::SDMCDir), is_saving);
     StringReplace(result, "%CITRA_USER_NAND%", GetUserPath(UserPath::NANDDir), is_saving);
+    StringReplace(result, "%CITRA_USER_DIR%", GetUserPath(UserPath::UserDir), is_saving);
     return result;
 }
 

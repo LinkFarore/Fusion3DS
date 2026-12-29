@@ -4,6 +4,7 @@
 
 #pragma once
 
+#include <functional>
 #include <memory>
 #include <tuple>
 #include <utility>
@@ -28,6 +29,7 @@ enum class WindowSystemType : u8 {
     X11,
     Wayland,
     LibRetro,
+    Offscreen, ///< Fusion3DS: a surface of Vulkan that no window shows, for tests
 };
 
 struct Frame;
@@ -167,6 +169,16 @@ public:
 
     /// Polls window events
     virtual void PollEvents() = 0;
+
+    /**
+     * Fusion3DS: calls `use` while the window keeps its render surface. Android can take that away
+     * at any time.
+     * @returns False, without the call, if the window has none now.
+     */
+    virtual bool WithSurface(const std::function<void()>& use) {
+        use();
+        return true;
+    }
 
     /**
      * Returns a GraphicsContext that the frontend provides that is shared with the emu window. This

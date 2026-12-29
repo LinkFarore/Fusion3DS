@@ -781,7 +781,7 @@ void HTTP_C::ReceiveDataImpl(Kernel::HLERequestContext& ctx, bool timeout) {
         return;
     }
 
-    ctx.RunAsync(
+    ctx.RunNetworkAsync(
         [this, async_data](Kernel::HLERequestContext& ctx) {
             Context& http_context = GetContext(async_data->context_handle);
 
@@ -946,7 +946,7 @@ void HTTP_C::CloseContext(Kernel::HLERequestContext& ctx) {
 
     async_data->context->Cancel();
 
-    ctx.RunAsync(
+    ctx.RunNetworkAsync(
         [async_data](Kernel::HLERequestContext& ctx) {
             // Destroying the Context may block due to the wait in the
             // Context destructor.
@@ -1593,7 +1593,7 @@ void HTTP_C::GetResponseDataImpl(Kernel::HLERequestContext& ctx, bool timeout) {
         return;
     }
 
-    ctx.RunAsync(
+    ctx.RunNetworkAsync(
         [this, async_data](Kernel::HLERequestContext& ctx) {
             Context& http_context = GetContext(async_data->context_handle);
 
@@ -1685,7 +1685,7 @@ void HTTP_C::GetResponseHeaderImpl(Kernel::HLERequestContext& ctx, bool timeout)
         return;
     }
 
-    ctx.RunAsync(
+    ctx.RunNetworkAsync(
         [this, async_data](Kernel::HLERequestContext& ctx) {
             Context& http_context = GetContext(async_data->context_handle);
 
@@ -1782,7 +1782,7 @@ void HTTP_C::GetResponseStatusCodeImpl(Kernel::HLERequestContext& ctx, bool time
         return;
     }
 
-    ctx.RunAsync(
+    ctx.RunNetworkAsync(
         [this, async_data](Kernel::HLERequestContext& ctx) {
             Context& http_context = GetContext(async_data->context_handle);
 

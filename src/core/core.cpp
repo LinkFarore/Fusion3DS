@@ -60,6 +60,7 @@
 #ifdef ENABLE_SCRIPTING
 #include "core/rpc/server.h"
 #endif
+#include "fusion/gfx/screen_look.h"
 #include "network/network.h"
 #include "video_core/custom_textures/custom_tex_manager.h"
 #include "video_core/gpu.h"
@@ -87,6 +88,10 @@ Core::Timing& Global() {
 System::System() : movie{*this}, cheat_engine{*this} {
     // Process pending work instead of just sleeping while waiting for the next frame
     frame_limiter.SetWaitCallback([this](std::chrono::steady_clock::time_point deadline) {
+        if (frame_limiter.IsFrameAdvancing() && gpu) {
+            // Fusion3DS: the game is paused, and a menu may choose another look meanwhile.
+            gpu->Renderer().Redraw();
+        }
         ProcessPendingWorkUntil(deadline);
     });
 }
@@ -173,8 +178,8 @@ System::ResultStatus System::RunLoop(bool tight_loop) {
         }
         auto info = GetSaveStateInfo(title_id, movie.GetCurrentMovieID(), param);
         if (info.slot == std::numeric_limits<u32>::max()) {
-            // Should not happen
-            status_details = "Failed to load savestate";
+            status_details =
+                "There is no save state of this game in this slot, or its file is damaged.";
             return ResultStatus::ErrorSavestate;
         }
         if (info.status == Core::SaveStateInfo::ValidationStatus::BuildMismatch) {
@@ -212,7 +217,8 @@ System::ResultStatus System::RunLoop(bool tight_loop) {
         } catch (const std::exception& e) {
             LOG_ERROR(Core, "Error loading: {}", e.what());
             status_details = e.what();
-            return ResultStatus::ErrorSavestate;
+            // Fusion3DS: it is off if it could neither load the state nor start the game again.
+            return IsPoweredOn() ? ResultStatus::ErrorSavestate : ResultStatus::ShutdownRequested;
         }
         if (frame_limiter.IsFrameAdvancing()) {
             // Paused: show the state that was loaded. This also waits for the next frame advance.
@@ -239,7 +245,7 @@ System::ResultStatus System::RunLoop(bool tight_loop) {
                    std::chrono::seconds(5)) {
         save_state_request_status = SaveStateStatus::NONE;
         LOG_ERROR(Core, "Cannot perform save state operation due to pending async operations");
-        status_details = "Cannot perform save state operation due to pending async operations";
+        status_details = "The game is still reading or writing files. Try again in a moment.";
         return ResultStatus::ErrorSavestate;
     }
 
@@ -568,8 +574,10 @@ void System::PrepareReschedule() {
 }
 
 PerfStats::Results System::GetAndResetPerfStats() {
-    return (perf_stats && timing) ? perf_stats->GetAndResetStats(timing->GetGlobalTimeUs())
-                                  : PerfStats::Results{};
+    const auto powered_on = KeepPoweredOn();
+    return (powered_on && perf_stats && timing)
+               ? perf_stats->GetAndResetStats(timing->GetGlobalTimeUs())
+               : PerfStats::Results{};
 }
 
 PerfStats::Results System::GetLastPerfStats() {
@@ -831,6 +839,10 @@ void System::Shutdown(bool is_deserializing) {
 
     // Shutdown emulation session
     is_powered_on = false;
+    {
+        // Fusion3DS: from here on nobody gets KeepPoweredOn() any more. Wait for those who have it.
+        std::scoped_lock lock{power_mutex};
+    }
 
     if (!is_deserializing) {
         // A save or load that still waits belongs to this session, not to the next one
@@ -839,6 +851,11 @@ void System::Shutdown(bool is_deserializing) {
             current_signal = Signal::None;
         }
         save_state_request_status = SaveStateStatus::NONE;
+    }
+
+    // Fusion3DS: a video that is being recorded ends here, as it needs the renderer for that.
+    if (video_dumper && video_dumper->IsDumping()) {
+        video_dumper->StopDumping();
     }
 
     gpu.reset();
@@ -858,10 +875,6 @@ void System::Shutdown(bool is_deserializing) {
     cpu_cores.clear();
     exclusive_monitor.reset();
     timing.reset();
-
-    if (video_dumper && video_dumper->IsDumping()) {
-        video_dumper->StopDumping();
-    }
 
     if (auto room_member = Network::GetRoomMember().lock()) {
         Network::GameInfo game_info{};
@@ -916,7 +929,9 @@ void System::ApplySettings() {
     }
 #endif
 
-    if (gpu) {
+    // Fusion3DS: the player can change settings while a save state is being loaded
+    const auto powered_on = KeepPoweredOn();
+    if (powered_on) {
 #ifndef ANDROID
         gpu->Renderer().UpdateCurrentFramebufferLayout();
 #endif
@@ -924,8 +939,9 @@ void System::ApplySettings() {
         settings.bg_color_update_requested = true;
         settings.shader_update_requested = true;
     }
+    Fusion::Look::ShowSetting();
 
-    if (IsPoweredOn()) {
+    if (powered_on) {
         CoreTiming().UpdateClockSpeed(Settings::values.cpu_clock_percentage.GetValue());
         dsp_core->SetSink(Settings::values.output_type.GetValue(),
                           Settings::values.output_device.GetValue());
@@ -956,7 +972,7 @@ void System::ApplySettings() {
         Service::MIC::ReloadMic(*this);
     }
 
-    auto plg_ldr = Service::PLGLDR::GetService(*this);
+    auto plg_ldr = powered_on ? Service::PLGLDR::GetService(*this) : nullptr;
     if (plg_ldr) {
         plg_ldr->SetEnabled(Settings::values.plugin_loader_enabled.GetValue());
         plg_ldr->SetAllowGameChangeState(Settings::values.allow_plugin_loader.GetValue());
@@ -999,9 +1015,7 @@ void System::DebugUnscheduleAllThreadsFromFrontend(bool unschedule) {
 template <class Archive>
 void System::serialize(Archive& ar, const unsigned int file_version) {
 
-    if (Archive::is_loading::value) {
-        save_state_status = SaveStateStatus::LOADING;
-    } else {
+    if (Archive::is_saving::value) {
         save_state_status = SaveStateStatus::SAVING;
     }
 
@@ -1019,12 +1033,31 @@ void System::serialize(Archive& ar, const unsigned int file_version) {
     ar & mem_mode;
 
     if (Archive::is_loading::value) {
+        // Fusion3DS: from here on the running game is gone, see RestoreState. Init says that the
+        // system is powered on, but only half of it is there until the end of this function.
+        save_state_status = SaveStateStatus::LOADING;
+        {
+            // Wait for those who hold KeepPoweredOn(). Nobody gets it any more.
+            std::scoped_lock lock{power_mutex};
+        }
+        // A screenshot that was asked for until now is taken by the next renderer.
+        const auto& requests = gpu->Renderer().Settings();
+        const bool has_screenshot = requests.screenshot_requested;
+        void* const screenshot_bits = requests.screenshot_bits;
+        const auto screenshot_callback = requests.screenshot_complete_callback;
+        const auto screenshot_layout = requests.screenshot_framebuffer_layout;
+
         // When loading, we want to make sure any lingering state gets cleared out before we begin.
         // Shutdown, but persist a few things between loads...
         Shutdown(true);
 
         [[maybe_unused]] const System::ResultStatus result =
             Init(*m_emu_window, m_secondary_window, mem_mode, num_cores);
+
+        if (has_screenshot) {
+            gpu->Renderer().RequestScreenshot(screenshot_bits, screenshot_callback,
+                                              screenshot_layout);
+        }
     }
 
     // Flush on save, don't flush on load
@@ -1043,7 +1076,7 @@ void System::serialize(Archive& ar, const unsigned int file_version) {
     if (dsp_hle) {
         ar&* dsp_hle;
     } else {
-        throw std::runtime_error("LLE audio not supported for save states");
+        throw std::runtime_error(LLE_AUDIO_ERROR);
     }
 
     ar&* memory.get();

@@ -234,14 +234,43 @@ void System::LoadState(u32 slot) {
         }
         decompressed = Common::Compression::DecompressDataZSTD(buffer);
     }
-    std::istringstream sstream{
-        std::string{reinterpret_cast<char*>(decompressed.data()), decompressed.size()},
-        std::ios_base::binary};
-    decompressed.clear();
+    RestoreState(std::move(decompressed));
+}
+
+void System::RestoreState(std::vector<u8> data) {
+    // Fusion3DS: nothing has changed yet, so the game goes on after these.
+    if (Settings::values.audio_emulation.GetValue() != Settings::AudioEmulation::HLE) {
+        throw std::runtime_error(LLE_AUDIO_ERROR);
+    }
+    if (data.empty()) {
+        throw std::runtime_error("This save state is damaged, or it was not saved completely.");
+    }
+
+    std::istringstream sstream{std::string{reinterpret_cast<char*>(data.data()), data.size()},
+                               std::ios_base::binary};
+    data.clear();
 
     // Deserialize
-    iarchive ia{sstream};
-    ia&* this;
+    try {
+        iarchive ia{sstream};
+        ia&* this;
+    } catch (const std::exception& e) {
+        if (save_state_status != SaveStateStatus::LOADING) {
+            throw;
+        }
+        // Fusion3DS: the game that ran is gone, and half a state cannot run. Movie says in words
+        // for the player what is wrong, the archive does not.
+        const bool has_reason = dynamic_cast<const std::runtime_error*>(&e) != nullptr;
+        const std::string reason = has_reason ? e.what() : "This save state cannot be used.";
+        LOG_ERROR(Core, "Error in a state, starting the game again: {}", e.what());
+        save_state_status = SaveStateStatus::NONE;
+        Shutdown();
+        movie.Shutdown();
+        if (Load(*m_emu_window, m_filepath, m_secondary_window) != ResultStatus::Success) {
+            LOG_CRITICAL(Core, "The game did not start again");
+        }
+        throw std::runtime_error(reason + " The game was started again from the beginning.");
+    }
 }
 
 std::vector<u8> System::SaveStateBuffer() const {
@@ -308,16 +337,7 @@ bool System::LoadStateBuffer(std::vector<u8> buffer) {
     }
 
     std::vector<u8> state(buffer.begin() + sizeof(CSTHeader), buffer.end());
-    auto decompressed = Common::Compression::DecompressDataZSTD(state);
-
-    std::istringstream sstream{
-        std::string{reinterpret_cast<char*>(decompressed.data()), decompressed.size()},
-        std::ios_base::binary};
-    decompressed.clear();
-
-    // Deserialize
-    iarchive ia{sstream};
-    ia&* this;
+    RestoreState(Common::Compression::DecompressDataZSTD(state));
 
     return true;
 }

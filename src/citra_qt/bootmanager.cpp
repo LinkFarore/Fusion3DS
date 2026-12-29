@@ -6,6 +6,7 @@
 #include <memory>
 #include <thread>
 #include <QApplication>
+#include <QDir>
 #include <QHBoxLayout>
 #include <QImage>
 #include <QKeyEvent>
@@ -340,12 +341,16 @@ public:
         if (!isVisible()) {
             return false;
         }
-        if (!system.IsPoweredOn()) {
-            return false;
+        {
+            // Fusion3DS: loading a save state replaces the renderer
+            const auto powered_on = system.KeepPoweredOn();
+            if (!powered_on) {
+                return false;
+            }
+            context->MakeCurrent();
+            glBindFramebuffer(GL_DRAW_FRAMEBUFFER, 0);
+            system.GPU().Renderer().TryPresent(100, is_secondary);
         }
-        context->MakeCurrent();
-        glBindFramebuffer(GL_DRAW_FRAMEBUFFER, 0);
-        system.GPU().Renderer().TryPresent(100, is_secondary);
         context->SwapBuffers();
         glFinish();
         return true;
@@ -415,9 +420,12 @@ struct SoftwareRenderWidget : public RenderWidget {
         const auto draw_screen = [&](ScreenId screen_id) {
             const auto rect =
                 screen_id == ScreenId::TopLeft ? layout.top_screen : layout.bottom_screen;
-            const QImage screen =
-                LoadFramebuffer(screen_id).scaled(rect.GetWidth(), rect.GetHeight());
-            painter.drawImage(rect.left, rect.top, screen);
+            const QImage screen = LoadFramebuffer(screen_id);
+            if (screen.isNull()) {
+                return;
+            }
+            painter.drawImage(rect.left, rect.top,
+                              screen.scaled(rect.GetWidth(), rect.GetHeight()));
         };
 
         painter.fillRect(rect(), qRgb(Settings::values.bg_red.GetValue() * 255,
@@ -435,8 +443,17 @@ struct SoftwareRenderWidget : public RenderWidget {
     }
 
     QImage LoadFramebuffer(VideoCore::ScreenId screen_id) {
+        // Fusion3DS: loading a save state replaces the renderer
+        const auto powered_on = system.KeepPoweredOn();
+        if (!powered_on) {
+            return {};
+        }
         const auto& renderer = static_cast<SwRenderer::RendererSoftware&>(system.GPU().Renderer());
+        const auto lock = renderer.LockScreens();
         const auto& info = renderer.Screen(screen_id);
+        if (info.pixels.empty()) {
+            return {};
+        }
         const int width = static_cast<int>(info.width);
         const int height = static_cast<int>(info.height);
         QImage image{height, width, QImage::Format_RGBA8888};
@@ -773,7 +790,11 @@ void GRenderWindow::ReleaseRenderTarget() {
     main_context.reset();
 }
 
-void GRenderWindow::CaptureScreenshot(u32 res_scale, const QString& screenshot_path) {
+bool GRenderWindow::CaptureScreenshot(u32 res_scale, const QString& screenshot_path) {
+    const auto powered_on = system.KeepPoweredOn();
+    if (!powered_on) {
+        return false;
+    }
     auto& renderer = system.GPU().Renderer();
     if (res_scale == 0) {
         res_scale = renderer.GetResolutionScaleFactor();
@@ -785,15 +806,25 @@ void GRenderWindow::CaptureScreenshot(u32 res_scale, const QString& screenshot_p
         std::make_shared<QImage>(QSize(layout.width, layout.height), QImage::Format_RGB32);
     renderer.RequestScreenshot(
         image->bits(),
-        [image, screenshot_path](bool invert_y) {
+        [this, image, screenshot_path](bool invert_y) {
             const std::string std_screenshot_path = screenshot_path.toStdString();
             if (GetMirroredImage(*image, false, invert_y).save(screenshot_path)) {
                 LOG_INFO(Frontend, "Screenshot saved to \"{}\"", std_screenshot_path);
             } else {
                 LOG_ERROR(Frontend, "Failed to save screenshot to \"{}\"", std_screenshot_path);
+                // This is the emulation thread.
+                QMetaObject::invokeMethod(this, [this, screenshot_path] {
+                    Popups::Warning(
+                        this, tr("Screenshot not saved"),
+                        tr("The screenshot could not be saved as\n%1\n\nMake sure that the "
+                           "drive is not full and that files can be written to this folder, or "
+                           "choose another folder in the settings.")
+                            .arg(QDir::toNativeSeparators(screenshot_path)));
+                });
             }
         },
         layout);
+    return true;
 }
 
 void GRenderWindow::OnMinimalClientAreaChangeRequest(std::pair<u32, u32> minimal_size) {

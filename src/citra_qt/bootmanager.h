@@ -161,7 +161,8 @@ public:
     /// Destroy the previous run's child_widget which should also destroy the child_window
     void ReleaseRenderTarget();
 
-    void CaptureScreenshot(u32 res_scale, const QString& screenshot_path);
+    /// Fusion3DS: returns false if it has to be asked again, because a save state is being loaded.
+    bool CaptureScreenshot(u32 res_scale, const QString& screenshot_path);
 
     std::pair<u32, u32> ScaleTouch(const QPointF pos) const;
 

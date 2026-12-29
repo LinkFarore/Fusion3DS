@@ -169,7 +169,9 @@ RasterizerOpenGL::RasterizerOpenGL(Memory::MemorySystem& memory, Pica::PicaCore&
 
     glEnable(GL_BLEND);
 
-    glEnable(GL_MULTISAMPLE);
+    if (!driver.IsOpenGLES()) {
+        glEnable(GL_MULTISAMPLE); // OpenGL ES does not know it, there it is always on
+    }
     glEnable(GL_SAMPLE_SHADING);
     glMinSampleShading(1.0f);
 }

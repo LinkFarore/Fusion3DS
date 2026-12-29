@@ -2,6 +2,7 @@ add_executable(tests
     common/bit_field.cpp
     common/file_util.cpp
     common/param_package.cpp
+    common/play_time_manager.cpp
     common/settings.cpp
     common/slot_vector.cpp
     core/arm/fastinterp_cache.cpp
@@ -9,12 +10,22 @@ add_executable(tests
     core/file_sys/path_parser.cpp
     core/file_sys/state_paths.cpp
     core/hle/kernel/hle_ipc.cpp
+    core/hle/kernel/new_3ds_speed.cpp
     core/memory/memory.cpp
     core/memory/vm_manager.cpp
+    core/savestate.cpp
+    fusion/import_folder.cpp
     fusion/launcher_arrangement.cpp
     fusion/launcher_files.cpp
     fusion/news.cpp
     fusion/pack_files.cpp
+    fusion/picture_bench.cpp
+    fusion/picture_bench.h
+    fusion/picture_bench_gl.cpp
+    fusion/picture_bench_vk.cpp
+    fusion/picture_bench_window.h
+    fusion/screen_look.cpp
+    fusion/screen_look_drawing.cpp
     ../fusion/launcher/arrangement.cpp
     ../fusion/launcher/arrangement.h
     ../fusion/launcher/sound.h
@@ -32,6 +43,8 @@ add_executable(tests
     audio_core/decoder_tests.cpp
     audio_core/fast_forward.cpp
     video_core/custom_textures.cpp
+    video_core/opengl_es.cpp
+    video_core/pack_life.cpp
     video_core/pica_types.cpp
     video_core/readbacks.cpp
     video_core/shader.cpp
@@ -42,6 +55,15 @@ add_executable(tests
     audio_core/merryhime_3ds_audio/audio_test_biquad_filter.cpp
 )
 
+if (WIN32)
+    target_sources(tests PRIVATE
+        fusion/picture_bench_gl_win.cpp
+        fusion/picture_bench_vk_win.cpp
+        fusion/picture_bench_win.h
+    )
+    target_link_libraries(tests PRIVATE opengl32)
+endif()
+
 create_target_directory_groups(tests)
 
 if (BSD STREQUAL "NetBSD")
@@ -49,8 +71,17 @@ if (BSD STREQUAL "NetBSD")
     disable_pax_mprotect(tests)
 endif()
 
-target_link_libraries(tests PRIVATE citra_common citra_core video_core audio_core)
+target_link_libraries(tests PRIVATE citra_common citra_core video_core audio_core fusion_import)
 target_link_libraries(tests PRIVATE ${PLATFORM_LIBRARIES} catch2 json-headers lodepng nihstro-headers Threads::Threads)
+target_include_directories(tests PRIVATE $<TARGET_PROPERTY:video_core,BINARY_DIR>/host_shaders/include)
+
+if (ENABLE_VULKAN)
+    target_link_libraries(tests PRIVATE glslang glslang-default-resource-limits vulkan-headers vma)
+endif()
+
+if (ENABLE_OPENGL)
+    target_link_libraries(tests PRIVATE glad)
+endif()
 
 if (ENABLE_OPENGL)
     target_link_libraries(tests PRIVATE glad)

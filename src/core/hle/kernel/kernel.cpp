@@ -2,6 +2,7 @@
 // Licensed under GPLv3 or any later version
 // Refer to the LICENSE.txt file included.
 
+#include <algorithm>
 #include <boost/serialization/shared_ptr.hpp>
 #include <boost/serialization/unordered_map.hpp>
 #include <boost/serialization/vector.hpp>
@@ -186,14 +187,24 @@ void KernelSystem::SetRunning804MHz(bool enable) {
 
 void KernelSystem::UpdateCPUAndMemoryState(u64 title_id, MemoryMode memory_mode,
                                            New3dsHwCapabilities n3ds_hw_cap) {
-    if (Settings::values.is_new_3ds) {
-        SetRunning804MHz(n3ds_hw_cap.enable_804MHz_cpu);
-    }
-
     u32 tid_high = static_cast<u32>(title_id >> 32);
 
     constexpr u32 TID_HIGH_APPLET = 0x00040030;
     constexpr u32 TID_HIGH_SYSMODULE = 0x00040130;
+
+    // Fusion3DS: An applet that opens over an application leaves the speed as it is. Nothing would
+    // set it back when the applet closes.
+    const auto is_application = [&](u64 id) {
+        const u32 high = static_cast<u32>(id >> 32);
+        return high != TID_HIGH_APPLET && high != TID_HIGH_SYSMODULE;
+    };
+    if (Settings::values.is_new_3ds &&
+        (is_application(title_id) ||
+         std::ranges::none_of(process_list, [&](const std::shared_ptr<Process>& process) {
+             return is_application(process->codeset->program_id);
+         }))) {
+        SetRunning804MHz(n3ds_hw_cap.enable_804MHz_cpu);
+    }
 
     // PM only updates the reported memory for normal applications.
     // TODO(PabloMK7): Using the title ID is not correct, but close enough.

@@ -2,6 +2,7 @@
 // Licensed under GPLv3 or any later version
 // Refer to the LICENSE.txt file included.
 
+#include <atomic>
 #include <string_view>
 #include <utility>
 #include "audio_core/dsp_interface.h"
@@ -206,6 +207,24 @@ void LogSettings() {
     log_setting("Debugging_ToggleUniqueDataConsoleType",
                 values.toggle_unique_data_console_type.GetValue());
     log_setting("Debugging_EnableExceptionHandler", values.enable_exception_handler.GetValue());
+}
+
+static std::atomic_bool repeatable = false;
+
+void SetRepeatable(bool is_repeatable) {
+    repeatable = is_repeatable;
+    if (is_repeatable) {
+        LOG_INFO(Config,
+                 "A movie: what the game does in the background takes the same time always");
+    }
+}
+
+bool HasDeterministicAsyncOperations() {
+    return repeatable || values.deterministic_async_operations.GetValue();
+}
+
+bool HasAsyncFsOperations() {
+    return !repeatable && values.async_fs_operations.GetValue();
 }
 
 bool IsConfiguringGlobal() {

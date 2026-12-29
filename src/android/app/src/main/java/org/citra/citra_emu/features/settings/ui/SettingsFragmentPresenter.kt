@@ -44,6 +44,7 @@ import org.citra.citra_emu.features.settings.model.view.SubmenuSetting
 import org.citra.citra_emu.features.settings.model.view.SwitchSetting
 import org.citra.citra_emu.features.settings.utils.SettingsFile
 import org.citra.citra_emu.fragments.ResetSettingsDialogFragment
+import org.citra.citra_emu.fusion.ScreenLooks
 import org.citra.citra_emu.utils.BirthdayMonth
 import org.citra.citra_emu.utils.BuildUtil
 import org.citra.citra_emu.utils.GraphicsUtil
@@ -79,6 +80,10 @@ class SettingsFragmentPresenter(
     }
 
     private val isPerApp get() = !TextUtils.isEmpty(gameId)
+
+    /** The look of the screen when the list was made last, and the last one of the player's own. */
+    private var shownLook: String? = null
+    private var ownLook: String? = null
 
     private fun setSectionTitle(@StringRes sectionRes: Int) {
         val section = settingsActivity.getString(sectionRes)
@@ -1096,6 +1101,7 @@ class SettingsFragmentPresenter(
                     BooleanSetting.SMOOTH_MODELS.defaultValue
                 )
             )
+            addScreenLook(this)
 
             add(HeaderSetting(R.string.stereoscopy))
             add(
@@ -1852,6 +1858,68 @@ class SettingsFragmentPresenter(
                 )
             )
         }
+    }
+
+    private fun addScreenLook(sl: ArrayList<SettingsItem>) {
+        val getLook = {
+            ScreenLooks.clean(editingSettings.get(StringSetting.SCREEN_LOOK)).ifEmpty { "off" }
+        }
+        val look = getLook()
+        if (shownLook != null && shownLook != look) {
+            // Both rows show the same setting, and only the one that was touched is drawn again
+            settingsAdapter.notifyDataSetChanged()
+        }
+        shownLook = look
+        val ready = ScreenLooks.ready.firstOrNull { it.text == look }
+        if (ready == null) {
+            ownLook = look
+        }
+        val description = if (look != "off" && ScreenLooks.driverFailed()) {
+            R.string.screen_look_driver_problem
+        } else {
+            ready?.description ?: R.string.screen_look_own_description
+        }
+        val names = ScreenLooks.ready.map { settingsActivity.getString(it.name) }.toMutableList()
+        val texts = ScreenLooks.ready.map { it.text }.toMutableList()
+        ownLook?.let {
+            names.add(settingsActivity.getString(R.string.screen_look_own))
+            texts.add(it)
+        }
+        sl.add(
+            StringSingleChoiceSetting(
+                editingSettings,
+                StringSetting.SCREEN_LOOK,
+                R.string.screen_look,
+                description,
+                names.toTypedArray(),
+                texts.toTypedArray(),
+                StringSetting.SCREEN_LOOK.key,
+                StringSetting.SCREEN_LOOK.defaultValue,
+                getValue = getLook
+            )
+        )
+        sl.add(
+            StringInputSetting(
+                editingSettings,
+                StringSetting.SCREEN_LOOK,
+                R.string.screen_look_text,
+                R.string.screen_look_text_description,
+                StringSetting.SCREEN_LOOK.key,
+                StringSetting.SCREEN_LOOK.defaultValue,
+                getValue = getLook,
+                setValue = {
+                    val pasted = ScreenLooks.clean(it)
+                    if (pasted.isNotEmpty()) {
+                        editingSettings.setBySettingsContext(StringSetting.SCREEN_LOOK, pasted)
+                    } else {
+                        fragmentView.showToastMessage(
+                            settingsActivity.getString(R.string.screen_look_text_none),
+                            false
+                        )
+                    }
+                }
+            )
+        )
     }
 
     private fun addNetworkSettings(sl: ArrayList<SettingsItem>) {

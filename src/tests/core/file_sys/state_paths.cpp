@@ -49,6 +49,13 @@ TEST_CASE("Save states know the user folder by its name only", "[core][file_sys]
     CHECK(state.find(card) == std::string::npos);
     CHECK(load(state) == "SDMCArchive: " + card);
 
+    // One in the user folder, and then the player chooses another one
+    FileUtil::UpdateUserPath(UserPath::UserDir, first);
+    FileUtil::UpdateUserPath(UserPath::SDMCDir, folder("first/sdmc"));
+    state = save(first + "sdmc/");
+    FileUtil::UpdateUserPath(UserPath::SDMCDir, second);
+    CHECK(load(state) == "SDMCArchive: " + second);
+
     // Any other folder stays what it is
     CHECK(load(save("/elsewhere/")) == "SDMCArchive: /elsewhere/");
 

@@ -89,6 +89,7 @@
     <addaction name="action_Connect_Artic"/>
     <addaction name="separator"/>
     <addaction name="action_Setup_System_Files"/>
+    <addaction name="action_Bring_Over"/>
     <addaction name="menu_Boot_Home_Menu"/>
     <addaction name="separator"/>
     <addaction name="menu_recent_files"/>
@@ -177,6 +178,7 @@
     <addaction name="action_Fullscreen"/>
     <addaction name="action_Single_Window_Mode"/>
     <addaction name="menu_Screen_Layout"/>
+    <addaction name="action_Screen_Look"/>
     <addaction name="separator"/>
     <addaction name="action_Display_Dock_Widget_Headers"/>
     <addaction name="action_Home_Screen"/>
@@ -275,6 +277,11 @@
   <action name="action_Setup_System_Files">
     <property name="text">
       <string>Set Up System Files...</string>
+    </property>
+  </action>
+  <action name="action_Bring_Over">
+    <property name="text">
+      <string>Bring over from Azahar...</string>
     </property>
   </action>
   <action name="action_Boot_Home_Menu_JPN">
@@ -415,6 +422,14 @@
    </property>
    <property name="text">
     <string>Display Dock Widget Headers</string>
+   </property>
+  </action>
+  <action name="action_Screen_Look">
+   <property name="enabled">
+    <bool>false</bool>
+   </property>
+   <property name="text">
+    <string>Screen look...</string>
    </property>
   </action>
   <action name="action_Home_Screen">

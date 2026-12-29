@@ -15,6 +15,22 @@ MICROPROFILE_DEFINE(Vulkan_Present, "Vulkan", "Swapchain Present", MP_RGB(66, 18
 
 namespace Vulkan {
 
+// Fusion3DS: how long a picture waits for an image of the window before it looks whether a newer
+// one is there, and how long the window is left alone when it had none.
+#ifdef ANDROID
+// Android writes a line into its log each time that it has none
+constexpr std::chrono::milliseconds WaitForImage{8};
+constexpr std::chrono::milliseconds RestAfterRefusal{4};
+#else
+constexpr std::chrono::milliseconds WaitForImage{1};
+constexpr std::chrono::milliseconds RestAfterRefusal{0};
+#endif
+
+static bool IsAboveNormalSpeed() {
+    const double frame_limit = Settings::GetFrameLimit();
+    return frame_limit > 100 || frame_limit == 0; // 0 = unthrottled
+}
+
 Swapchain::Swapchain(const Instance& instance_, u32 width, u32 height, vk::SurfaceKHR surface_,
                      bool low_refresh_rate)
     : instance{instance_}, surface{surface_} {
@@ -90,16 +106,38 @@ void Swapchain::Create(u32 width_, u32 height_, vk::SurfaceKHR surface_, bool lo
     RefreshSemaphores();
 }
 
-bool Swapchain::AcquireNextImage() {
+bool Swapchain::AcquireNextImage(const std::function<bool()>& is_replaced) {
+    is_left_out = false;
     if (needs_recreation) {
         return false;
     }
 
     MICROPROFILE_SCOPE(Vulkan_Acquire);
     const vk::Device device = instance.GetDevice();
-    const vk::Result result =
-        device.acquireNextImageKHR(swapchain, std::numeric_limits<u64>::max(),
-                                   image_acquired[frame_index], VK_NULL_HANDLE, &image_index);
+    // Above normal speed, even the modes that do not wait for the monitor can run out of images
+    const auto may_leave_out = [&] { return is_replaced && IsAboveNormalSpeed(); };
+    const auto leaves_out = [&] { return may_leave_out() && is_replaced(); };
+    vk::Result result{};
+    while (true) {
+        const bool is_old = leaves_out();
+        if (is_old && std::chrono::steady_clock::now() < next_ask) {
+            is_left_out = true;
+            return false;
+        }
+        const u64 timeout = is_old            ? 0
+                            : may_leave_out() ? std::chrono::nanoseconds{WaitForImage}.count()
+                                              : std::numeric_limits<u64>::max();
+        result = device.acquireNextImageKHR(swapchain, timeout, image_acquired[frame_index],
+                                            VK_NULL_HANDLE, &image_index);
+        if (result != vk::Result::eTimeout && result != vk::Result::eNotReady) {
+            break;
+        }
+        next_ask = std::chrono::steady_clock::now() + RestAfterRefusal;
+        if (is_old || leaves_out()) {
+            is_left_out = true;
+            return false;
+        }
+    }
 
     switch (result) {
     case vk::Result::eSuccess:
@@ -170,6 +208,12 @@ void Swapchain::FindPresentFormat() {
     UNREACHABLE_MSG("Unable to find required swapchain format!");
 }
 
+bool Swapchain::NeedsOtherPresentMode() const {
+    const bool use_vsync = Settings::values.use_vsync.GetValue();
+    return use_vsync != made_with_vsync ||
+           (use_vsync && !low_refresh_rate && IsAboveNormalSpeed() != made_above_normal);
+}
+
 void Swapchain::SetPresentMode() {
     std::vector<vk::PresentModeKHR> modes;
     try {
@@ -181,6 +225,9 @@ void Swapchain::SetPresentMode() {
     }
 
     const bool use_vsync = Settings::values.use_vsync.GetValue();
+    const bool is_above_normal = IsAboveNormalSpeed();
+    made_with_vsync = use_vsync;
+    made_above_normal = is_above_normal;
     const auto find_mode = [&modes](vk::PresentModeKHR requested) {
         const auto it =
             std::find_if(modes.begin(), modes.end(),
@@ -205,12 +252,9 @@ void Swapchain::SetPresentMode() {
         return;
     }
 
-    const auto frame_limit = Settings::GetFrameLimit();
-
     // If vsync is enabled attempt to use mailbox mode in case the user wants to speedup/slowdown
     // the game. If mailbox is not available use immediate and warn about it.
-    if (use_vsync &&
-        (frame_limit > 100 || frame_limit == 0 || low_refresh_rate)) { // 0 = unthrottled
+    if (use_vsync && (is_above_normal || low_refresh_rate)) {
         present_mode = has_mailbox ? vk::PresentModeKHR::eMailbox : vk::PresentModeKHR::eImmediate;
         if (!has_mailbox) {
             LOG_WARNING(
@@ -264,9 +308,12 @@ void Swapchain::Destroy() {
         device.destroySwapchainKHR(swapchain);
         swapchain = VK_NULL_HANDLE;
     }
-    for (u32 i = 0; i < image_count; i++) {
-        device.destroySemaphore(image_acquired[i]);
-        device.destroySemaphore(present_ready[i]);
+    // Fusion3DS: there are none if the last try to create the swapchain failed
+    for (const vk::Semaphore semaphore : image_acquired) {
+        device.destroySemaphore(semaphore);
+    }
+    for (const vk::Semaphore semaphore : present_ready) {
+        device.destroySemaphore(semaphore);
     }
     image_acquired.clear();
     present_ready.clear();

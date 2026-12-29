@@ -5,7 +5,7 @@
 """Makes the Windows download from a finished build.
 
     python tools/packaging/package-windows.py --build <build folder> --compiler <folder made by
-        pick-compiler.sh> --runtime <Microsoft.VC143.CRT folder of Visual Studio> --version 0.1.0-beta1
+        pick-compiler.sh> --runtime <Microsoft.VC143.CRT folder of Visual Studio> --version <version>
         --out <new folder>
 
 Only what is listed here is copied, so that nothing from a test ends up in the download. Writes

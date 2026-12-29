@@ -73,7 +73,7 @@ void Directory::Read(Kernel::HLERequestContext& ctx) {
             rb.Push(async_data->read);
             rb.PushMappedBuffer(*async_data->buffer);
         },
-        Settings::values.async_fs_operations.GetValue());
+        Settings::HasAsyncFsOperations());
 }
 
 void Directory::Close(Kernel::HLERequestContext& ctx) {
@@ -89,7 +89,7 @@ void Directory::Close(Kernel::HLERequestContext& ctx) {
             IPC::RequestBuilder rb(ctx, 1, 0);
             rb.Push(ResultSuccess);
         },
-        Settings::values.async_fs_operations.GetValue());
+        Settings::HasAsyncFsOperations());
 }
 
 } // namespace Service::FS

@@ -5,6 +5,7 @@
 #pragma once
 
 #include <chrono>
+#include <functional>
 #include <memory>
 #include <vector>
 #include <EGL/egl.h>
@@ -32,6 +33,9 @@ public:
     void MakeCurrent() override;
 
     void DoneCurrent() override;
+
+    /// In native.cpp, with the lock that surfaceChanged() and surfaceDestroyed() take.
+    bool WithSurface(const std::function<void()>& use) override;
 
     virtual void TryPresenting() {}
     virtual bool WaitForFrame(std::chrono::milliseconds timeout) {

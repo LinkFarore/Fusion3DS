@@ -15,6 +15,8 @@ add_library(citra_qt STATIC EXCLUDE_FROM_ALL
     applets/mii_selector.h
     applets/swkbd.cpp
     applets/swkbd.h
+    azahar_import.cpp
+    azahar_import.h
     bootmanager.cpp
     bootmanager.h
     compatibility_list.cpp
@@ -179,11 +181,11 @@ add_library(citra_qt STATIC EXCLUDE_FROM_ALL
     qt_image_interface.h
     recompile_dialog.cpp
     recompile_dialog.h
+    screen_look.cpp
+    screen_look.h
     setting_qkeys.h
     uisettings.cpp
     uisettings.h
-    user_data_migration.cpp
-    user_data_migration.h
     util/clickable_label.cpp
     util/clickable_label.h
     util/graphics_device_info.cpp
@@ -311,7 +313,7 @@ endif()
 
 create_target_directory_groups(citra_qt)
 
-target_link_libraries(citra_qt PRIVATE audio_core citra_common citra_core fusion_launcher input_common network video_core)
+target_link_libraries(citra_qt PRIVATE audio_core citra_common citra_core fusion_import fusion_launcher input_common network video_core)
 target_link_libraries(citra_qt PUBLIC Boost::boost Qt6::Widgets)
 target_link_libraries(citra_qt PRIVATE nihstro-headers Qt6::Multimedia Qt6::Concurrent)
 target_link_libraries(citra_qt PRIVATE ${PLATFORM_LIBRARIES} Threads::Threads)
@@ -385,4 +387,11 @@ endif()
 
 if (CITRA_USE_PRECOMPILED_HEADERS)
     target_precompile_headers(citra_qt PRIVATE precompiled_headers.h)
+endif()
+
+if (ENABLE_LAUNCHER_PREVIEW)
+    add_executable(fusion_look_preview ${PROJECT_SOURCE_DIR}/tools/look-preview/main.cpp)
+    target_link_libraries(fusion_look_preview PRIVATE citra_qt fusion_launcher citra_common
+                                                      citra_core Qt6::Widgets ${PLATFORM_LIBRARIES}
+                                                      Threads::Threads)
 endif()

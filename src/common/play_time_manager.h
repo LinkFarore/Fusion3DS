@@ -5,6 +5,7 @@
 #pragma once
 
 #include <map>
+#include <mutex>
 
 #include "common/common_funcs.h"
 #include "common/common_types.h"
@@ -30,11 +31,15 @@ public:
     void Start();
     void Stop();
 
+    void Save();
+    /// Reads the file again, after something else has written to it.
+    void Reload();
+
 private:
     void AutoTimestamp(std::stop_token stop_token);
-    void Save();
 
     PlayTimeDatabase database;
+    mutable std::mutex mutex; ///< The game list reads it on another thread
     u64 running_program_id;
     std::jthread play_time_thread;
 };

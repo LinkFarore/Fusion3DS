@@ -60,7 +60,8 @@ void QtMiiSelector::OpenDialog() {
     QtMiiSelectorDialog dialog(&parent, this);
     dialog.setWindowFlags(Qt::Dialog | Qt::CustomizeWindowHint | Qt::WindowTitleHint |
                           Qt::WindowSystemMenuHint | Qt::WindowCloseButtonHint);
-    dialog.setWindowModality(Qt::WindowModal);
+    // Also for the window of the game: closing it now would stop the game, which waits for this
+    dialog.setWindowModality(Qt::ApplicationModal);
     Popups::Exec(dialog);
 
     const auto index = dialog.combobox->currentIndex();

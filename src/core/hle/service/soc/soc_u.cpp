@@ -993,7 +993,7 @@ void SOC_U::Accept(Kernel::HLERequestContext& ctx) {
     async_data->pid = pid;
     async_data->socket_handle = socket_handle;
 
-    ctx.RunAsync(
+    ctx.RunNetworkAsync(
         [async_data](Kernel::HLERequestContext& ctx) {
             socklen_t addr_len = sizeof(async_data->addr);
             async_data->ret = static_cast<u32>(
@@ -1345,7 +1345,7 @@ void SOC_U::RecvFromOther(Kernel::HLERequestContext& ctx) {
 #endif
     async_data->is_blocking = needs_async;
 
-    ctx.RunAsync(
+    ctx.RunNetworkAsync(
         [async_data](Kernel::HLERequestContext& ctx) {
             sockaddr_storage src_addr;
             socklen_t src_addr_len = sizeof(src_addr);
@@ -1462,7 +1462,7 @@ void SOC_U::RecvFrom(Kernel::HLERequestContext& ctx) {
 #endif
     async_data->is_blocking = needs_async;
 
-    ctx.RunAsync(
+    ctx.RunNetworkAsync(
         [async_data](Kernel::HLERequestContext& ctx) {
             sockaddr_storage src_addr;
             socklen_t src_addr_len = sizeof(src_addr);
@@ -1583,7 +1583,7 @@ void SOC_U::Poll(Kernel::HLERequestContext& ctx) {
         return;
     }
 
-    ctx.RunAsync(
+    ctx.RunNetworkAsync(
         [async_data](Kernel::HLERequestContext& ctx) {
             async_data->ret =
                 ::poll(async_data->platform_pollfd.data(), async_data->nfds, async_data->timeout);
@@ -1838,7 +1838,7 @@ void SOC_U::Connect(Kernel::HLERequestContext& ctx) {
     async_data->input_addr = CTRSockAddr::ToPlatform(ctr_input_addr);
     async_data->socket_handle = socket_handle;
 
-    ctx.RunAsync(
+    ctx.RunNetworkAsync(
         [async_data](Kernel::HLERequestContext& ctx) {
             async_data->ret = ::connect(async_data->fd_info->socket_fd,
                                         reinterpret_cast<sockaddr*>(&async_data->input_addr.first),

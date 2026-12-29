@@ -101,7 +101,10 @@ class GameAdapter(
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): GameViewHolder {
         if (tileTheme != null) {
             val tile = CardTileBinding.inflate(LayoutInflater.from(parent.context), parent, false)
-            tile.root.setOnClickListener { onLongClick(it) }
+            tile.root.setOnClickListener {
+                // An encrypted or damaged file has no page. Starting it says what is wrong.
+                if ((it.tag as GameViewHolder).game.valid) onLongClick(it) else onClick(it)
+            }
             tile.root.setOnLongClickListener(this)
             return TileViewHolder(tile, tileTheme)
         }

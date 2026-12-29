@@ -242,7 +242,9 @@ class EmulationFragment :
             }
 
             override fun onDrawerStateChanged(newState: Int) {
-                // No op
+                if (newState != DrawerLayout.STATE_IDLE && !binding.drawerLayout.isOpen) {
+                    showGameEntries()
+                }
             }
         })
         binding.inGameMenu.menu.findItem(R.id.menu_lock_drawer).apply {
@@ -518,6 +520,22 @@ class EmulationFragment :
         binding.inGameMenu.menu.findItem(R.id.menu_emulation_pause)?.let { menuItem ->
             menuItem.setTitle(if (paused) R.string.resume_emulation else R.string.pause_emulation)
             menuItem.setIcon(if (paused) R.drawable.ic_play else R.drawable.ic_pause)
+        }
+    }
+
+    /**
+     * Fusion3DS: while a save state loads, nobody can say which game runs. If the screen is turned
+     * then, the new menu begins without these two, so it asks again when it opens.
+     */
+    private fun showGameEntries() {
+        val menu = binding.inGameMenu.menu
+        val saveStates = menu.findItem(R.id.menu_emulation_savestates)
+        if (!saveStates.isVisible) {
+            saveStates.isVisible = NativeLibrary.getSavestateInfo() != null
+        }
+        val gameSettings = menu.findItem(R.id.menu_application_settings)
+        if (!gameSettings.isVisible) {
+            gameSettings.isVisible = NativeLibrary.getRunningTitleId() != 0L
         }
     }
 
@@ -1778,14 +1796,18 @@ class EmulationFragment :
             } else {
                 surface = null
                 Log.debug("[EmulationFragment] Surface destroyed.")
+                // Fusion3DS: also after a stop, as the game may still be loading a save state. The
+                // next game may have handed over its own surface already.
+                if (surfaceOwner === this) {
+                    surfaceOwner = null
+                    NativeLibrary.surfaceDestroyed()
+                }
                 when (state) {
                     State.RUNNING -> {
-                        NativeLibrary.surfaceDestroyed()
                         state = State.PAUSED
                     }
 
                     State.PAUSED -> {
-                        NativeLibrary.surfaceDestroyed()
                         Log.warning("[EmulationFragment] Surface cleared while emulation paused.")
                     }
 
@@ -1797,6 +1819,7 @@ class EmulationFragment :
         }
 
         private fun runWithValidSurface() {
+            surfaceOwner = this
             NativeLibrary.surfaceChanged(surface!!)
             when (state) {
                 State.STOPPED -> {
@@ -1825,6 +1848,11 @@ class EmulationFragment :
             STOPPED,
             RUNNING,
             PAUSED
+        }
+
+        companion object {
+            /** Whose surface the native code has now. */
+            private var surfaceOwner: EmulationState? = null
         }
     }
 

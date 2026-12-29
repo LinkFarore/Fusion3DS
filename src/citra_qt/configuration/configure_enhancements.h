@@ -17,6 +17,10 @@ namespace ConfigurationShared {
 enum class CheckState;
 }
 
+namespace Fusion::Look {
+struct ScreenLook;
+}
+
 namespace Ui {
 class ConfigureEnhancements;
 }
@@ -40,6 +44,12 @@ public:
 private:
     void updateShaders(Settings::StereoRenderOption stereo_option);
     void updateTextureFilter(int index);
+
+    /// Fusion3DS: the look that is chosen here, which can be the one for all games.
+    Fusion::Look::ScreenLook ChosenScreenLook() const;
+    void DescribeScreenLook();
+    void AdjustScreenLook();
+    bool screen_look_chosen = false; ///< Also if it is the one that was selected before
 
     std::unique_ptr<Ui::ConfigureEnhancements> ui;
     ConfigurationShared::CheckState linear_filter;

@@ -249,6 +249,7 @@ if (ENABLE_QT)
         "firstStart"
         "setup_seen"
         "news_seen"
+        "azahar_import_pending"
         "pauseWhenInBackground"
         "muteWhenInBackground"
         "hideInactiveMouse"

@@ -43,6 +43,8 @@ bool IsKeyOfInput(const QKeySequence& key) {
            std::ranges::any_of(Settings::values.touch_from_button_maps[map].buttons, uses_key);
 }
 
+bool reset_on_exit = false;
+
 } // namespace
 
 QtConfig::QtConfig(const std::string& config_name, ConfigType config_type) : type{config_type} {
@@ -50,10 +52,25 @@ QtConfig::QtConfig(const std::string& config_name, ConfigType config_type) : typ
     Initialize(config_name);
 }
 
+QtConfig::QtConfig(ConfigType config_type)
+    : type{config_type}, global{config_type == ConfigType::GlobalConfig} {}
+
 QtConfig::~QtConfig() {
-    if (global) {
-        Save();
+    if (!global) {
+        return;
     }
+    if (reset_on_exit) {
+        qt_config.reset(); // It writes what is new
+        FileUtil::Delete(qt_config_loc);
+        FileUtil::DeleteDirRecursively(FileUtil::GetUserPath(FileUtil::UserPath::ConfigDir) +
+                                       "custom");
+        return;
+    }
+    Save();
+}
+
+void QtConfig::SetResetOnExit(bool reset) {
+    reset_on_exit = reset;
 }
 
 const std::array<int, Settings::NativeButton::NumButtons> QtConfig::default_buttons = {
@@ -102,8 +119,8 @@ const std::vector<UISettings::Shortcut> QtConfig::default_hotkeys{ {
      {QStringLiteral("Decrease Speed Limit"),     QStringLiteral("Main Window"), {QStringLiteral("-"),      QStringLiteral(""), Qt::ApplicationShortcut}},
      {QStringLiteral("Disable Turbo"),            QStringLiteral("Main Window"), {QStringLiteral(""),       QStringLiteral(""), Qt::ApplicationShortcut}},
      {QStringLiteral("Enable Turbo"),             QStringLiteral("Main Window"), {QStringLiteral(""),       QStringLiteral(""), Qt::ApplicationShortcut}},
-     {QStringLiteral("Exit Fusion3DS"),              QStringLiteral("Main Window"), {QStringLiteral("Ctrl+Q"), QStringLiteral(""), Qt::ApplicationShortcut}},
      {QStringLiteral("Exit Fullscreen"),          QStringLiteral("Main Window"), {QStringLiteral("Esc"),    QStringLiteral(""), Qt::ApplicationShortcut}},
+     {QStringLiteral("Exit Fusion3DS"),              QStringLiteral("Main Window"), {QStringLiteral("Ctrl+Q"), QStringLiteral(""), Qt::ApplicationShortcut}},
      {QStringLiteral("Fullscreen"),               QStringLiteral("Main Window"), {QStringLiteral("F11"),    QStringLiteral(""), Qt::ApplicationShortcut}},
      {QStringLiteral("Increase 3D Factor"),       QStringLiteral("Main Window"), {QStringLiteral("Ctrl++"), QStringLiteral(""), Qt::ApplicationShortcut}},
      {QStringLiteral("Increase Speed Limit"),     QStringLiteral("Main Window"), {QStringLiteral("+"),      QStringLiteral(""), Qt::ApplicationShortcut}},
@@ -115,6 +132,7 @@ const std::vector<UISettings::Shortcut> QtConfig::default_hotkeys{ {
      {QStringLiteral("Multiplayer Direct Connect to Room"),   QStringLiteral("Main Window"), {QStringLiteral("Ctrl+Shift"), QStringLiteral(""), Qt::ApplicationShortcut}},
      {QStringLiteral("Multiplayer Leave Room"),               QStringLiteral("Main Window"), {QStringLiteral("Ctrl+L"), QStringLiteral(""), Qt::ApplicationShortcut}},
      {QStringLiteral("Multiplayer Show Current Room"),        QStringLiteral("Main Window"), {QStringLiteral("Ctrl+R"), QStringLiteral(""), Qt::ApplicationShortcut}},
+     {QStringLiteral("Next Screen Look"),         QStringLiteral("Main Window"), {QStringLiteral(""),       QStringLiteral(""), Qt::ApplicationShortcut}},
      {QStringLiteral("Quick Load"),               QStringLiteral("Main Window"), {QStringLiteral(""),       QStringLiteral(""), Qt::ApplicationShortcut}},
      {QStringLiteral("Quick Save"),               QStringLiteral("Main Window"), {QStringLiteral(""),       QStringLiteral(""), Qt::ApplicationShortcut}},
      {QStringLiteral("Remove Amiibo"),            QStringLiteral("Main Window"), {QStringLiteral("F3"),     QStringLiteral(""), Qt::ApplicationShortcut}},
@@ -136,7 +154,7 @@ const std::vector<UISettings::Shortcut> QtConfig::default_hotkeys{ {
     } };
 // clang-format on
 
-void QtConfig::Initialize(const std::string& config_name) {
+void QtConfig::OpenFile(const std::string& config_name) {
     const std::string fs_config_loc = FileUtil::GetUserPath(FileUtil::UserPath::ConfigDir);
     const std::string config_file = fmt::format("{}.ini", config_name);
 
@@ -152,6 +170,10 @@ void QtConfig::Initialize(const std::string& config_name) {
     FileUtil::CreateFullPath(qt_config_loc);
     qt_config =
         std::make_unique<QSettings>(QString::fromStdString(qt_config_loc), QSettings::IniFormat);
+}
+
+void QtConfig::Initialize(const std::string& config_name) {
+    OpenFile(config_name);
     Reload();
 }
 
@@ -549,9 +571,17 @@ void QtConfig::ReadDataStorageValues() {
     const std::string sdmc_dir =
         ReadSetting(Settings::QKeys::sdmc_directory, QStringLiteral("")).toString().toStdString();
 
+    missing_nand.clear();
+    missing_sdmc.clear();
     if (Settings::values.use_custom_storage) {
         FileUtil::UpdateUserPath(FileUtil::UserPath::NANDDir, nand_dir);
         FileUtil::UpdateUserPath(FileUtil::UserPath::SDMCDir, sdmc_dir);
+        if (!nand_dir.empty() && !FileUtil::IsDirectory(nand_dir)) {
+            missing_nand = nand_dir;
+        }
+        if (!sdmc_dir.empty() && !FileUtil::IsDirectory(sdmc_dir)) {
+            missing_sdmc = sdmc_dir;
+        }
     }
 
     qt_config->endGroup();
@@ -934,6 +964,7 @@ void QtConfig::ReadUIValues() {
         ReadBasicSetting(UISettings::values.save_state_warning);
         ReadBasicSetting(UISettings::values.first_start);
         ReadSeenValues();
+        ReadBasicSetting(UISettings::values.azahar_import_pending);
         ReadBasicSetting(UISettings::values.callout_flags);
         ReadBasicSetting(UISettings::values.show_console);
         ReadBasicSetting(UISettings::values.pause_when_in_background);
@@ -1194,11 +1225,17 @@ void QtConfig::SaveDataStorageValues() {
     WriteBasicSetting(Settings::values.use_custom_storage);
     WriteBasicSetting(Settings::values.compress_cia_installs);
     WriteBasicSetting(Settings::values.async_fs_operations);
-    WriteSetting(Settings::QKeys::nand_directory,
-                 QString::fromStdString(FileUtil::GetUserPath(FileUtil::UserPath::NANDDir)),
+    // A folder on a drive that is not there stays, unless the player has chosen another one.
+    // Otherwise the saves in it would seem to be gone for good after one start without the drive.
+    const auto folder = [](FileUtil::UserPath path, const std::string& missing) {
+        const std::string& used = FileUtil::GetUserPath(path);
+        const bool is_kept = Settings::values.use_custom_storage && !missing.empty() &&
+                             used == FileUtil::GetDefaultUserPath(path);
+        return QString::fromStdString(is_kept ? missing : used);
+    };
+    WriteSetting(Settings::QKeys::nand_directory, folder(FileUtil::UserPath::NANDDir, missing_nand),
                  QStringLiteral(""));
-    WriteSetting(Settings::QKeys::sdmc_directory,
-                 QString::fromStdString(FileUtil::GetUserPath(FileUtil::UserPath::SDMCDir)),
+    WriteSetting(Settings::QKeys::sdmc_directory, folder(FileUtil::UserPath::SDMCDir, missing_sdmc),
                  QStringLiteral(""));
 
     qt_config->endGroup();
@@ -1511,6 +1548,7 @@ void QtConfig::SaveUIValues() {
         WriteBasicSetting(UISettings::values.save_state_warning);
         WriteBasicSetting(UISettings::values.first_start);
         SaveSeenValues();
+        WriteBasicSetting(UISettings::values.azahar_import_pending);
         WriteBasicSetting(UISettings::values.callout_flags);
         WriteBasicSetting(UISettings::values.show_console);
         WriteBasicSetting(UISettings::values.pause_when_in_background);
@@ -1620,4 +1658,35 @@ void QtConfig::Reload() {
 
 void QtConfig::Save() {
     SaveValues();
+}
+
+bool QtConfig::SaveScreenLook() {
+    qt_config->beginGroup(QStringLiteral("Renderer"));
+    WriteGlobalSetting(Settings::values.screen_look);
+    qt_config->endGroup();
+    qt_config->sync();
+    return qt_config->status() == QSettings::NoError;
+}
+
+bool QtConfig::SaveScreenLookOfGame(const std::string& config_name) {
+    QtConfig config{ConfigType::PerGameConfig};
+    config.OpenFile(config_name);
+    return config.SaveScreenLook();
+}
+
+void QtConfig::ChangeFile(const std::function<void()>& change) {
+    Save();
+    qt_config->sync();
+    change();
+    qt_config->sync(); // Reads what is new in the file
+
+    // Reading only adds to these
+    Settings::values.input_profiles.clear();
+    Settings::values.touch_from_button_maps.clear();
+    Settings::values.lle_modules.clear();
+    UISettings::values.game_dirs.clear();
+    UISettings::values.favorited_ids.clear();
+    UISettings::values.shortcuts.clear();
+    Reload();
+    qt_config->sync();
 }

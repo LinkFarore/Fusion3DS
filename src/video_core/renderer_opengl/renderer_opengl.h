@@ -8,8 +8,10 @@
 #include "video_core/renderer_base.h"
 #include "video_core/renderer_opengl/frame_dumper_opengl.h"
 #include "video_core/renderer_opengl/gl_driver.h"
+#include "video_core/renderer_opengl/gl_present_timer.h"
 #include "video_core/renderer_opengl/gl_rasterizer.h"
 #include "video_core/renderer_opengl/gl_resource_manager.h"
+#include "video_core/renderer_opengl/gl_screen_look.h"
 #include "video_core/renderer_opengl/gl_state.h"
 
 namespace Layout {
@@ -50,6 +52,7 @@ public:
     }
 
     void SwapBuffers() override;
+    bool Redraw() override;
     void TryPresent(int timeout_ms, bool is_secondary) override;
     void PrepareVideoDumping() override;
     void CleanupVideoDumping() override;
@@ -66,6 +69,7 @@ private:
                                      const Pica::FramebufferConfig& framebuffer,
                                      const Pica::ColorFill& color_fill);
     void DrawScreens(const Layout::FramebufferLayout& layout, bool flipped);
+    bool PrepareLook(const Layout::FramebufferLayout& layout);
     void ApplySecondLayerOpacity(float opacity = 1.0f);
     void ResetSecondLayerOpacity();
     void DrawBottomScreen(const Layout::FramebufferLayout& layout,
@@ -111,6 +115,11 @@ private:
     // Shader attribute input indices
     GLuint attrib_position;
     GLuint attrib_tex_coord;
+
+    PresentTimer present_timer; ///< Fusion3DS
+    LookDrawer look_drawer;     ///< Fusion3DS
+    bool look_changed = false;  ///< In this refresh
+    bool draws_look = false;    ///< In the picture that is just being drawn
 
     FrameDumperOpenGL frame_dumper;
     GLsync previous_game_frame_fence{};

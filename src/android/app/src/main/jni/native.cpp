@@ -6,6 +6,7 @@
 #include <chrono>
 #include <codecvt>
 #include <thread>
+#include <utility>
 #include <dlfcn.h>
 
 #include <android/api-level.h>
@@ -47,6 +48,7 @@
 #include "core/loader/loader.h"
 #include "core/savestate.h"
 #include "core/system_titles.h"
+#include "fusion/gfx/screen_look.h"
 #include "jni/android_common/android_common.h"
 #include "jni/applets/mii_selector.h"
 #include "jni/applets/swkbd.h"
@@ -94,6 +96,9 @@ enum class CompressionStatus : jint {
 std::shared_ptr<Common::DynamicLibrary> vulkan_library{};
 std::unique_ptr<EmuWindow_Android> window;
 std::unique_ptr<EmuWindow_Android> secondary_window;
+// Fusion3DS: held while one of the two pointers above changes, and while the UI thread hands over a
+// touch or a stop. A finger can still be on the screen when the game has ended.
+std::mutex window_mutex;
 
 std::unique_ptr<PlayTime::PlayTimeManager> play_time_manager;
 jlong ptm_current_title_id = std::numeric_limits<jlong>::max(); // Arbitrary default value
@@ -105,6 +110,13 @@ std::mutex paused_mutex;
 std::mutex running_mutex;
 std::condition_variable running_cv;
 
+// Fusion3DS: a menu chose another look while the game is paused. Guarded by paused_mutex.
+bool look_is_new = false;
+// Fusion3DS: the same, but there was nothing to draw on. Guarded by surface_mutex.
+bool look_waits_for_surface = false;
+// Fusion3DS: present_thread has to show a picture although the game is paused.
+std::atomic<bool> present_paused{false};
+
 // Guards the lifetime of s_surface/s_secondary_surface and the (re)creation of the
 // EmuWindow_Android and renderer objects that consume them. Android may destroy or replace the
 // Surface passed to us (on rotation, or if the fragment hosting the SurfaceView is torn
@@ -115,7 +127,7 @@ std::condition_variable running_cv;
 // due to the locking pattern used in RunCitra().
 std::recursive_mutex surface_mutex;
 
-// Signalled by surfaceChanged() whenever s_surface goes from null to non-null. Used by the
+// Signalled whenever s_surface or s_secondary_surface goes from null to non-null. Used by the
 // System::Init() callback to block the renderer (re)creation (initial boot or a
 // savestate load) until a surface actually exists, instead of giving
 // VideoCore a null ANativeWindow.
@@ -171,6 +183,29 @@ static void LoadDiskCacheProgress(VideoCore::LoadCallbackStage stage, int progre
 
 static Camera::NDK::Factory* g_ndk_factory{};
 
+bool EmuWindow_Android::WithSurface(const std::function<void()>& use) {
+    std::scoped_lock lock(surface_mutex);
+    if (!window_info.render_surface) {
+        return false;
+    }
+    use();
+    return true;
+}
+
+/// Fusion3DS: the old window is destroyed when the lock is free again.
+static void SetWindow(std::unique_ptr<EmuWindow_Android>& where,
+                      std::unique_ptr<EmuWindow_Android> new_window) {
+    std::scoped_lock lock{window_mutex};
+    where.swap(new_window);
+}
+
+/// Fusion3DS: wakes up the emulation thread after stop_run or pause_emulation has changed. With the
+/// lock, it cannot be between its look at them and its sleep.
+static void WakePaused() {
+    { std::scoped_lock lock{paused_mutex}; }
+    running_cv.notify_all();
+}
+
 static void PresentLoop(std::stop_token stop_token) {
     Common::SetCurrentThreadName("GLPresent");
     while (!stop_token.stop_requested()) {
@@ -178,7 +213,7 @@ static void PresentLoop(std::stop_token stop_token) {
             continue;
         }
         std::scoped_lock lock(surface_mutex);
-        if (stop_run || pause_emulation) {
+        if (stop_run || (pause_emulation && !present_paused.exchange(false))) {
             continue;
         }
         window->TryPresenting();
@@ -189,6 +224,37 @@ static void PresentLoop(std::stop_token stop_token) {
     window->DonePresenting();
     if (secondary_window) {
         secondary_window->DonePresenting();
+    }
+}
+
+/// Fusion3DS: wakes up the emulation thread of a paused game, so that it calls RedrawPaused.
+static void WakeForLook() {
+    {
+        std::scoped_lock lock{paused_mutex};
+        look_is_new = true;
+    }
+    running_cv.notify_all();
+}
+
+/// Fusion3DS: shows the picture of a paused game again if a menu chose another look. Only for the
+/// emulation thread.
+static void RedrawPaused() {
+    {
+        std::scoped_lock lock(surface_mutex);
+        if (!s_surface) {
+            // The app shows another page just now, such as the settings.
+            look_waits_for_surface = true;
+            return;
+        }
+    }
+    if (!Core::System::GetInstance().GPU().Renderer().Redraw()) {
+        return;
+    }
+    // With OpenGL this wakes up present_thread. It also takes over another surface.
+    present_paused = true;
+    window->PollEvents();
+    if (secondary_window) {
+        secondary_window->PollEvents();
     }
 }
 
@@ -214,10 +280,8 @@ static void TryShutdown() {
     system.Shutdown();
     system.EjectCartridge();
 
-    window.reset();
-    if (secondary_window) {
-        secondary_window.reset();
-    }
+    SetWindow(window, nullptr);
+    SetWindow(secondary_window, nullptr);
 
     InputManager::Shutdown();
     MicroProfileShutdown();
@@ -229,9 +293,13 @@ static bool CheckMicPermission() {
 }
 
 static void WaitForEmulationSurfaces(std::unique_lock<std::recursive_mutex>& surface_lock) {
+    const auto has_surface = [] { return s_surface != nullptr; };
+    surface_cv.wait(surface_lock, has_surface);
+    // Fusion3DS: when the app comes back to the front, both are on their way. The first one may go
+    // again meanwhile. Without the second one the game starts all the same.
     surface_cv.wait_for(surface_lock, std::chrono::seconds(2),
                         [] { return s_secondary_surface != nullptr; });
-    surface_cv.wait(surface_lock, [] { return s_surface != nullptr; });
+    surface_cv.wait(surface_lock, has_surface);
 }
 
 static Core::System::ResultStatus RunCitra(const std::string& filepath) {
@@ -276,9 +344,11 @@ static Core::System::ResultStatus RunCitra(const std::string& filepath) {
             // (initial boot) this never actually blocks, since surfaceChanged/surfaceDestroyed
             // cannot run concurrently here, this same thread still holds surface_lock above
             // for the whole boot sequence.
-            if (!s_surface) {
+            // Fusion3DS: the same for the second window, which goes together with the first one
+            // when the player leaves the app. stop_run is still set during the initial boot.
+            if (!s_surface || (!s_secondary_surface && !stop_run)) {
                 std::unique_lock<std::recursive_mutex> wait_lock(surface_mutex, std::adopt_lock);
-                surface_cv.wait(wait_lock, [] { return s_surface != nullptr; });
+                WaitForEmulationSurfaces(wait_lock);
                 wait_lock.release();
             }
         } else {
@@ -306,18 +376,19 @@ static Core::System::ResultStatus RunCitra(const std::string& filepath) {
     switch (Settings::GetWorkingGraphicsAPI()) {
 #ifdef ENABLE_OPENGL
     case Settings::GraphicsAPI::OpenGL:
-        window = std::make_unique<EmuWindow_Android_OpenGL>(system, s_surface, false);
+        SetWindow(window, std::make_unique<EmuWindow_Android_OpenGL>(system, s_surface, false));
         opengl_windows = true;
         shared_context = window->GetEGLContext();
-        secondary_window = std::make_unique<EmuWindow_Android_OpenGL>(system, s_secondary_surface,
-                                                                      true, shared_context);
+        SetWindow(secondary_window, std::make_unique<EmuWindow_Android_OpenGL>(
+                                        system, s_secondary_surface, true, shared_context));
         break;
 #endif
 #ifdef ENABLE_VULKAN
     case Settings::GraphicsAPI::Vulkan:
-        window = std::make_unique<EmuWindow_Android_Vulkan>(s_surface, vulkan_library, false);
-        secondary_window =
-            std::make_unique<EmuWindow_Android_Vulkan>(s_secondary_surface, vulkan_library, true);
+        SetWindow(window,
+                  std::make_unique<EmuWindow_Android_Vulkan>(s_surface, vulkan_library, false));
+        SetWindow(secondary_window, std::make_unique<EmuWindow_Android_Vulkan>(
+                                        s_secondary_surface, vulkan_library, true));
         break;
 #endif
     default:
@@ -325,16 +396,17 @@ static Core::System::ResultStatus RunCitra(const std::string& filepath) {
                      "Unknown or unsupported graphics API {}, falling back to available default",
                      Settings::GetWorkingGraphicsAPI());
 #ifdef ENABLE_OPENGL
-        window = std::make_unique<EmuWindow_Android_OpenGL>(system, s_surface, false);
+        SetWindow(window, std::make_unique<EmuWindow_Android_OpenGL>(system, s_surface, false));
         opengl_windows = true;
         shared_context = window->GetEGLContext();
-        secondary_window = std::make_unique<EmuWindow_Android_OpenGL>(system, s_secondary_surface,
-                                                                      true, shared_context);
+        SetWindow(secondary_window, std::make_unique<EmuWindow_Android_OpenGL>(
+                                        system, s_secondary_surface, true, shared_context));
 
 #elif ENABLE_VULKAN
-        window = std::make_unique<EmuWindow_Android_Vulkan>(s_surface, vulkan_library, false);
-        secondary_window =
-            std::make_unique<EmuWindow_Android_Vulkan>(s_secondary_surface, vulkan_library, true);
+        SetWindow(window,
+                  std::make_unique<EmuWindow_Android_Vulkan>(s_surface, vulkan_library, false));
+        SetWindow(secondary_window, std::make_unique<EmuWindow_Android_Vulkan>(
+                                        s_secondary_surface, vulkan_library, true));
 #else
         // TODO: Add a null renderer backend for this, perhaps.
 #error "At least one renderer must be enabled."
@@ -398,6 +470,8 @@ static Core::System::ResultStatus RunCitra(const std::string& filepath) {
 
     system.RegisterCoreLoopThreadId();
 
+    Fusion::Look::OnShow(&WakeForLook);
+
     // Start running emulation
     while (!stop_run) {
         if (!pause_emulation) {
@@ -428,7 +502,18 @@ static Core::System::ResultStatus RunCitra(const std::string& filepath) {
             Settings::values.volume = 0;
 
             std::unique_lock pause_lock{paused_mutex};
-            running_cv.wait(pause_lock, [] { return !pause_emulation || stop_run; });
+            const auto goes_on = [] { return !pause_emulation || stop_run; };
+            running_cv.wait(pause_lock, [&] { return goes_on() || look_is_new; });
+            while (!goes_on()) {
+                look_is_new = false;
+                pause_lock.unlock();
+                RedrawPaused();
+                pause_lock.lock();
+                running_cv.wait(pause_lock, [&] { return goes_on() || look_is_new; });
+            }
+            // Fusion3DS: PollEvents takes surface_mutex. surfaceChanged holds that one first.
+            pause_lock.unlock();
+            present_paused = false;
             window->PollEvents();
         }
     }
@@ -500,8 +585,11 @@ void Java_org_citra_citra_1emu_NativeLibrary_surfaceChanged(JNIEnv* env,
     }
 
     auto& system = Core::System::GetInstance();
-    if (notify && system.IsPoweredOn()) {
+    if (const auto powered_on = system.KeepPoweredOn(); notify && powered_on) {
         system.GPU().Renderer().NotifySurfaceChanged(false);
+    }
+    if (std::exchange(look_waits_for_surface, false)) {
+        WakeForLook();
     }
 
     LOG_INFO(Frontend, "Surface changed");
@@ -538,7 +626,7 @@ void Java_org_citra_citra_1emu_NativeLibrary_secondarySurfaceChanged(JNIEnv* env
                     "Second Window does not exist in native.cpp but surface changed. Ignoring.");
     }
 
-    if (notify && system.IsPoweredOn()) {
+    if (const auto powered_on = system.KeepPoweredOn(); notify && powered_on) {
         system.GPU().Renderer().NotifySurfaceChanged(true);
     }
 
@@ -552,6 +640,10 @@ void Java_org_citra_citra_1emu_NativeLibrary_secondarySurfaceDestroyed(
     if (s_secondary_surface != nullptr) {
         ANativeWindow_release(s_secondary_surface);
         s_secondary_surface = nullptr;
+        // Fusion3DS: a renderer that is made now, for a save state, must not use it any more
+        if (secondary_window) {
+            secondary_window->OnSurfaceChanged(nullptr);
+        }
     }
 
     LOG_INFO(Frontend, "Secondary Surface Destroyed");
@@ -588,7 +680,7 @@ void Java_org_citra_citra_1emu_NativeLibrary_updateFramebuffer([[maybe_unused]] 
                                                                [[maybe_unused]] jobject obj,
                                                                jboolean is_portrait_mode) {
     auto& system = Core::System::GetInstance();
-    if (system.IsPoweredOn()) {
+    if (const auto powered_on = system.KeepPoweredOn()) {
         system.GPU().Renderer().UpdateCurrentFramebufferLayout(is_portrait_mode);
     }
 }
@@ -598,7 +690,7 @@ void Java_org_citra_citra_1emu_NativeLibrary_swapScreens([[maybe_unused]] JNIEnv
                                                          jboolean swap_screens, jint rotation) {
     Settings::values.swap_screen = swap_screens;
     auto& system = Core::System::GetInstance();
-    if (system.IsPoweredOn()) {
+    if (const auto powered_on = system.KeepPoweredOn()) {
         system.GPU().Renderer().UpdateCurrentFramebufferLayout(AndroidUtils::IsPortraitMode());
     }
     InputManager::screen_rotation = rotation;
@@ -847,7 +939,7 @@ jboolean JNICALL Java_org_citra_citra_1emu_utils_GpuDriverHelper_isAdrenoGpu(JNI
 void Java_org_citra_citra_1emu_NativeLibrary_unPauseEmulation([[maybe_unused]] JNIEnv* env,
                                                               [[maybe_unused]] jobject obj) {
     pause_emulation = false;
-    running_cv.notify_all();
+    WakePaused();
     auto* handler = InputManager::NDKMotionHandler();
     if (handler) {
         handler->EnableSensors();
@@ -870,13 +962,16 @@ void Java_org_citra_citra_1emu_NativeLibrary_stopEmulation([[maybe_unused]] JNIE
         return;
     }
     pause_emulation = false;
-    if (window) {
-        window->StopPresenting();
+    {
+        std::scoped_lock lock{window_mutex};
+        if (window) {
+            window->StopPresenting();
+        }
+        if (secondary_window) {
+            secondary_window->StopPresenting();
+        }
     }
-    if (secondary_window) {
-        secondary_window->StopPresenting();
-    }
-    running_cv.notify_all();
+    WakePaused();
 }
 
 jboolean Java_org_citra_citra_1emu_NativeLibrary_isRunning([[maybe_unused]] JNIEnv* env,
@@ -902,10 +997,14 @@ jboolean Java_org_citra_citra_1emu_NativeLibrary_onGamePadEvent([[maybe_unused]]
                                                                 [[maybe_unused]] jstring j_device,
                                                                 jint j_button, jint action) {
     bool consumed{};
+    auto* const handler = InputManager::ButtonHandler();
+    if (!handler) {
+        return static_cast<jboolean>(false);
+    }
     if (action) {
-        consumed = InputManager::ButtonHandler()->PressKey(j_button);
+        consumed = handler->PressKey(j_button);
     } else {
-        consumed = InputManager::ButtonHandler()->ReleaseKey(j_button);
+        consumed = handler->ReleaseKey(j_button);
     }
 
     return static_cast<jboolean>(consumed);
@@ -927,34 +1026,41 @@ jboolean Java_org_citra_citra_1emu_NativeLibrary_onGamePadMoveEvent(
         x /= r;
         y /= r;
     }
-    return static_cast<jboolean>(InputManager::AnalogHandler()->MoveJoystick(axis, x, y));
+    auto* const handler = InputManager::AnalogHandler();
+    return static_cast<jboolean>(handler && handler->MoveJoystick(axis, x, y));
 }
 
 jboolean Java_org_citra_citra_1emu_NativeLibrary_onGamePadAxisEvent(
     [[maybe_unused]] JNIEnv* env, [[maybe_unused]] jobject obj, [[maybe_unused]] jstring j_device,
     jint axis_id, jfloat axis_val) {
-    return static_cast<jboolean>(
-        InputManager::ButtonHandler()->AnalogButtonEvent(axis_id, axis_val));
+    auto* const handler = InputManager::ButtonHandler();
+    return static_cast<jboolean>(handler && handler->AnalogButtonEvent(axis_id, axis_val));
 }
 
 jboolean Java_org_citra_citra_1emu_NativeLibrary_onTouchEvent([[maybe_unused]] JNIEnv* env,
                                                               [[maybe_unused]] jobject obj,
                                                               jfloat x, jfloat y,
                                                               jboolean pressed) {
+    std::scoped_lock lock{window_mutex};
     return static_cast<jboolean>(
+        window &&
         window->OnTouchEvent(static_cast<int>(x + 0.5), static_cast<int>(y + 0.5), pressed));
 }
 
 void Java_org_citra_citra_1emu_NativeLibrary_onTouchMoved([[maybe_unused]] JNIEnv* env,
                                                           [[maybe_unused]] jobject obj, jfloat x,
                                                           jfloat y) {
-    window->OnTouchMoved((int)x, (int)y);
+    std::scoped_lock lock{window_mutex};
+    if (window) {
+        window->OnTouchMoved((int)x, (int)y);
+    }
 }
 
 jboolean Java_org_citra_citra_1emu_NativeLibrary_onSecondaryTouchEvent([[maybe_unused]] JNIEnv* env,
                                                                        [[maybe_unused]] jobject obj,
                                                                        jfloat x, jfloat y,
                                                                        jboolean pressed) {
+    std::scoped_lock lock{window_mutex};
     if (!secondary_window) {
         return JNI_FALSE;
     }
@@ -965,6 +1071,7 @@ jboolean Java_org_citra_citra_1emu_NativeLibrary_onSecondaryTouchEvent([[maybe_u
 void Java_org_citra_citra_1emu_NativeLibrary_onSecondaryTouchMoved([[maybe_unused]] JNIEnv* env,
                                                                    [[maybe_unused]] jobject obj,
                                                                    jfloat x, jfloat y) {
+    std::scoped_lock lock{window_mutex};
     if (secondary_window) {
         secondary_window->OnTouchMoved((int)x, (int)y);
     }
@@ -1063,7 +1170,7 @@ void Java_org_citra_citra_1emu_NativeLibrary_run__Ljava_lang_String_2(JNIEnv* en
 
     if (!stop_run) {
         stop_run = true;
-        running_cv.notify_all();
+        WakePaused();
     }
 
     const Core::System::ResultStatus result{RunCitra(path)};
@@ -1251,8 +1358,8 @@ void Java_org_citra_citra_1emu_NativeLibrary_loadState([[maybe_unused]] JNIEnv* 
 
 void Java_org_citra_citra_1emu_NativeLibrary_logDeviceInfo([[maybe_unused]] JNIEnv* env,
                                                            [[maybe_unused]] jobject obj) {
-    LOG_INFO(Frontend, "Fusion3DS Version: {} | {}-{}", Common::g_build_fullname, Common::g_scm_branch,
-             Common::g_scm_desc);
+    LOG_INFO(Frontend, "Fusion3DS Version: {} | {}-{}", Common::g_build_fullname,
+             Common::g_scm_branch, Common::g_scm_desc);
     LOG_INFO(Frontend, "Host CPU: {}", Common::GetCPUCaps().cpu_string);
     // There is no decent way to get the OS version, so we log the API level instead.
     LOG_INFO(Frontend, "Host OS: Android API level {}", android_get_device_api_level());

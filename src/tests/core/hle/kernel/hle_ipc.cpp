@@ -2,7 +2,10 @@
 // Licensed under GPLv2 or any later version
 // Refer to the misc/licenses/gplv2.txt file included.
 
+#include <future>
+#include <thread>
 #include <catch2/catch_test_macros.hpp>
+#include "common/settings.h"
 #include "core/core.h"
 #include "core/core_timing.h"
 #include "core/hle/ipc.h"
@@ -12,6 +15,7 @@
 #include "core/hle/kernel/hle_ipc.h"
 #include "core/hle/kernel/process.h"
 #include "core/hle/kernel/server_session.h"
+#include "core/hle/kernel/thread.h"
 
 namespace Kernel {
 
@@ -396,6 +400,53 @@ TEST_CASE("HLERequestContext::WriteToOutgoingCommandBuffer", "[core][kernel]") {
         REQUIRE(process->vm_manager.UnmapRange(
                     target_address, static_cast<u32>(output_buffer.GetSize())) == ResultSuccess);
     }
+}
+
+TEST_CASE("With a movie, a game waits for files but not for the network", "[core][kernel]") {
+    Core::Timing timing(1, 100);
+    Core::System system;
+    Memory::MemorySystem memory{system};
+    Kernel::KernelSystem kernel(memory, timing, [] {}, Kernel::MemoryMode::NewProd, 1);
+
+    const auto runs_beside = [&](bool is_network) {
+        auto [server, client] = kernel.CreateSessionPair();
+        auto thread = std::make_shared<Thread>(kernel, 0);
+        thread->status = ThreadStatus::Running;
+        auto context = std::make_shared<HLERequestContext>(kernel, std::move(server), thread);
+        std::promise<std::thread::id> runner;
+        const auto section = [&runner](HLERequestContext&) {
+            runner.set_value(std::this_thread::get_id());
+            return s64{0};
+        };
+        const auto result = [](HLERequestContext&) {};
+        if (is_network) {
+            context->RunNetworkAsync(section, result);
+        } else {
+            context->RunAsync(section, result);
+        }
+        const bool is_beside = runner.get_future().get() != std::this_thread::get_id();
+        CHECK((thread->status == ThreadStatus::WaitHleEvent) == is_beside);
+        for (auto& object : thread->wait_objects) {
+            object->RemoveWaitingThread(thread.get());
+        }
+        thread->wait_objects.clear();
+        thread->wakeup_callback.reset(); // Waits for the other thread
+        return is_beside;
+    };
+
+    CHECK(runs_beside(false));
+    CHECK(runs_beside(true));
+
+    Settings::SetRepeatable(true);
+    CHECK_FALSE(runs_beside(false));
+    // Another thread of the game may have to end the wait
+    CHECK(runs_beside(true));
+    Settings::SetRepeatable(false);
+
+    Settings::values.deterministic_async_operations = true;
+    CHECK_FALSE(runs_beside(false));
+    CHECK_FALSE(runs_beside(true));
+    Settings::values.deterministic_async_operations = false;
 }
 
 } // namespace Kernel

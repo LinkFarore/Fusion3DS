@@ -2,10 +2,13 @@
 // Licensed under GPLv3 or any later version
 // Refer to the LICENSE.txt file included.
 
+#include <utility>
 #include <QColorDialog>
 #include <QListView>
 #include "citra_qt/configuration/configuration_shared.h"
 #include "citra_qt/configuration/configure_enhancements.h"
+#include "citra_qt/popups.h"
+#include "citra_qt/screen_look.h"
 #include "common/settings.h"
 #include "ui_configure_enhancements.h"
 #ifdef ENABLE_OPENGL
@@ -15,6 +18,7 @@
 ConfigureEnhancements::ConfigureEnhancements(QWidget* parent)
     : QWidget(parent), ui(std::make_unique<Ui::ConfigureEnhancements>()) {
     ui->setupUi(this);
+    ScreenLooks::Fill(*ui->screen_look_combobox);
 
     SetupPerGameUI();
     SetConfiguration();
@@ -24,6 +28,15 @@ ConfigureEnhancements::ConfigureEnhancements(QWidget* parent)
     ui->resolution_factor_combobox->setEnabled(hardware_graphics);
     ui->antialiasing_combobox->setEnabled(hardware_graphics);
     UpdateShaderVisibility(graphics_api);
+    ui->screen_look_combobox->setEnabled(hardware_graphics);
+    ui->screen_look_adjust->setEnabled(hardware_graphics);
+
+    connect(ui->screen_look_combobox, &QComboBox::currentIndexChanged, this,
+            &ConfigureEnhancements::DescribeScreenLook);
+    connect(ui->screen_look_combobox, &QComboBox::activated, this,
+            [this] { screen_look_chosen = true; });
+    connect(ui->screen_look_adjust, &QPushButton::clicked, this,
+            &ConfigureEnhancements::AdjustScreenLook);
 
     // TODO(wunk): MSAA requires GPU capabilities to be understood at config-time before the backend
     // has actually been created. Disable all UI MSAA options until this feature is available.
@@ -84,6 +97,12 @@ void ConfigureEnhancements::SetConfiguration() {
                                           !Settings::values.sun_shadows.UsingGlobal());
         ConfigurationShared::SetHighlight(ui->widget_texture_filter,
                                           !Settings::values.texture_filter.UsingGlobal());
+        const auto& screen_look = Settings::values.screen_look;
+        ScreenLooks::Select(*ui->screen_look_combobox, Fusion::Look::Parse(screen_look.GetValue()));
+        if (screen_look.UsingGlobal()) {
+            ui->screen_look_combobox->setCurrentIndex(ConfigurationShared::USE_GLOBAL_INDEX);
+        }
+        ConfigurationShared::SetHighlight(ui->widget_screen_look, !screen_look.UsingGlobal());
     } else {
         ui->resolution_factor_combobox->setCurrentIndex(
             Settings::values.resolution_factor.GetValue());
@@ -99,7 +118,10 @@ void ConfigureEnhancements::SetConfiguration() {
             static_cast<int>(Settings::values.sun_shadows.GetValue()));
         ui->texture_filter_combobox->setCurrentIndex(
             static_cast<int>(Settings::values.texture_filter.GetValue()));
+        ScreenLooks::Select(*ui->screen_look_combobox,
+                            Fusion::Look::Parse(Settings::values.screen_look.GetValue()));
     }
+    DescribeScreenLook();
 
     ui->render_3d_combobox->setCurrentIndex(
         static_cast<int>(Settings::values.render_3d.GetValue()));
@@ -164,6 +186,29 @@ void ConfigureEnhancements::UpdateShaderVisibility(Settings::GraphicsAPI graphic
 
 void ConfigureEnhancements::RetranslateUI() {
     ui->retranslateUi(this);
+    ScreenLooks::Retranslate(*ui->screen_look_combobox);
+    DescribeScreenLook();
+}
+
+Fusion::Look::ScreenLook ConfigureEnhancements::ChosenScreenLook() const {
+    return ScreenLooks::Selected(*ui->screen_look_combobox)
+        .value_or(Fusion::Look::Parse(Settings::values.screen_look.GetValue(true)));
+}
+
+void ConfigureEnhancements::DescribeScreenLook() {
+    ui->screen_look_description->setText(ScreenLooks::DescribeWithNeeds(ChosenScreenLook()));
+}
+
+void ConfigureEnhancements::AdjustScreenLook() {
+    ScreenLooks::Window window(ChosenScreenLook(), this);
+    if (Popups::Exec(window) != QDialog::Accepted) {
+        return;
+    }
+    ScreenLooks::Select(*ui->screen_look_combobox, window.GetLook());
+    screen_look_chosen = true;
+    if (!Settings::IsConfiguringGlobal()) {
+        ConfigurationShared::SetHighlight(ui->widget_screen_look, true);
+    }
 }
 
 void ConfigureEnhancements::ApplyConfiguration() {
@@ -192,7 +237,6 @@ void ConfigureEnhancements::ApplyConfiguration() {
             Settings::values.pp_shader_name = shader;
         }
     }
-    Settings::values.disable_right_eye_render = ui->disable_right_eye_render->isChecked();
 
     ConfigurationShared::ApplyPerGameSetting(&Settings::values.filter_mode,
                                              ui->toggle_linear_filter, linear_filter);
@@ -206,6 +250,12 @@ void ConfigureEnhancements::ApplyConfiguration() {
     ConfigurationShared::ApplyPerGameSetting(&Settings::values.rim_light, ui->rim_light_combobox);
     ConfigurationShared::ApplyPerGameSetting(&Settings::values.sun_shadows,
                                              ui->sun_shadows_combobox);
+    ConfigurationShared::ApplyPerGameSetting(
+        &Settings::values.screen_look, ui->screen_look_combobox,
+        [this](int) { return Fusion::Look::ToText(ChosenScreenLook()); });
+    if (std::exchange(screen_look_chosen, false)) {
+        Fusion::Look::EndTrial(); // The hotkey can have shown another one until now
+    }
     ConfigurationShared::ApplyPerGameSetting(&Settings::values.dump_textures,
                                              ui->toggle_dump_textures, dump_textures);
     ConfigurationShared::ApplyPerGameSetting(&Settings::values.custom_textures,
@@ -233,6 +283,7 @@ void ConfigureEnhancements::SetupPerGameUI() {
         ui->widget_ambient_occlusion->setEnabled(Settings::values.ambient_occlusion.UsingGlobal());
         ui->widget_rim_light->setEnabled(Settings::values.rim_light.UsingGlobal());
         ui->widget_sun_shadows->setEnabled(Settings::values.sun_shadows.UsingGlobal());
+        ui->widget_screen_look->setEnabled(Settings::values.screen_look.UsingGlobal());
         ui->toggle_linear_filter->setEnabled(Settings::values.filter_mode.UsingGlobal());
         ui->use_integer_scaling->setEnabled(Settings::values.use_integer_scaling.UsingGlobal());
         ui->toggle_dump_textures->setEnabled(Settings::values.dump_textures.UsingGlobal());
@@ -247,7 +298,9 @@ void ConfigureEnhancements::SetupPerGameUI() {
         return;
     }
 
+    // There is one choice for all games
     ui->render_3d_combobox->setEnabled(false);
+    ui->swap_eyes_3d->setEnabled(false);
     ui->factor_3d->setEnabled(false);
     ui->mono_rendering_eye->setEnabled(false);
 
@@ -299,4 +352,10 @@ void ConfigureEnhancements::SetupPerGameUI() {
     ConfigurationShared::SetColoredComboBox(
         ui->texture_filter_combobox, ui->widget_texture_filter,
         static_cast<int>(Settings::values.texture_filter.GetValue(true)));
+
+    // Its entries have no numbers. This one selects the look for all games
+    ScreenLooks::Select(*ui->screen_look_combobox,
+                        Fusion::Look::Parse(Settings::values.screen_look.GetValue(true)));
+    ConfigurationShared::SetColoredComboBox(ui->screen_look_combobox, ui->widget_screen_look,
+                                            ui->screen_look_combobox->currentIndex());
 }

@@ -485,7 +485,7 @@
     <string name="loader_error_applying_patches_description">A generic error occurred while applying a patch to the application. Please check the log for more details.</string>
     <string name="loader_error_patch_wrong_application">Failed to apply a patch because it is designed for a different application. Please make sure you are using the patches for the right application, region and version.</string>
     <string name="loader_error_encrypted">Your ROM is Encrypted</string>
-    <string name="loader_error_encrypted_description"><![CDATA[Fusion3DS does not support encrypted applications. Read the <a href="https://fusion3ds.app/help/">help page</a> for more information.]]></string>
+    <string name="loader_error_encrypted_description"><![CDATA[This file is still locked: it is encrypted, so Fusion3DS cannot play it.<br/><br/>Please dump it again from your own 3DS, without encryption. Our <a href="https://fusion3ds.app/help/">help page</a> tells you more.]]></string>
     <string name="loader_error_file_not_found">ROM file does not exist</string>
     <string name="no_game_present">No bootable game present!</string>
     <string name="invalid_rom">Invalid ROM</string>
@@ -759,7 +759,7 @@
     <string name="cia_install_success">\"%s\" has been installed successfully</string>
     <string name="cia_install_error_aborted">The installation of \"%s\" was aborted.\n Please see the log for more details</string>
     <string name="cia_install_error_invalid">\"%s\" is not a valid CIA</string>
-    <string name="cia_install_error_encrypted">\"%s\" must be decrypted before being used with Fusion3DS.\n A real 3DS is required</string>
+    <string name="cia_install_error_encrypted">\"%s\" is still locked: it is encrypted, so Fusion3DS cannot install it. Please dump it again from your own 3DS, without encryption.</string>
     <string name="cia_install_error_unknown">An unknown error occurred while installing \"%s\".\n Please see the log for more details</string>
 
     <!-- Memory Sizes -->
@@ -1180,6 +1180,28 @@
     <string name="sun_shadows_description">Things throw shadows on the ground and on each other. The shadows can fall another way than the light in the game\'s pictures. Needs hardware shaders.</string>
     <string name="smooth_models">Smooth Models</string>
     <string name="smooth_models_description">Rounds the outlines of models that are near. Uses more of the processor.</string>
+    <string name="screen_look">Screen look</string>
+    <string name="screen_look_description">Shows the finished picture with a pattern, such as the pixels of a handheld, or with other colors.</string>
+    <string name="screen_look_lcd">LCD grid</string>
+    <string name="screen_look_lcd_description">A soft grid between the console\'s own pixels, like on a handheld. It needs a large picture and fades out in a small one.</string>
+    <string name="screen_look_panel">3DS panel</string>
+    <string name="screen_look_panel_description">Red, green and blue lines in each pixel and colors close to a real 3DS screen. The lines need a very large picture and fade out in a smaller one.</string>
+    <string name="screen_look_colors">3DS colors</string>
+    <string name="screen_look_colors_description">Colors close to those of a real 3DS screen, without a pattern.</string>
+    <string name="screen_look_crt">CRT</string>
+    <string name="screen_look_crt_description">Like an old TV: scan lines, a soft glow and slightly curved glass. The lines need a large picture and fade out in a small one.</string>
+    <string name="screen_look_sharp">Sharp pixels</string>
+    <string name="screen_look_sharp_description">The console\'s own pixels with clean edges at any size.</string>
+    <string name="screen_look_vivid">Vivid</string>
+    <string name="screen_look_vivid_description">Stronger colors and a little more contrast.</string>
+    <string name="screen_look_mono">Black and white</string>
+    <string name="screen_look_mono_description">Only shades of gray, with a little more contrast.</string>
+    <string name="screen_look_own">Your own</string>
+    <string name="screen_look_own_description">Your own mix of a pattern, colors and sliders.</string>
+    <string name="screen_look_driver_problem">The graphics driver could not draw a look, so looks stay off until the game starts again. Another graphics API in the settings may help.</string>
+    <string name="screen_look_text">Screen look as text</string>
+    <string name="screen_look_text_description">Copy this text to send a look to others, or paste one here. The PC version has sliders to make your own.</string>
+    <string name="screen_look_text_none">There is no look in this text.</string>
     <string name="recompile">Recompile</string>
     <string name="recompile_again">Recompile Again</string>
     <string name="recompile_delete">Delete Recompiled Code</string>

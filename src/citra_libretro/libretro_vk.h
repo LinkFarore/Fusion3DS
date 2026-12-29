@@ -118,6 +118,10 @@ public:
     /// This is called to notify the rendering backend of a surface change
     void NotifySurfaceChanged();
 
+    // Fusion3DS: for Android's surfaces, which the libretro frontend looks after itself.
+    void TakeNewSurface() {}
+    void StopWaitingForSurface() {}
+
     [[nodiscard]] vk::RenderPass Renderpass() const noexcept {
         return present_renderpass;
     }

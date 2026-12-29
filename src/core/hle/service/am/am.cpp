@@ -1911,7 +1911,7 @@ std::string GetMediaTitlePath(Service::FS::MediaType media_type) {
 }
 
 void Module::ScanForTickets() {
-    if (Settings::values.deterministic_async_operations) {
+    if (Settings::HasDeterministicAsyncOperations()) {
         ScanForTicketsImpl();
     } else {
         scan_tickets_future = std::async([this]() {
@@ -1965,7 +1965,7 @@ void Module::ScanForTicketsImpl() {
 }
 
 void Module::ScanForTitles(Service::FS::MediaType media_type) {
-    if (Settings::values.deterministic_async_operations) {
+    if (Settings::HasDeterministicAsyncOperations()) {
         ScanForTitlesImpl(media_type);
     } else {
         scan_titles_future = std::async([this, media_type]() {
@@ -2050,7 +2050,7 @@ void Module::ScanForTitlesImpl(Service::FS::MediaType media_type) {
 }
 
 void Module::ScanForAllTitles() {
-    if (Settings::values.deterministic_async_operations) {
+    if (Settings::HasDeterministicAsyncOperations()) {
         ScanForTicketsImpl();
         ScanForTitlesImpl(Service::FS::MediaType::NAND);
         ScanForTitlesImpl(Service::FS::MediaType::SDMC);

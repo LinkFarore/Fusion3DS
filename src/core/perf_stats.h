@@ -138,6 +138,14 @@ public:
     /// first time something is on screen often waits for them.
     static std::atomic<u32> pipelines_made;
     static std::atomic<u64> pipeline_time_us;
+    /// Fusion3DS: adds how long the graphics card took to draw the console's screens once for the
+    /// window. Not all renderers can tell.
+    static void AddPresentTime(u64 nanoseconds) {
+        present_time_ns += nanoseconds;
+        ++presents_timed;
+    }
+    static std::atomic<u64> present_time_ns;
+    static std::atomic<u32> presents_timed;
 
 private:
     /// Fusion3DS: sums since the last line about the speed in the log
@@ -147,6 +155,8 @@ private:
         u32 system_frames = 0;
         u32 game_frames = 0;
         u32 slow_frames = 0;
+        u64 present_time_ns = 0;
+        u32 presents_timed = 0;
         u32 pipelines = 0;
         u64 pipeline_time_us = 0;
     };

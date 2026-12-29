@@ -302,8 +302,26 @@ public:
     template <typename AsyncFunctor, typename ResultFunctor>
     void RunAsync(AsyncFunctor async_section, ResultFunctor result_function,
                   bool really_async = true) {
+        RunAsyncOrWait(async_section, result_function,
+                       really_async && !Settings::HasDeterministicAsyncOperations());
+    }
 
-        if (!Settings::values.deterministic_async_operations && really_async) {
+    /**
+     * Fusion3DS: same as RunAsync, for what waits for the network. A movie does not make the
+     * emulator thread wait here: another thread of the game may have to end that wait, and what
+     * comes from the network is another thing each time anyway.
+     */
+    template <typename AsyncFunctor, typename ResultFunctor>
+    void RunNetworkAsync(AsyncFunctor async_section, ResultFunctor result_function,
+                         bool really_async = true) {
+        RunAsyncOrWait(async_section, result_function,
+                       really_async && !Settings::values.deterministic_async_operations.GetValue());
+    }
+
+private:
+    template <typename AsyncFunctor, typename ResultFunctor>
+    void RunAsyncOrWait(AsyncFunctor async_section, ResultFunctor result_function, bool is_async) {
+        if (is_async) {
             kernel.ReportAsyncState(true);
             this->SleepClientThread(
                 "RunAsync", std::chrono::nanoseconds(-1),
@@ -328,6 +346,7 @@ public:
         }
     }
 
+public:
     /**
      * Same as RunAsync, but runs the async operation on a specific thread worker provided by the
      * caller.
@@ -345,7 +364,7 @@ public:
     void RunOnThreadWorker(Common::ThreadWorker& worker, AsyncFunctor async_section,
                            ResultFunctor result_function, bool really_async = true) {
 
-        if (!Settings::values.deterministic_async_operations && really_async) {
+        if (!Settings::HasDeterministicAsyncOperations() && really_async) {
             kernel.ReportAsyncState(true);
 
             // We use packaged_task so we can retrieve a std::future to pass to AsyncWakeUpCallback

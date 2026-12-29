@@ -21,7 +21,6 @@ CALLS = re.compile(
 ALLOWED = {
     "src/fusion/launcher/popups.cpp": "the replacement itself",
     "src/fusion/launcher/sheet.cpp": "the replacement itself",
-    "src/citra_qt/user_data_migration.cpp": "asks before there is a main window",
     "src/citra_qt/debugger/": "windows for developers",
 }
 ALLOWED_LINES = {

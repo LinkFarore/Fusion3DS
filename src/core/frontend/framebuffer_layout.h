@@ -188,9 +188,12 @@ FramebufferLayout CustomFrameLayout(u32 width, u32 height, bool is_swapped,
  * Read from the current settings to determine which layout to use.
  * @param res_scale resolution scale factor
  * @param is_portrait_mode defaults to false
+ * @param keeps_scale Fusion3DS: whether the scale is also kept if the look that is shown has a
+ * pattern that needs more
  */
 FramebufferLayout FrameLayoutFromResolutionScale(u32 res_scale, bool is_secondary = false,
-                                                 bool is_portrait_mode = false);
+                                                 bool is_portrait_mode = false,
+                                                 bool keeps_scale = false);
 
 /**
  * Convenience method for transforming a frame layout when using Cardboard VR

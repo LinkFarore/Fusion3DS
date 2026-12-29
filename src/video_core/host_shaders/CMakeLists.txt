@@ -19,6 +19,8 @@ set(SHADER_FILES
     full_screen_triangle.vert
     ambient_occlusion.frag
     sun_shadows.frag
+    screen_look.frag
+    screen_shrink.frag
     opengl_present.frag
     opengl_present.vert
     opengl_present_anaglyph.frag

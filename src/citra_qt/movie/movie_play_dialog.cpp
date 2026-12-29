@@ -27,14 +27,17 @@ MoviePlayDialog::MoviePlayDialog(QWidget* parent, GameList* game_list_, const Co
     connect(ui->buttonBox, &QDialogButtonBox::accepted, this, &MoviePlayDialog::accept);
     connect(ui->buttonBox, &QDialogButtonBox::rejected, this, &MoviePlayDialog::reject);
 
+    QString note_text = tr("The movie only plays back right if the game's save data is as it was "
+                           "when the recording began.");
     if (system.IsPoweredOn()) {
-        QString note_text;
-        note_text = tr("Current running application will be stopped.");
+        note_text.append(QStringLiteral("<br>"));
+        note_text.append(tr("Current running application will be stopped."));
         if (system.Movie().GetPlayMode() == Core::Movie::PlayMode::Recording) {
             note_text.append(tr("<br>Current recording will be discarded."));
         }
-        ui->note2Label->setText(note_text);
     }
+    ui->note2Label->setWordWrap(true);
+    ui->note2Label->setText(note_text);
 }
 
 MoviePlayDialog::~MoviePlayDialog() = default;

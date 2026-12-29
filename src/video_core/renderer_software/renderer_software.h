@@ -4,6 +4,7 @@
 
 #pragma once
 
+#include <mutex>
 #include "video_core/renderer_base.h"
 #include "video_core/renderer_software/sw_rasterizer.h"
 
@@ -29,6 +30,11 @@ public:
         return &rasterizer;
     }
 
+    /// Fusion3DS: for a window, which reads the screens while the console goes on
+    [[nodiscard]] std::unique_lock<std::mutex> LockScreens() const {
+        return std::unique_lock{screens_mutex};
+    }
+
     [[nodiscard]] const ScreenInfo& Screen(VideoCore::ScreenId id) const noexcept {
         return screen_infos[static_cast<u32>(id)];
     }
@@ -45,6 +51,7 @@ private:
     Pica::PicaCore& pica;
     RasterizerSoftware rasterizer;
     std::array<ScreenInfo, 3> screen_infos{};
+    mutable std::mutex screens_mutex;
 };
 
 } // namespace SwRenderer

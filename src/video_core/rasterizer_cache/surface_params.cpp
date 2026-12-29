@@ -22,7 +22,13 @@ bool SurfaceParams::CanSubRect(const SurfaceParams& sub_surface) const {
            (sub_surface.addr - mipmap_offsets[level]) % BytesInPixels(is_tiled ? 64 : 1) == 0 &&
            (sub_surface.stride == (stride >> level) ||
             sub_surface.height <= (is_tiled ? 8u : 1u)) &&
-           GetSubRect(sub_surface).right <= stride;
+           IsInOneLevel(sub_surface);
+}
+
+bool SurfaceParams::IsInOneLevel(const SurfaceParams& sub_surface) const {
+    const u32 level = LevelOf(sub_surface.addr);
+    return GetSubRect(sub_surface).right <= (stride >> level) &&
+           sub_surface.LevelInterval(0).upper() <= LevelInterval(level).upper();
 }
 
 bool SurfaceParams::CanReinterpret(const SurfaceParams& other_surface) {
@@ -41,17 +47,18 @@ bool SurfaceParams::CanTexCopy(const SurfaceParams& texcopy_params) const {
         return false;
     }
 
-    if (texcopy_params.width != texcopy_params.stride) {
-        const u32 tile_stride = BytesInPixels(stride * (is_tiled ? 8 : 1));
-        return (texcopy_params.addr - addr) % BytesInPixels(is_tiled ? 64 : 1) == 0 &&
-               texcopy_params.width % BytesInPixels(is_tiled ? 64 : 1) == 0 &&
-               (texcopy_params.height == 1 || texcopy_params.stride == tile_stride) &&
-               ((texcopy_params.addr - addr) % tile_stride) + texcopy_params.width <= tile_stride;
-    }
-
     const u32 target_level = LevelOf(texcopy_params.addr);
     if ((LevelInterval(target_level) & copy_interval) != copy_interval) {
         return false;
+    }
+
+    if (texcopy_params.width != texcopy_params.stride) {
+        const u32 tile_stride = BytesInPixels((stride >> target_level) * (is_tiled ? 8 : 1));
+        const u32 offset = texcopy_params.addr - mipmap_offsets[target_level];
+        return offset % BytesInPixels(is_tiled ? 64 : 1) == 0 &&
+               texcopy_params.width % BytesInPixels(is_tiled ? 64 : 1) == 0 &&
+               (texcopy_params.height == 1 || texcopy_params.stride == tile_stride) &&
+               offset % tile_stride + texcopy_params.width <= tile_stride;
     }
 
     return FromInterval(copy_interval).GetInterval() == copy_interval;

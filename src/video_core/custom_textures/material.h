@@ -37,17 +37,20 @@ public:
     explicit CustomTexture(Frontend::ImageInterface& image_interface);
     ~CustomTexture();
 
-    void LoadFromDisk(bool flip_png);
+    /// Reads the file unless that is done, and returns whether the picture can be shown. One file
+    /// can belong to several materials. The first one adds its size to `loaded_size`
+    [[nodiscard]] bool LoadFromDisk(bool flip_png, u64& loaded_size);
 
     [[nodiscard]] bool IsParsed() const noexcept {
         return file_format != CustomFileFormat::None && !hashes.empty();
     }
 
+private:
+    /// Only while the mutex is held, as the data is there before the picture is finished
     [[nodiscard]] bool IsLoaded() const noexcept {
         return !data.empty();
     }
 
-private:
     bool LoadPNG(std::span<const u8> input);
 
     bool LoadDDS(std::span<const u8> input);

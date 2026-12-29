@@ -12,6 +12,15 @@
 static bool changes_pending = false;
 std::shared_ptr<Service::CFG::Module> cfg;
 
+/// Fusion3DS: when Android has ended the app and brings it back, a page can ask for these before it
+/// has called load.
+static Service::CFG::Module& Config() {
+    if (!cfg) {
+        cfg = Service::CFG::GetModule(Core::System::GetInstance());
+    }
+    return *cfg;
+}
+
 extern "C" {
 
 void Java_org_citra_citra_1emu_utils_SystemSaveGame_save([[maybe_unused]] JNIEnv* env,
@@ -30,31 +39,31 @@ void Java_org_citra_citra_1emu_utils_SystemSaveGame_load([[maybe_unused]] JNIEnv
 
 jboolean Java_org_citra_citra_1emu_utils_SystemSaveGame_getIsSystemSetupNeeded(
     [[maybe_unused]] JNIEnv* env, [[maybe_unused]] jobject obj) {
-    return cfg->IsSystemSetupNeeded();
+    return Config().IsSystemSetupNeeded();
 }
 
 void Java_org_citra_citra_1emu_utils_SystemSaveGame_setSystemSetupNeeded(
     [[maybe_unused]] JNIEnv* env, [[maybe_unused]] jobject obj, jboolean needed) {
-    cfg->SetSystemSetupNeeded(needed);
+    Config().SetSystemSetupNeeded(needed);
     changes_pending = true;
 }
 
 jstring Java_org_citra_citra_1emu_utils_SystemSaveGame_getUsername([[maybe_unused]] JNIEnv* env,
                                                                    [[maybe_unused]] jobject obj) {
-    return ToJString(env, Common::UTF16ToUTF8(cfg->GetUsername()));
+    return ToJString(env, Common::UTF16ToUTF8(Config().GetUsername()));
 }
 
 void Java_org_citra_citra_1emu_utils_SystemSaveGame_setUsername([[maybe_unused]] JNIEnv* env,
                                                                 [[maybe_unused]] jobject obj,
                                                                 jstring username) {
-    cfg->SetUsername(Common::UTF8ToUTF16(GetJString(env, username)));
+    Config().SetUsername(Common::UTF8ToUTF16(GetJString(env, username)));
     changes_pending = true;
 }
 
 jshortArray Java_org_citra_citra_1emu_utils_SystemSaveGame_getBirthday(
     [[maybe_unused]] JNIEnv* env, [[maybe_unused]] jobject obj) {
     jshortArray jbirthdayArray = env->NewShortArray(2);
-    auto birthday = cfg->GetBirthday();
+    auto birthday = Config().GetBirthday();
     jshort birthdayArray[2]{static_cast<jshort>(get<0>(birthday)),
                             static_cast<jshort>(get<1>(birthday))};
     env->SetShortArrayRegion(jbirthdayArray, 0, 2, birthdayArray);
@@ -64,43 +73,43 @@ jshortArray Java_org_citra_citra_1emu_utils_SystemSaveGame_getBirthday(
 void Java_org_citra_citra_1emu_utils_SystemSaveGame_setBirthday([[maybe_unused]] JNIEnv* env,
                                                                 [[maybe_unused]] jobject obj,
                                                                 jshort jmonth, jshort jday) {
-    cfg->SetBirthday(static_cast<u8>(jmonth), static_cast<u8>(jday));
+    Config().SetBirthday(static_cast<u8>(jmonth), static_cast<u8>(jday));
     changes_pending = true;
 }
 
 jint Java_org_citra_citra_1emu_utils_SystemSaveGame_getSystemLanguage(
     [[maybe_unused]] JNIEnv* env, [[maybe_unused]] jobject obj) {
-    return cfg->GetSystemLanguage();
+    return Config().GetSystemLanguage();
 }
 
 void Java_org_citra_citra_1emu_utils_SystemSaveGame_setSystemLanguage([[maybe_unused]] JNIEnv* env,
                                                                       [[maybe_unused]] jobject obj,
                                                                       jint jsystemLanguage) {
-    cfg->SetSystemLanguage(static_cast<Service::CFG::SystemLanguage>(jsystemLanguage));
+    Config().SetSystemLanguage(static_cast<Service::CFG::SystemLanguage>(jsystemLanguage));
     changes_pending = true;
 }
 
 jint Java_org_citra_citra_1emu_utils_SystemSaveGame_getSoundOutputMode(
     [[maybe_unused]] JNIEnv* env, [[maybe_unused]] jobject obj) {
-    return cfg->GetSoundOutputMode();
+    return Config().GetSoundOutputMode();
 }
 
 void Java_org_citra_citra_1emu_utils_SystemSaveGame_setSoundOutputMode([[maybe_unused]] JNIEnv* env,
                                                                        [[maybe_unused]] jobject obj,
                                                                        jint jmode) {
-    cfg->SetSoundOutputMode(static_cast<Service::CFG::SoundOutputMode>(jmode));
+    Config().SetSoundOutputMode(static_cast<Service::CFG::SoundOutputMode>(jmode));
     changes_pending = true;
 }
 
 jshort Java_org_citra_citra_1emu_utils_SystemSaveGame_getCountryCode([[maybe_unused]] JNIEnv* env,
                                                                      [[maybe_unused]] jobject obj) {
-    return cfg->GetCountryCode();
+    return Config().GetCountryCode();
 }
 
 void Java_org_citra_citra_1emu_utils_SystemSaveGame_setCountryCode([[maybe_unused]] JNIEnv* env,
                                                                    [[maybe_unused]] jobject obj,
                                                                    jshort jmode) {
-    cfg->SetCountryCode(static_cast<u8>(jmode));
+    Config().SetCountryCode(static_cast<u8>(jmode));
     changes_pending = true;
 }
 
@@ -118,37 +127,37 @@ void Java_org_citra_citra_1emu_utils_SystemSaveGame_setPlayCoins([[maybe_unused]
 
 jlong Java_org_citra_citra_1emu_utils_SystemSaveGame_getConsoleId([[maybe_unused]] JNIEnv* env,
                                                                   [[maybe_unused]] jobject obj) {
-    return cfg->GetConsoleUniqueId();
+    return Config().GetConsoleUniqueId();
 }
 
 void Java_org_citra_citra_1emu_utils_SystemSaveGame_regenerateConsoleId(
     [[maybe_unused]] JNIEnv* env, [[maybe_unused]] jobject obj) {
-    const auto [random_number, console_id] = cfg->GenerateConsoleUniqueId();
-    cfg->SetConsoleUniqueId(random_number, console_id);
+    const auto [random_number, console_id] = Config().GenerateConsoleUniqueId();
+    Config().SetConsoleUniqueId(random_number, console_id);
     changes_pending = true;
 }
 
 jstring Java_org_citra_citra_1emu_utils_SystemSaveGame_getMac(JNIEnv* env,
                                                               [[maybe_unused]] jobject obj) {
-    return ToJString(env, cfg->GetMacAddress());
+    return ToJString(env, Config().GetMacAddress());
 }
 
 void Java_org_citra_citra_1emu_utils_SystemSaveGame_regenerateMac(JNIEnv* env,
                                                                   [[maybe_unused]] jobject obj) {
-    cfg->GetMacAddress() = Service::CFG::GenerateRandomMAC();
-    cfg->SaveMacAddress();
+    Config().GetMacAddress() = Service::CFG::GenerateRandomMAC();
+    Config().SaveMacAddress();
 }
 
 jint Java_org_citra_citra_1emu_utils_SystemSaveGame_getCountryCompatibility(
     JNIEnv* env, [[maybe_unused]] jobject obj, jint region) {
     int res = 0;
-    u8 country = cfg->GetCountryCode();
+    u8 country = Config().GetCountryCode();
     if (region != Settings::REGION_VALUE_AUTO_SELECT &&
         !Service::CFG::Module::IsValidRegionCountry(static_cast<u32>(region), country)) {
         res |= 1;
     }
     if (HW::UniqueData::GetSecureInfoA().IsValid()) {
-        region = static_cast<jint>(cfg->GetRegionValue(true));
+        region = static_cast<jint>(Config().GetRegionValue(true));
         if (!Service::CFG::Module::IsValidRegionCountry(static_cast<u32>(region), country)) {
             res |= 2;
         }

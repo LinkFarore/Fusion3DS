@@ -20,6 +20,9 @@ public:
     std::vector<u16> ReceiveFrame() override;
     virtual QImage QtReceiveFrame() = 0;
 
+    /// Another thread has its pictures taken by this, in the thread of the window
+    static QObject* PictureTaker();
+
 private:
     int width, height;
     bool output_rgb;

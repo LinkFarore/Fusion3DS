@@ -269,6 +269,7 @@ bool RasterizerCache<T>::AccelerateTextureCopy(const Pica::DisplayTransferConfig
     dst_params.stride =
         dst_params.width + src_info.PixelsInBytes(src_info.is_tiled ? output_gap / 8 : output_gap);
     dst_params.height = src_rect.GetHeight() / src_info.res_scale;
+    dst_params.levels = 1; // Of a texture with smaller levels, only one is copied
     dst_params.res_scale = src_info.res_scale;
     dst_params.UpdateParams();
 
@@ -335,7 +336,7 @@ SurfaceId RasterizerCache<T>::FindWholePicture(SurfaceId found_id, const Surface
     ForEachSurfaceInRegion(column.addr, column.size, [&](SurfaceId id, Surface& surface) {
         const Surface& first = slot_surfaces[first_id];
         if (surface.addr < first.addr && (first.addr - surface.addr) % row_bytes != 0 &&
-            surface.levels == 1 && surface.type != SurfaceType::Texture &&
+            surface.levels == 1 && surface.type != SurfaceType::Texture && !surface.IsCustom() &&
             surface.stride == first.stride && surface.res_scale == first.res_scale &&
             surface.sample_count == first.sample_count && surface.CanSubRect(column)) {
             first_id = id;
@@ -388,7 +389,7 @@ void RasterizerCache<T>::InvalidateRows(const SurfaceParams& column, SurfaceId r
         for (u32 row = 0; row < rows; row++) {
             const SurfaceInterval interval = surface.GetInterval() & row_interval(row);
             if (!boost::icl::is_empty(interval)) {
-                surface.MarkInvalid(interval);
+                surface.MarkInvalid(surface.IsCustom() ? surface.GetInterval() : interval);
                 is_hit = true;
             }
         }
@@ -436,7 +437,7 @@ bool RasterizerCache<T>::AccelerateDisplayTransfer(const Pica::DisplayTransferCo
 
     auto [src_surface_id, src_rect] = [&] {
         const Fusion::Readbacks::Scope cause{Fusion::Readbacks::Cause::TransferSource};
-        return GetSurfaceSubRect(src_params, ScaleMatch::Ignore, true);
+        return GetSurfaceSubRect(src_params, ScaleMatch::Ignore, true, {}, LoadFor::Showing);
     }();
     if (!src_surface_id) {
         return false;
@@ -453,6 +454,8 @@ bool RasterizerCache<T>::AccelerateDisplayTransfer(const Pica::DisplayTransferCo
 
     Surface& src_surface = slot_surfaces[src_surface_id];
     Surface& dst_surface = slot_surfaces[dst_surface_id];
+    const u32 src_level = src_surface.LevelOf(src_params.addr);
+    src_rect = ImageRect(src_surface, src_rect, src_level);
 
     if (src_surface.is_tiled != dst_surface.is_tiled) {
         std::swap(src_rect.top, src_rect.bottom);
@@ -466,7 +469,7 @@ bool RasterizerCache<T>::AccelerateDisplayTransfer(const Pica::DisplayTransferCo
     }
 
     const TextureBlit texture_blit = {
-        .src_level = src_surface.LevelOf(src_params.addr),
+        .src_level = src_level,
         .dst_level = dst_surface.LevelOf(dst_params.addr),
         .src_rect = src_rect,
         .dst_rect = dst_rect,
@@ -600,7 +603,25 @@ typename RasterizerCache<T>::SurfaceRect_Tuple RasterizerCache<T>::GetShownSurfa
         }
     }
     const Fusion::Readbacks::Scope cause{Fusion::Readbacks::Cause::Display};
-    return GetSurfaceSubRect(params, ScaleMatch::Ignore, true);
+    return GetSurfaceSubRect(params, ScaleMatch::Ignore, true, {}, LoadFor::Showing);
+}
+
+template <class T>
+Common::Rectangle<u32> RasterizerCache<T>::ImageRect(const Surface& surface,
+                                                     Common::Rectangle<u32> rect, u32 level) {
+    if (!surface.IsCustom()) {
+        return rect;
+    }
+    const auto [image_width, image_height] = surface.RealExtent();
+    const auto part = [level](u32& first, u32& last, u32 size, u32 image_size) {
+        size = std::max(size >> level, 1u);
+        image_size = std::max(image_size >> level, 1u);
+        first = std::min(first * image_size / size, image_size - 1);
+        last = std::clamp(last * image_size / size, first + 1, image_size);
+    };
+    part(rect.left, rect.right, surface.GetScaledWidth(), image_width);
+    part(rect.bottom, rect.top, surface.GetScaledHeight(), image_height);
+    return rect;
 }
 
 template <class T>
@@ -617,6 +638,14 @@ void RasterizerCache<T>::CopySurface(Surface& src_surface, Surface& dst_surface,
             .texture_rect = dst_surface.GetScaledSubRect(subrect_params),
             .value = src_surface.MakeClearValue(copy_addr, dst_surface.pixel_format),
         };
+        if (clear.texture_level != 0 &&
+            (clear.texture_rect != dst_surface.GetScaledRect(clear.texture_level) ||
+             dst_surface.sample_count > 1)) {
+            // Vulkan clears only the largest level in this way. The CPU can write what a fill holds
+            FlushForUpload(copy_interval, copy_interval);
+            UploadSurface(dst_surface, copy_interval);
+            return;
+        }
         runtime.ClearTexture(dst_surface, clear);
         return;
     }
@@ -654,7 +683,8 @@ void RasterizerCache<T>::CopySurface(Surface& src_surface, Surface& dst_surface,
 template <class T>
 SurfaceId RasterizerCache<T>::GetSurface(const SurfaceParams& params, ScaleMatch match_res_scale,
                                          bool load_if_create,
-                                         const SurfaceFlagBits& create_initial_flags) {
+                                         const SurfaceFlagBits& create_initial_flags,
+                                         LoadFor purpose) {
     if (params.addr == 0 || params.height * params.width == 0) {
         return {};
     }
@@ -663,7 +693,8 @@ SurfaceId RasterizerCache<T>::GetSurface(const SurfaceParams& params, ScaleMatch
     ASSERT(!params.is_tiled || (params.width % 8 == 0 && params.height % 8 == 0));
 
     // Check for an exact match in existing surfaces
-    SurfaceId surface_id = FindMatch<MatchFlags::Exact>(params, match_res_scale);
+    SurfaceId surface_id =
+        FindMatch<MatchFlags::Exact>(params, match_res_scale, std::nullopt, purpose);
 
     if (!surface_id) {
         surface_id = CreateSurface(params, create_initial_flags);
@@ -671,7 +702,7 @@ SurfaceId RasterizerCache<T>::GetSurface(const SurfaceParams& params, ScaleMatch
     }
 
     if (load_if_create) {
-        ValidateSurface(surface_id, params.addr, params.size);
+        ValidateSurface(surface_id, params.addr, params.size, purpose);
     }
 
     return surface_id;
@@ -680,18 +711,20 @@ SurfaceId RasterizerCache<T>::GetSurface(const SurfaceParams& params, ScaleMatch
 template <class T>
 typename RasterizerCache<T>::SurfaceRect_Tuple RasterizerCache<T>::GetSurfaceSubRect(
     const SurfaceParams& params, ScaleMatch match_res_scale, bool load_if_create,
-    const SurfaceFlagBits& create_initial_flags) {
+    const SurfaceFlagBits& create_initial_flags, LoadFor purpose) {
     if (params.addr == 0 || params.height * params.width == 0) {
         return std::make_pair(SurfaceId{}, Common::Rectangle<u32>{});
     }
 
     // Attempt to find encompassing surface
-    SurfaceId surface_id = FindMatch<MatchFlags::SubRect>(params, match_res_scale);
+    SurfaceId surface_id =
+        FindMatch<MatchFlags::SubRect>(params, match_res_scale, std::nullopt, purpose);
 
     // Check if FindMatch failed because of res scaling. If that's the case create a new surface
     // with the dimensions of the lower res_scale surface to suggest it should not be used again.
     if (!surface_id && match_res_scale != ScaleMatch::Ignore) {
-        surface_id = FindMatch<MatchFlags::SubRect>(params, ScaleMatch::Ignore);
+        surface_id =
+            FindMatch<MatchFlags::SubRect>(params, ScaleMatch::Ignore, std::nullopt, purpose);
         if (surface_id) {
             SurfaceParams new_params = slot_surfaces[surface_id];
             new_params.res_scale = params.res_scale;
@@ -717,9 +750,10 @@ typename RasterizerCache<T>::SurfaceRect_Tuple RasterizerCache<T>::GetSurfaceSub
         new_params.width = aligned_params.stride;
         new_params.UpdateParams();
         // GetSurface will create the new surface and possibly adjust res_scale if necessary
-        surface_id = GetSurface(new_params, match_res_scale, load_if_create, create_initial_flags);
+        surface_id =
+            GetSurface(new_params, match_res_scale, load_if_create, create_initial_flags, purpose);
     } else if (load_if_create) {
-        ValidateSurface(surface_id, aligned_params.addr, aligned_params.size);
+        ValidateSurface(surface_id, aligned_params.addr, aligned_params.size, purpose);
     }
 
     return std::make_pair(surface_id, slot_surfaces[surface_id].GetScaledSubRect(params));
@@ -757,8 +791,11 @@ SurfaceId RasterizerCache<T>::GetTextureSurface(const Pica::Texture::TextureInfo
     params.pixel_format = PixelFormatFromTextureFormat(info.format);
     params.res_scale = filter != Settings::TextureFilter::NoFilter ? resolution_scale_factor : 1;
     SurfaceFlagBits initial_flags{};
+    LoadFor purpose = LoadFor::Showing;
     if (info.is_shadow_source) {
+        // What is in it are no colors, so it cannot be a picture of a pack
         initial_flags |= SurfaceFlagBits::ShadowSource;
+        purpose = LoadFor::Reading;
     }
     params.UpdateParams();
 
@@ -771,7 +808,7 @@ SurfaceId RasterizerCache<T>::GetTextureSurface(const Pica::Texture::TextureInfo
             return NULL_SURFACE_ID;
         }
         const auto [src_surface_id, rect] =
-            GetSurfaceSubRect(params, ScaleMatch::Ignore, true, initial_flags);
+            GetSurfaceSubRect(params, ScaleMatch::Ignore, true, initial_flags, purpose);
 
         // CreateSurface can grow slot_surfaces, so take Surface& after it returns
         params.res_scale = slot_surfaces[src_surface_id].res_scale;
@@ -780,10 +817,11 @@ SurfaceId RasterizerCache<T>::GetTextureSurface(const Pica::Texture::TextureInfo
         Surface& tmp_surface = slot_surfaces[tmp_surface_id];
         SentenceSurface(tmp_surface_id);
 
+        const u32 src_level = src_surface.LevelOf(params.addr);
         const TextureBlit blit = {
-            .src_level = src_surface.LevelOf(params.addr),
+            .src_level = src_level,
             .dst_level = 0,
-            .src_rect = rect,
+            .src_rect = ImageRect(src_surface, rect, src_level),
             .dst_rect = tmp_surface.GetScaledRect(),
         };
         runtime.BlitTextures(src_surface, tmp_surface, blit);
@@ -796,7 +834,7 @@ SurfaceId RasterizerCache<T>::GetTextureSurface(const Pica::Texture::TextureInfo
     }
 
     const Fusion::Readbacks::Scope cause{Fusion::Readbacks::Cause::Texture};
-    SurfaceId surface_id = GetSurface(params, ScaleMatch::Ignore, true, initial_flags);
+    SurfaceId surface_id = GetSurface(params, ScaleMatch::Ignore, true, initial_flags, purpose);
     return surface_id ? surface_id : NULL_SURFACE_ID;
 }
 
@@ -867,6 +905,22 @@ typename T::Surface& RasterizerCache<T>::GetTextureCube(const TextureCubeConfig&
         cube.ticks[i] = surface.modification_tick;
         boost::container::small_vector<TextureCopy, 8> upload_copies;
         const u32 levels = std::min(config.levels, surface.ImageLevels());
+        // A face can have become larger than the cube since, and a pack's picture has any size and
+        // its own format
+        if (surface.IsCustom() || surface.res_scale != cube_surface.res_scale) {
+            for (u32 level = 0; level < levels; level++) {
+                const TextureBlit blit = {
+                    .src_level = level,
+                    .dst_level = level,
+                    .src_layer = 0,
+                    .dst_layer = i,
+                    .src_rect = ImageRect(surface, surface.GetScaledRect(level), level),
+                    .dst_rect = cube_surface.GetScaledRect(level),
+                };
+                runtime.BlitTextures(surface, cube_surface, blit);
+            }
+            continue;
+        }
         for (u32 level = 0; level < levels; level++) {
             const u32 width_lod = surface.GetScaledWidth() >> level;
             upload_copies.push_back({
@@ -883,6 +937,24 @@ typename T::Surface& RasterizerCache<T>::GetTextureCube(const TextureCubeConfig&
     }
 
     return slot_surfaces[cube.surface_id];
+}
+
+template <class T>
+typename RasterizerCache<T>::SurfaceRect_Tuple RasterizerCache<T>::GetDrawTarget(
+    const SurfaceParams& params) {
+    const auto target = GetSurfaceSubRect(params, ScaleMatch::Exact, false);
+    if (!target.first || slot_surfaces[target.first].LevelOf(params.addr) == 0) {
+        return target;
+    }
+    // Vulkan draws into the largest level of a texture only. A smaller one is drawn on its own, and
+    // the texture gets a copy when it is needed
+    SurfaceParams own_params = params;
+    own_params.width = Common::AlignUp(params.width, 8);
+    own_params.height = Common::AlignUp(params.height, 8);
+    own_params.stride = own_params.width;
+    own_params.UpdateParams();
+    const SurfaceId own_id = GetSurface(own_params, ScaleMatch::Exact, false);
+    return std::make_pair(own_id, slot_surfaces[own_id].GetScaledSubRect(params));
 }
 
 template <class T>
@@ -923,13 +995,13 @@ FramebufferHelper<T> RasterizerCache<T>::GetFramebufferSurfaces(bool using_color
     SurfaceId color_id{};
     u32 color_level{};
     if (using_color_fb)
-        std::tie(color_id, color_rect) = GetSurfaceSubRect(color_params, ScaleMatch::Exact, false);
+        std::tie(color_id, color_rect) = GetDrawTarget(color_params);
 
     Common::Rectangle<u32> depth_rect{};
     SurfaceId depth_id{};
     u32 depth_level{};
     if (using_depth_fb)
-        std::tie(depth_id, depth_rect) = GetSurfaceSubRect(depth_params, ScaleMatch::Exact, false);
+        std::tie(depth_id, depth_rect) = GetDrawTarget(depth_params);
 
     Common::Rectangle<u32> fb_rect{};
     if (color_id && depth_id) {
@@ -1061,7 +1133,8 @@ void RasterizerCache<T>::ForEachSurfaceInRegion(PAddr addr, std::size_t size, Fu
 template <class T>
 template <MatchFlags find_flags>
 SurfaceId RasterizerCache<T>::FindMatch(const SurfaceParams& params, ScaleMatch match_scale_type,
-                                        std::optional<SurfaceInterval> validate_interval) {
+                                        std::optional<SurfaceInterval> validate_interval,
+                                        LoadFor purpose) {
     SurfaceId match_id{};
     bool match_valid = false;
     u32 match_scale = 0;
@@ -1069,6 +1142,11 @@ SurfaceId RasterizerCache<T>::FindMatch(const SurfaceParams& params, ScaleMatch 
     SurfaceInterval match_interval{};
 
     ForEachSurfaceInRegion(params.addr, params.size, [&](SurfaceId surface_id, Surface& surface) {
+        // The picture of a pack can lack the smallest levels
+        if (surface.IsCustom() && (purpose != LoadFor::Showing ||
+                                   surface.LevelOf(params.addr) >= surface.ImageLevels())) {
+            return;
+        }
         const bool res_scale_matched = match_scale_type == ScaleMatch::Exact
                                            ? (params.res_scale == surface.res_scale)
                                            : (params.res_scale <= surface.res_scale);
@@ -1151,7 +1229,8 @@ SurfaceId RasterizerCache<T>::FindMatch(const SurfaceParams& params, ScaleMatch 
             const SurfaceInterval copy_interval =
                 surface.GetCopyableInterval(params.FromInterval(*validate_interval));
             const bool matched = boost::icl::length(copy_interval & *validate_interval) != 0 &&
-                                 surface.CanReinterpret(params);
+                                 surface.CanReinterpret(params) &&
+                                 surface.IsInOneLevel(params.FromInterval(copy_interval));
             return std::make_pair(matched, copy_interval);
         });
         IsMatch_Helper(std::integral_constant<MatchFlags, MatchFlags::TexCopy>{}, [&] {
@@ -1198,6 +1277,8 @@ bool RasterizerCache<T>::ValidateSurface(SurfaceId surface_id, PAddr addr, u32 s
                            "RasterizerCache::ValidateSurface (from {:#x} to {:#x})", addr,
                            addr + size};
 
+    // Version 0.1.0 took what a conversion left out for converted, and did not load it
+    bool has_left_out = false;
     while (!validate_regions.empty()) {
         // A synchronous custom upload can grow slot_surfaces and invalidate Surface&
         Surface& surface = slot_surfaces[surface_id];
@@ -1211,10 +1292,13 @@ bool RasterizerCache<T>::ValidateSurface(SurfaceId surface_id, PAddr addr, u32 s
             continue;
         }
 
-        // Look for a valid surface to copy from.
+        // Look for a valid surface to copy from. Nothing of the game's fits into the picture of a
+        // pack, which stays or makes way for the pack's next one below
         const SurfaceParams params = surface.FromInterval(interval);
+        const bool is_custom = surface.IsCustom();
         const SurfaceId copy_surface_id =
-            FindMatch<MatchFlags::Copy>(params, ScaleMatch::Ignore, interval);
+            is_custom ? SurfaceId{}
+                      : FindMatch<MatchFlags::Copy>(params, ScaleMatch::Ignore, interval);
         if (copy_surface_id && copy_surface_id != surface_id) {
             Surface& copy_surface = slot_surfaces[copy_surface_id];
             const SurfaceInterval copy_interval = copy_surface.GetCopyableInterval(params);
@@ -1230,16 +1314,22 @@ bool RasterizerCache<T>::ValidateSurface(SurfaceId surface_id, PAddr addr, u32 s
 
         // Try to find surface in cache with different format
         // that can can be reinterpreted to the requested format.
-        if (ValidateByReinterpretation(surface, params, interval, purpose)) {
-            notify_validated(interval);
+        SurfaceInterval converted = interval;
+        if (!is_custom && ValidateByReinterpretation(surface, params, converted, purpose)) {
+            has_left_out |= !boost::icl::contains(converted, interval);
+            notify_validated(converted);
             continue;
         }
 
         {
             const Fusion::Readbacks::Wanted wanted{surface};
+            if (has_left_out) {
+                Fusion::Readbacks::NoteStricter();
+            }
             FlushForUpload(params.GetInterval(), validate_interval);
         }
-        if (!use_custom_textures || !UploadCustomSurface(surface_id, interval)) {
+        if (!use_custom_textures || purpose != LoadFor::Showing ||
+            !UploadCustomSurface(surface_id, interval)) {
             UploadSurface(slot_surfaces[surface_id], interval);
         }
         notify_validated(params.GetInterval());
@@ -1341,6 +1431,12 @@ bool RasterizerCache<T>::UploadCustomSurface(SurfaceId surface_id, SurfaceInterv
     MICROPROFILE_SCOPE(RasterizerCache_UploadSurface);
 
     Surface& surface = slot_surfaces[surface_id];
+    const u32 level = surface.LevelOf(boost::icl::first(interval));
+    if (interval != surface.LevelInterval(level)) {
+        // A picture of a pack is for all of a texture. Some rows of one can have the same content
+        // as another texture, above all when they are empty
+        return surface.IsCustom();
+    }
     const SurfaceParams load_info = surface.FromInterval(interval);
     ASSERT(load_info.addr >= surface.addr && load_info.end <= surface.end);
 
@@ -1352,7 +1448,6 @@ bool RasterizerCache<T>::UploadCustomSurface(SurfaceId surface_id, SurfaceInterv
     const auto upload_data = source_ptr.GetWriteBytes(load_info.end - load_info.addr);
     const u64 hash = ComputeHash(load_info, upload_data);
 
-    const u32 level = surface.LevelOf(load_info.addr);
     Material* material = custom_tex_manager.GetMaterial(hash);
 
     if (level == 0) {
@@ -1409,6 +1504,11 @@ bool RasterizerCache<T>::UploadCustomSurface(SurfaceId surface_id, SurfaceInterv
             return false;
         }
 
+        // The game can have drawn or filled something there since, which the memory does not have
+        if (!RangeFromInterval(dirty_regions, target.GetInterval()).empty()) {
+            return false;
+        }
+
         // Each mip is its own material and only the base material may allocate the image. A mip
         // that arrives first would size that image to the mip
         if (level != 0) {
@@ -1452,6 +1552,9 @@ bool RasterizerCache<T>::UploadCustomSurface(SurfaceId surface_id, SurfaceInterv
         // swap_and_insert can grow slot_surfaces, so the reference above may be dangling
         Surface& custom_surface = slot_surfaces[surface_id];
         custom_surface.UploadCustom(material, level);
+        // The memory still has what the picture is for. The cube maps with this face look for
+        // changes
+        custom_surface.MarkValid(custom_surface.LevelInterval(level));
         // The pack may lack some of the smaller pictures. Those that it has come after this one
         if (custom_tex_manager.SkipMipmaps() ||
             (is_new_image && runtime.CanGenerateMipmaps(custom_surface))) {
@@ -1538,8 +1641,7 @@ void RasterizerCache<T>::DownloadFillSurface(Surface& surface, SurfaceInterval i
 
 template <class T>
 bool RasterizerCache<T>::ValidateByReinterpretation(Surface& surface, SurfaceParams params,
-                                                    const SurfaceInterval& interval,
-                                                    LoadFor purpose) {
+                                                    SurfaceInterval& interval, LoadFor purpose) {
     SurfaceId reinterpret_id =
         FindMatch<MatchFlags::Reinterpret>(params, ScaleMatch::Ignore, interval);
     if (reinterpret_id) {
@@ -1553,6 +1655,10 @@ bool RasterizerCache<T>::ValidateByReinterpretation(Surface& surface, SurfacePar
         if ((res_scale > surface.res_scale) || (sample_count > surface.sample_count)) {
             surface.ScaleUp(res_scale, sample_count);
         }
+        // The conversion takes the pixels as they are, so a smaller source would fill only a corner
+        if (src_surface.res_scale < surface.res_scale) {
+            src_surface.ScaleUp(surface.res_scale, src_surface.sample_count);
+        }
         const PAddr addr = boost::icl::lower(interval);
         const SurfaceParams copy_params = surface.FromInterval(copy_interval);
         const auto src_rect = src_surface.GetScaledSubRect(copy_params);
@@ -1564,6 +1670,8 @@ bool RasterizerCache<T>::ValidateByReinterpretation(Surface& surface, SurfacePar
             .dst_offset = {dst_rect.left, dst_rect.bottom},
             .extent = {src_rect.GetWidth(), src_rect.GetHeight()},
         };
+        // The source can be valid in single rows only. The others are still to be loaded
+        interval = copy_interval;
         return runtime.Reinterpret(src_surface, surface, reinterpret);
     }
 
@@ -1778,8 +1886,11 @@ void RasterizerCache<T>::InvalidateRegion(PAddr addr, u32 size, SurfaceId region
             remove_surfaces.push_back(surface_id);
             return;
         }
-        const auto interval = surface.GetInterval() & invalid_interval;
-        surface.MarkInvalid(interval);
+        // What the graphics card has made does not fit into the picture of a pack, so all of that
+        // picture goes
+        const bool is_replaced = region_owner_id && surface.IsCustom();
+        surface.MarkInvalid(is_replaced ? surface.GetInterval()
+                                        : surface.GetInterval() & invalid_interval);
         if (!surface.IsFullyInvalid()) {
             return;
         }

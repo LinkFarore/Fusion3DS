@@ -615,7 +615,8 @@ bool BlitHelper::ConvertDS24S8ToRGBA8(Surface& source, Surface& dest,
     renderpass_cache.EndRendering();
 
     scheduler.Record([this, pipeline, descriptor_set, copy, src_image = source.Image(src_type),
-                      dst_image = dest.Image(src_type)](vk::CommandBuffer cmdbuf) {
+                      dst_image = dest.Image(src_type), dst_stages = dest.PipelineStageFlags(),
+                      dst_access = dest.AccessFlags()](vk::CommandBuffer cmdbuf) {
         const std::array pre_barriers = {
             vk::ImageMemoryBarrier{
                 .srcAccessMask = vk::AccessFlagBits::eDepthStencilAttachmentWrite,
@@ -634,10 +635,11 @@ bool BlitHelper::ConvertDS24S8ToRGBA8(Surface& source, Surface& dest,
                     .layerCount = VK_REMAINING_ARRAY_LAYERS,
                 },
             },
+            // What lies beside the copy stays, so its old content must not be thrown away
             vk::ImageMemoryBarrier{
-                .srcAccessMask = vk::AccessFlagBits::eNone,
+                .srcAccessMask = dst_access,
                 .dstAccessMask = vk::AccessFlagBits::eShaderWrite,
-                .oldLayout = vk::ImageLayout::eUndefined,
+                .oldLayout = vk::ImageLayout::eGeneral,
                 .newLayout = vk::ImageLayout::eGeneral,
                 .srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
                 .dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
@@ -687,7 +689,7 @@ bool BlitHelper::ConvertDS24S8ToRGBA8(Surface& source, Surface& dest,
                 },
             }};
         cmdbuf.pipelineBarrier(vk::PipelineStageFlagBits::eEarlyFragmentTests |
-                                   vk::PipelineStageFlagBits::eLateFragmentTests,
+                                   vk::PipelineStageFlagBits::eLateFragmentTests | dst_stages,
                                vk::PipelineStageFlagBits::eComputeShader,
                                vk::DependencyFlagBits::eByRegion, {}, {}, pre_barriers);
 

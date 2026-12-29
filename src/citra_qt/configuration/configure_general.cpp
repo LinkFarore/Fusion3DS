@@ -6,6 +6,7 @@
 #include <QFileDialog>
 #include <QMessageBox>
 #include <QUrl>
+#include "citra_qt/configuration/config.h"
 #include "citra_qt/configuration/configuration_shared.h"
 #include "citra_qt/configuration/configure_general.h"
 #include "citra_qt/popups.h"
@@ -138,8 +139,6 @@ void ConfigureGeneral::SetConfiguration() {
                                           !Settings::values.frame_limit.UsingGlobal());
     }
 
-    UISettings::values.screenshot_path.SetGlobal(ui->screenshot_combo->currentIndex() ==
-                                                 ConfigurationShared::USE_GLOBAL_INDEX);
     std::string screenshot_path = UISettings::values.screenshot_path.GetValue();
     if (screenshot_path.empty()) {
         screenshot_path = FileUtil::GetUserPath(FileUtil::UserPath::UserDir) + "screenshots/";
@@ -159,8 +158,8 @@ void ConfigureGeneral::ResetDefaults() {
         return;
     }
 
-    FileUtil::Delete(FileUtil::GetUserPath(FileUtil::UserPath::ConfigDir) + "qt-config.ini");
-    FileUtil::DeleteDirRecursively(FileUtil::GetUserPath(FileUtil::UserPath::ConfigDir) + "custom");
+    // Not before the end, because the settings are written once more until then
+    QtConfig::SetResetOnExit(true);
     qApp->quit();
 }
 
@@ -197,6 +196,7 @@ void ConfigureGeneral::RetranslateUI() {
 void ConfigureGeneral::SetupPerGameUI() {
     if (Settings::IsConfiguringGlobal()) {
         ui->frame_limit->setEnabled(Settings::values.frame_limit.UsingGlobal());
+        ui->widget_screenshot->setEnabled(UISettings::values.screenshot_path.UsingGlobal());
         return;
     }
 

@@ -2,6 +2,8 @@
 // Licensed under GPLv3 or any later version
 // Refer to the LICENSE.txt file included.
 
+#include <tuple>
+#include <utility>
 #include "common/logging/log.h"
 #include "common/microprofile.h"
 #include "common/settings.h"
@@ -77,7 +79,7 @@ RendererOpenGL::RendererOpenGL(Core::System& system, Pica::PicaCore& pica_,
                                Frontend::EmuWindow& window, Frontend::EmuWindow* secondary_window)
     : VideoCore::RendererBase{system, window, secondary_window}, pica{pica_},
       rasterizer{system.Memory(), pica, system.CustomTexManager(), *this, driver},
-      frame_dumper{system, window} {
+      present_timer{driver.IsOpenGLES()}, frame_dumper{system, window} {
     const bool has_debug_tool = driver.HasDebugTool();
     window.mailbox = std::make_unique<OGLTextureMailbox>(has_debug_tool);
     if (secondary_window) {
@@ -101,6 +103,7 @@ void RendererOpenGL::SwapBuffers() {
 
     render_window.SetupFramebuffer();
 
+    look_changed = look_drawer.Update();
     PrepareRendertarget();
     RenderScreenshot();
 #ifdef HAVE_LIBRETRO
@@ -109,7 +112,7 @@ void RendererOpenGL::SwapBuffers() {
 #else
 
     const bool present_to_screen = !Settings::values.use_skip_duplicate_frames.GetValue() ||
-                                   Core::PerfStats::game_frames_updated;
+                                   Core::PerfStats::game_frames_updated || look_changed;
 
     if (present_to_screen) {
         const auto& main_layout = render_window.GetFramebufferLayout();
@@ -158,6 +161,35 @@ void RendererOpenGL::SwapBuffers() {
     rasterizer.TickFrame();
 }
 
+bool RendererOpenGL::Redraw() {
+#ifdef HAVE_LIBRETRO
+    return false;
+#else
+    // Before the first refresh there is nothing to show.
+    if (current_frame == 0 || !look_drawer.Update()) {
+        return false;
+    }
+    const OpenGLState prev_state = OpenGLState::GetCurState();
+    state.Apply();
+
+    // Saving a state or another resolution may have freed the screens since the last refresh.
+    PrepareRendertarget();
+    RenderToMailbox(render_window.GetFramebufferLayout(), render_window.mailbox, false);
+#ifdef ANDROID
+    const bool has_second_window = secondary_window != nullptr;
+#else
+    const bool has_second_window = secondary_window && Settings::values.layout_option.GetValue() ==
+                                                           Settings::LayoutOption::SeparateWindows;
+#endif
+    if (has_second_window) {
+        RenderToMailbox(secondary_window->GetFramebufferLayout(), secondary_window->mailbox, false);
+    }
+
+    prev_state.Apply();
+    return true;
+#endif
+}
+
 void RendererOpenGL::LimitFramesAheadOfGpu() {
     const GLsync game_frame_fence = glFenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE, 0);
     glFlush();
@@ -188,8 +220,19 @@ void RendererOpenGL::RenderScreenshot() {
 
         DrawScreens(layout, false);
 
-        glReadPixels(0, 0, layout.width, layout.height, GL_BGRA, GL_UNSIGNED_INT_8_8_8_8_REV,
-                     settings.screenshot_bits);
+        if (driver.IsOpenGLES()) {
+            // Fusion3DS: OpenGL ES does not read in this order, so the picture stayed black.
+            glReadPixels(0, 0, layout.width, layout.height, GL_RGBA, GL_UNSIGNED_BYTE,
+                         settings.screenshot_bits);
+            u8* const pixels = static_cast<u8*>(settings.screenshot_bits);
+            const std::size_t size = static_cast<std::size_t>(layout.width) * layout.height * 4;
+            for (std::size_t i = 0; i < size; i += 4) {
+                std::swap(pixels[i], pixels[i + 2]);
+            }
+        } else {
+            glReadPixels(0, 0, layout.width, layout.height, GL_BGRA, GL_UNSIGNED_INT_8_8_8_8_REV,
+                         settings.screenshot_bits);
+        }
 
         screenshot_framebuffer.Release();
         state.draw.read_framebuffer = old_read_fb;
@@ -265,7 +308,14 @@ void RendererOpenGL::RenderToMailbox(const Layout::FramebufferLayout& layout,
 
         state.draw.draw_framebuffer = frame->render.handle;
         state.Apply();
-        DrawScreens(layout, flipped);
+        if (!flipped) {
+            present_timer.Begin();
+            DrawScreens(layout, flipped);
+            present_timer.End();
+        } else {
+            // A video
+            DrawScreens(layout, flipped);
+        }
         // Create a fence for the frontend to wait on and swap this frame to OffTex
         frame->render_fence = glFenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE, 0);
         glFlush();
@@ -596,6 +646,10 @@ void RendererOpenGL::DrawSingleScreen(const ScreenInfo& screen_info, float x, fl
     glUniform4f(uniform_o_resolution, h, w, 1.0f / h, 1.0f / w);
     state.texture_units[0].texture_2d = screen_info.display_texture;
     state.texture_units[0].sampler = sampler;
+    if (draws_look) {
+        look_drawer.Bind(static_cast<u32>(&screen_info - screen_infos.data()), texcoords, w, h,
+                         state);
+    }
     state.Apply();
 
     glBufferSubData(GL_ARRAY_BUFFER, 0, sizeof(vertices), vertices.data());
@@ -603,6 +657,10 @@ void RendererOpenGL::DrawSingleScreen(const ScreenInfo& screen_info, float x, fl
 
     state.texture_units[0].texture_2d = 0;
     state.texture_units[0].sampler = 0;
+    if (draws_look) {
+        state.texture_units[1].texture_2d = 0;
+        state.texture_units[1].sampler = 0;
+    }
     state.Apply();
 }
 
@@ -682,6 +740,40 @@ void RendererOpenGL::DrawSingleScreenStereo(const ScreenInfo& screen_info_l,
 }
 
 /**
+ * Fusion3DS: whether the screens of a layout are drawn with a look, for which it then has all it
+ * needs. Changes the viewport.
+ */
+bool RendererOpenGL::PrepareLook(const Layout::FramebufferLayout& layout) {
+    if (!look_drawer.IsOn()) {
+        return false;
+    }
+    std::array<bool, 3> is_shown{};
+    is_shown[2] = layout.bottom_screen_enabled;
+    switch (layout.render_3d_mode) {
+    case Settings::StereoRenderOption::Off:
+        is_shown[static_cast<u32>(Settings::values.mono_render_option.GetValue())] =
+            layout.top_screen_enabled;
+        break;
+    case Settings::StereoRenderOption::Anaglyph:
+    case Settings::StereoRenderOption::Interlaced:
+    case Settings::StereoRenderOption::ReverseInterlaced:
+        // These mix both eyes into one picture with shaders of their own.
+        return false;
+    default:
+        is_shown[0] = is_shown[1] = layout.top_screen_enabled;
+        break;
+    }
+    for (u32 i = 0; i < is_shown.size(); i++) {
+        if (is_shown[i]) {
+            look_drawer.Shrink(i, screen_infos[i].display_texture,
+                               screen_infos[i].display_texcoords, state);
+        }
+    }
+    state.Apply();
+    return true;
+}
+
+/**
  * Draws the emulated screens to the emulator window.
  */
 void RendererOpenGL::DrawScreens(const Layout::FramebufferLayout& layout, bool flipped) {
@@ -696,6 +788,19 @@ void RendererOpenGL::DrawScreens(const Layout::FramebufferLayout& layout, bool f
         shader.Release();
         // Link shaders and get variable locations
         ReloadShader(layout.render_3d_mode);
+    }
+
+    // Fusion3DS: the look has a program of its own, which knows only the matrix.
+    draws_look = PrepareLook(layout);
+    const auto usual_uniforms =
+        std::make_tuple(uniform_modelview_matrix, uniform_color_texture, uniform_i_resolution,
+                        uniform_o_resolution, uniform_layer);
+    if (draws_look) {
+        state.draw.shader_program = look_drawer.Program();
+        state.Apply();
+        uniform_modelview_matrix = look_drawer.MatrixLocation();
+        uniform_color_texture = uniform_i_resolution = uniform_o_resolution = uniform_layer =
+            static_cast<GLuint>(-1);
     }
 
     const auto& top_screen = layout.top_screen;
@@ -746,6 +851,14 @@ void RendererOpenGL::DrawScreens(const Layout::FramebufferLayout& layout, bool f
         }
     }
     ResetSecondLayerOpacity();
+
+    if (draws_look) {
+        std::tie(uniform_modelview_matrix, uniform_color_texture, uniform_i_resolution,
+                 uniform_o_resolution, uniform_layer) = usual_uniforms;
+        state.draw.shader_program = shader.handle;
+        state.Apply();
+        draws_look = false;
+    }
 }
 
 void RendererOpenGL::ApplySecondLayerOpacity(float opacity) {

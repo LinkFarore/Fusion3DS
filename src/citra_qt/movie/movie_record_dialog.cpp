@@ -31,6 +31,10 @@ MovieRecordDialog::MovieRecordDialog(QWidget* parent, const Core::System& system
     } else {
         note_text = tr("Recording will start once you boot an application.");
     }
+    note_text.append(QStringLiteral("<br>"));
+    note_text.append(tr("Keep a copy of the game's save data: the movie only plays back right with "
+                        "the save as it is now."));
+    ui->noteLabel->setWordWrap(true);
     ui->noteLabel->setText(note_text);
 }
 

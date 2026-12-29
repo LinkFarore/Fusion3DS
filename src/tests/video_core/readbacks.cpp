@@ -2,9 +2,10 @@
 // Licensed under GPLv3 or any later version
 // Refer to the LICENSE.txt file included.
 
-// The tests with the tag [.vulkan] play made-up draws, fills and copies on the real rasterizer
-// cache and compare the memory with what plain copies of the bytes give. They need a graphics card
-// or lavapipe, and are run with `tests "[.vulkan]"`.
+// The tests with the tags [.vulkan] and [.opengl] play made-up draws, fills and copies on the real
+// rasterizer cache and compare the memory with what plain copies of the bytes give. They need a
+// graphics card or Mesa's drivers without one, and are run with `tests "[.vulkan]"` and
+// `tests "[.opengl]"`.
 
 #include <algorithm>
 #include <array>
@@ -37,6 +38,11 @@
 #include "video_core/renderer_vulkan/vk_scheduler.h"
 #include "video_core/renderer_vulkan/vk_texture_runtime.h"
 #endif
+#ifdef ENABLE_OPENGL
+#include "tests/fusion/picture_bench_window.h"
+#include "video_core/renderer_opengl/gl_driver.h"
+#include "video_core/renderer_opengl/gl_texture_runtime.h"
+#endif
 
 namespace {
 
@@ -50,6 +56,14 @@ SurfaceParams Picture(PAddr address, u32 width, u32 height, PixelFormat format, 
     params.height = height;
     params.pixel_format = format;
     params.is_tiled = is_tiled;
+    params.UpdateParams();
+    return params;
+}
+
+/// A texture with smaller levels, which lie after it.
+SurfaceParams Texture(PAddr address, u32 width, u32 height, PixelFormat format, u32 levels) {
+    SurfaceParams params = Picture(address, width, height, format, true);
+    params.levels = levels;
     params.UpdateParams();
     return params;
 }
@@ -181,25 +195,87 @@ public:
     void TryPresent(int, bool) override {}
 };
 
-/// The rasterizer cache on a graphics card without a game, and a memory that is always right.
-class Bench {
-public:
-    explicit Bench(u16 scale) : scale{scale} {
-        Settings::values.resolution_factor.SetValue(scale);
+struct VulkanCard {
+    using Cache = Vulkan::RasterizerCache;
+
+    VulkanCard(Window& window, NoRenderer&) : instance{window, 0} {
         scheduler.RegisterOnDispatch([this] { update_queue.Flush(); });
         scheduler.RegisterOnSubmit([this] { render_manager.EndRendering(); });
-        cache = std::make_unique<Vulkan::RasterizerCache>(memory, custom_textures, runtime, *regs,
-                                                          renderer);
+    }
+    void Finish() {
+        scheduler.Finish();
+    }
+    /// Some drivers cannot draw to RGB5A1, such as NVIDIA's. The picture goes by way of the memory
+    /// then, as in version 0.1.0.
+    bool CanConvert(PixelFormat from, PixelFormat to) const {
+        return from == PixelFormat::D24S8 || (!instance.GetTraits(from).needs_conversion &&
+                                              !instance.GetTraits(to).needs_conversion);
+    }
+
+    Vulkan::Instance instance;
+    Vulkan::Scheduler scheduler{instance};
+    Vulkan::RenderManager render_manager{instance, scheduler};
+    Vulkan::DescriptorUpdateQueue update_queue{instance};
+    Vulkan::TextureRuntime runtime{instance, scheduler, render_manager, update_queue, 3};
+};
+
+#ifdef ENABLE_OPENGL
+template <bool IS_GLES>
+struct OpenGLCard {
+    using Cache = OpenGL::RasterizerCache;
+
+    /// The context has to be there before the driver is asked.
+    struct Context {
+        Context() {
+            std::string problem;
+            window = Fusion::Bench::MakeOpenGLWindow(IS_GLES, problem);
+            INFO(problem);
+            REQUIRE(window);
+            window->MakeCurrent();
+        }
+        ~Context() {
+            window->DoneCurrent();
+        }
+        std::unique_ptr<Fusion::Bench::BenchWindow> window;
+    };
+
+    OpenGLCard(Window&, NoRenderer& renderer) : runtime{driver, renderer} {}
+    void Finish() {
+        OpenGL::OpenGLState{}.Apply();
+    }
+    bool CanConvert(PixelFormat, PixelFormat) const {
+        return true;
+    }
+
+    Context context;
+    OpenGL::Driver driver;
+    OpenGL::TextureRuntime runtime;
+};
+#endif
+
+/// The rasterizer cache on a graphics card without a game, and a memory that is always right.
+template <class Card>
+class BenchOn {
+public:
+    explicit BenchOn(u16 scale) : scale{scale} {
+        Settings::values.resolution_factor.SetValue(scale);
+        cache = std::make_unique<typename Card::Cache>(memory, custom_textures, card.runtime, *regs,
+                                                       renderer);
         right.resize(SIZE);
         std::generate(right.begin(), right.end(), [this] { return Random(); });
         std::memcpy(memory.GetPhysicalPointer(START), right.data(), SIZE);
     }
 
-    ~Bench() {
-        scheduler.Finish();
+    ~BenchOn() {
+        card.Finish();
         cache.reset();
-        scheduler.Finish();
+        card.Finish();
         Settings::values.resolution_factor.SetValue(1);
+    }
+
+    /// Whether the graphics card converts a picture without the memory.
+    [[nodiscard]] bool CanConvert(PixelFormat from, PixelFormat to) const {
+        return card.CanConvert(from, to);
     }
 
     /// Fills a picture with new content that is only on the graphics card.
@@ -211,6 +287,7 @@ public:
                     picture.size);
         SurfaceParams scaled = picture;
         scaled.res_scale = scale;
+        scaled.sample_count = renderer.GetSampleCount();
         const auto id = cache->GetSurface(scaled, VideoCore::ScaleMatch::Exact, true);
         cache->InvalidateRegion(picture.addr, picture.size, id);
         // What the memory has is old from now on
@@ -285,10 +362,24 @@ public:
 
     /// Loads a picture and returns whether it is right. It is the newest version from then on.
     bool SeesRight(const SurfaceParams& picture) {
+        return SeesWrong(picture, 0) == 0;
+    }
+
+    /// The same, but returns how many pixels are off by more than `allowed` as a number.
+    u32 SeesWrong(const SurfaceParams& picture, u32 allowed) {
         const auto id = cache->GetSurface(picture, VideoCore::ScaleMatch::Ignore, true);
         cache->InvalidateRegion(picture.addr, picture.size, id);
         cache->FlushRegion(picture.addr, picture.size);
-        return IsRight(picture.addr, picture.size);
+        const u32 pixel_bytes = picture.GetFormatBpp() / 8;
+        u32 wrong = 0;
+        for (u32 i = 0; i < picture.size; i += pixel_bytes) {
+            u32 is = 0;
+            u32 should_be = 0;
+            std::memcpy(&is, memory.GetPhysicalPointer(picture.addr + i), pixel_bytes);
+            std::memcpy(&should_be, &right[picture.addr - START + i], pixel_bytes);
+            wrong += std::max(is, should_be) - std::min(is, should_be) > allowed;
+        }
+        return wrong;
     }
 
     /// Begins and ends a draw to a tiled picture that changes nothing in it.
@@ -346,16 +437,14 @@ private:
     NoRenderer renderer{system, window, nullptr};
     VideoCore::CustomTexManager custom_textures{system};
     std::unique_ptr<Pica::RegsInternal> regs = std::make_unique<Pica::RegsInternal>();
-    Vulkan::Instance instance{window, 0};
-    Vulkan::Scheduler scheduler{instance};
-    Vulkan::RenderManager render_manager{instance, scheduler};
-    Vulkan::DescriptorUpdateQueue update_queue{instance};
-    Vulkan::TextureRuntime runtime{instance, scheduler, render_manager, update_queue, 3};
-    std::unique_ptr<Vulkan::RasterizerCache> cache;
+    Card card{window, renderer};
+    std::unique_ptr<typename Card::Cache> cache;
     std::vector<u8> right;
     std::mt19937 random{7};
     u16 scale;
 };
+
+using Bench = BenchOn<VulkanCard>;
 
 using enum PixelFormat;
 
@@ -389,7 +478,8 @@ void Check(const Options& options, u16 scale, const Outcome& expected, const Pla
 }
 
 /// Draws a picture and copies it into the rows of `target`, from the pixel `start` on.
-void DrawColumn(Bench& bench, const SurfaceParams& target, u32 start, u32 width) {
+template <class Card>
+void DrawColumn(BenchOn<Card>& bench, const SurfaceParams& target, u32 start, u32 width) {
     const auto source = Picture(SOURCE, width, target.height, target.pixel_format, target.is_tiled);
     bench.Draw(source);
     bench.CopyColumn(source, target, start);
@@ -582,6 +672,123 @@ TEST_CASE("Readbacks: memory is used for a picture of another kind", "[.vulkan]"
     }
 }
 
+/// Sees a picture as one of another format with pixels of the same size. The graphics card converts
+/// what it has of the picture, and the rest of the memory has to be loaded.
+template <class Card>
+void TestConversion(PixelFormat format, PixelFormat seen_as, u32 allowed = 0) {
+    enum class Case { BothColumns, LeftColumn, RightColumn, OldStrip, LeftReplaced, LowerIsSeen };
+    // How often it waits, and whether version 0.1.0 did without after a conversion. No game is
+    // known that does those that wait
+    const auto [play, waits, is_marked] =
+        GENERATE(table<Case, u32, bool>({{Case::BothColumns, 0, false},
+                                         {Case::LeftColumn, 2, true},
+                                         {Case::RightColumn, 2, false},
+                                         {Case::OldStrip, 2, true},
+                                         {Case::LeftReplaced, 1, true},
+                                         {Case::LowerIsSeen, 0, false}}));
+    const u16 scale = GENERATE(as<u16>{}, 1, 3);
+    const bool is_new_way = GENERATE(false, true);
+    CAPTURE(VideoCore::PixelFormatAsString(format), VideoCore::PixelFormatAsString(seen_as),
+            static_cast<int>(play), scale, is_new_way);
+
+    const OptionsFor way{is_new_way ? NEW_WAY : OLD_WAY};
+    BenchOn<Card> bench{scale};
+    const auto picture = Picture(PLACE, 256, 128, format, true);
+    const auto seen = Picture(PLACE, 256, 128, seen_as, true);
+    // What was there before, with as many bytes
+    bench.Draw(Picture(PLACE, 256, picture.size / 1024, RGBA8, false));
+    switch (play) {
+    case Case::BothColumns:
+        DrawColumn(bench, picture, 0, 128);
+        DrawColumn(bench, picture, 128, 128);
+        break;
+    case Case::LeftColumn:
+        DrawColumn(bench, picture, 0, 128);
+        break;
+    case Case::RightColumn:
+        DrawColumn(bench, picture, 128, 128);
+        break;
+    case Case::OldStrip:
+        DrawColumn(bench, picture, 0, 112);
+        DrawColumn(bench, picture, 112, 112);
+        break;
+    case Case::LeftReplaced: {
+        bench.Draw(picture);
+        const bool is_small = picture.GetFormatBpp() == 16;
+        const u32 width = is_small ? 128 : 512;
+        DrawColumn(bench, Picture(PLACE, width, 128, is_small ? RGBA8 : RGB565, true), 0,
+                   width / 2);
+        break;
+    }
+    case Case::LowerIsSeen:
+        bench.Draw(picture);
+        bench.Draw(Picture(PLACE + seen.size / 2, 256, 64, seen_as, true));
+        break;
+    }
+    const u64 before = Count();
+    static_cast<void>(Fusion::Readbacks::Take(0));
+    const bool is_right = bench.SeesWrong(seen, allowed) == 0;
+    // The old way takes a column whose rows have another number of pixels for something else
+    CHECK(is_right == (is_new_way || play != Case::LeftReplaced));
+    if (is_new_way && bench.CanConvert(format, seen_as)) {
+        // Comparing what is seen takes one more
+        CHECK(Count() - before == waits + 1);
+        const std::string causes = Fusion::Readbacks::Take(1).causes;
+        CHECK((causes.find("not in 0.1.0") != std::string::npos) == is_marked);
+    }
+}
+
+/// The same for a picture in the console's size, which came from the memory, and a draw target.
+template <class Card>
+void TestSmallSource(PixelFormat format, PixelFormat seen_as) {
+    const OptionsFor way{GENERATE(OLD_WAY, NEW_WAY)};
+    BenchOn<Card> bench{3};
+    const auto source = Picture(SOURCE, 256, 128, format, true);
+    const auto seen = Picture(PLACE, 256, 128, seen_as, true);
+    bench.Write(source.addr, source.size);
+    bench.Load(source);
+    bench.CopyColumn(source, Picture(PLACE, 256, 128, format, true), 0);
+    const u64 before = Count();
+    bench.Target(seen);
+    if (bench.CanConvert(format, seen_as)) {
+        CHECK(Count() == before);
+    }
+    CHECK(bench.SeesRight(seen));
+}
+
+/// How far a color can be off that the graphics card makes of a depth with 24 bits.
+constexpr u32 DEPTH_ROUNDING = 3;
+
+TEST_CASE("Readbacks: a picture is seen in another format on Vulkan", "[.vulkan]") {
+    SECTION("RGB565 as RGB5A1") {
+        TestConversion<VulkanCard>(RGB565, RGB5A1);
+    }
+    SECTION("RGB5A1 as RGB565") {
+        TestConversion<VulkanCard>(RGB5A1, RGB565);
+    }
+    SECTION("D24S8 as RGBA8") {
+        TestConversion<VulkanCard>(D24S8, RGBA8, DEPTH_ROUNDING);
+    }
+    SECTION("when it is smaller") {
+        TestSmallSource<VulkanCard>(RGB565, RGB5A1);
+    }
+}
+
+#ifdef ENABLE_OPENGL
+TEST_CASE("Readbacks: a picture is seen in another format on OpenGL", "[.opengl]") {
+    // Each on the kind of OpenGL where Mesa's driver is right when all of it is converted
+    SECTION("RGBA4 as RGB5A1") {
+        TestConversion<OpenGLCard<false>>(RGBA4, RGB5A1);
+    }
+    SECTION("D24S8 as RGBA8, on OpenGL ES") {
+        TestConversion<OpenGLCard<true>>(D24S8, RGBA8, DEPTH_ROUNDING);
+    }
+    SECTION("when it is smaller") {
+        TestSmallSource<OpenGLCard<false>>(RGBA4, RGB5A1);
+    }
+}
+#endif
+
 TEST_CASE("Readbacks: a fill that was drawn over is in the way of a target", "[.vulkan]") {
     // The fill reaches further than the picture, so it is never used up
     const auto picture = Picture(PLACE, 256, 256, RGBA8, true);
@@ -644,11 +851,144 @@ TEST_CASE("Readbacks: a fill that was drawn over is in the way of a target", "[.
     }
 }
 
+TEST_CASE("Readbacks: a fill reaches the smaller levels of a texture", "[.vulkan]") {
+    const auto texture = Texture(PLACE, 64, 64, GENERATE(RGBA8, RGB565), 3);
+    CAPTURE(VideoCore::PixelFormatAsString(texture.pixel_format));
+
+    const OptionsFor way{NEW_WAY};
+    Bench bench{1};
+    bench.Fill(PLACE, texture.size, 0x56785678);
+    const u64 before = Count();
+    CHECK(bench.SeesRight(texture));
+    // Comparing what is seen takes one for each level
+    CHECK(Count() - before == texture.levels);
+}
+
+/// A texture is cached with its levels, and the game uses their memory for something else.
+template <class Card>
+void TestLevels() {
+    const OptionsFor way{GENERATE(OLD_WAY, NEW_WAY)};
+    BenchOn<Card> bench{GENERATE(as<u16>{}, 1, 3)};
+    const auto texture = Texture(PLACE, 128, 64, RGBA8, 4);
+    const auto level = Picture(texture.mipmap_offsets[1], 64, 32, RGBA8, true);
+    // Begins in the lower half of the largest level and ends after the smallest
+    const auto across = Picture(PLACE + 0x4000, 128, 64, RGBA8, true);
+    bench.Load(texture);
+    const u64 before = Count();
+
+    SECTION("a picture across two of them is seen") {
+        CHECK(bench.SeesRight(across));
+        // Comparing what is seen takes one
+        CHECK(Count() - before == 1);
+    }
+    SECTION("a column is copied across two of them") {
+        DrawColumn(bench, across, 0, 64);
+        CHECK(Count() == before);
+    }
+    SECTION("a draw goes across two of them") {
+        bench.Target(across);
+        bench.Draw(across);
+        CHECK(Count() == before);
+    }
+    SECTION("a draw goes to a smaller one") {
+        bench.Target(level);
+        bench.Draw(level);
+        CHECK(Count() == before);
+    }
+    SECTION("one of them is copied") {
+        const bool is_smaller = GENERATE(false, true);
+        const auto source = is_smaller ? level : Picture(PLACE, 128, 64, RGBA8, true);
+        const u32 width = GENERATE(1, 2) * source.width;
+        CAPTURE(is_smaller, width);
+        bench.CopyColumn(source, Picture(SOURCE, width, source.height, RGBA8, true), 0);
+    }
+    CHECK(bench.IsRight());
+}
+
+/// A smaller level of a texture is made of a picture in another format.
+template <class Card>
+void TestLevelConversion(PixelFormat format, PixelFormat seen_as, u32 allowed = 0) {
+    const OptionsFor way{NEW_WAY};
+    BenchOn<Card> bench{1};
+    const auto texture = Texture(PLACE, 128, 128, seen_as, 2);
+    bench.Draw(Picture(texture.mipmap_offsets[1], 64, 64, format, true));
+    CAPTURE(VideoCore::PixelFormatAsString(format), VideoCore::PixelFormatAsString(seen_as));
+    CHECK(bench.SeesWrong(texture, allowed) == 0);
+}
+
+/// What was drawn as a depth comes back with its own pixels, at any size.
+template <class Card>
+void TestDepth() {
+    const auto [width, height] = GENERATE(table<u32, u32>({{240, 400}, {240, 320}, {256, 512}}));
+    const u16 scale = GENERATE(as<u16>{}, 1, 2, 3);
+    CAPTURE(width, height, scale);
+    BenchOn<Card> bench{scale};
+    const auto depth = Picture(PLACE, width, height, D24S8, true);
+    bench.Draw(depth);
+    CHECK(bench.SeesWrong(depth, DEPTH_ROUNDING) == 0);
+}
+
+TEST_CASE("Readbacks: the memory of a texture's levels is used again on Vulkan", "[.vulkan]") {
+    TestLevels<VulkanCard>();
+}
+
+TEST_CASE("Readbacks: a smaller level is seen in another format on Vulkan", "[.vulkan]") {
+    TestLevelConversion<VulkanCard>(RGB565, RGB5A1);
+    TestLevelConversion<VulkanCard>(D24S8, RGBA8, DEPTH_ROUNDING);
+}
+
+TEST_CASE("Readbacks: a depth comes back as it is on Vulkan", "[.vulkan]") {
+    TestDepth<VulkanCard>();
+}
+
+#ifdef ENABLE_OPENGL
+TEST_CASE("Readbacks: the memory of a texture's levels is used again on OpenGL", "[.opengl]") {
+    TestLevels<OpenGLCard<false>>();
+}
+
+TEST_CASE("Readbacks: a smaller level is seen in another format on OpenGL", "[.opengl]") {
+    TestLevelConversion<OpenGLCard<false>>(RGBA4, RGB5A1);
+    // Each on the kind of OpenGL where Mesa's driver is right, as above
+    TestLevelConversion<OpenGLCard<true>>(D24S8, RGBA8, DEPTH_ROUNDING);
+}
+
+TEST_CASE("Readbacks: a depth comes back as it is on OpenGL", "[.opengl]") {
+    TestDepth<OpenGLCard<false>>();
+}
+#endif
+
+TEST_CASE("Readbacks: a fill reaches only a part of a texture", "[.vulkan]") {
+    const auto texture = Texture(PLACE, 64, 64, GENERATE(RGBA8, RGB565), 3);
+    const PAddr second = texture.mipmap_offsets[1];
+    CAPTURE(VideoCore::PixelFormatAsString(texture.pixel_format));
+    const OptionsFor way{NEW_WAY};
+    u64 before = 0;
+
+    SECTION("that ends inside of a smaller level") {
+        Bench bench{1};
+        bench.Fill(PLACE, second - PLACE + texture.BytesInPixels(32 * 8), 0x56785678);
+        before = Count();
+        CHECK(bench.SeesRight(texture));
+    }
+    SECTION("that is a smaller level, after a draw with anti-aliasing") {
+        Settings::values.antialiasing.SetValue(Settings::AntiAliasingMethod::MSAAx4);
+        Bench bench{1};
+        bench.Draw(Picture(PLACE, 64, 64, texture.pixel_format, true));
+        bench.Fill(second, texture.BytesInPixels(32 * 32), 0x56785678);
+        before = Count();
+        CHECK(bench.SeesRight(texture));
+        Settings::values.antialiasing.SetValue(Settings::AntiAliasingMethod::None);
+    }
+    // Comparing what is seen takes one for each level
+    CHECK(Count() - before == texture.levels);
+}
+
 /// Which pictures the random tests make.
 enum class Mix {
-    SameRows,  ///< Rows of all formats have 960 bytes. Only the memory is compared
-    OtherRows, ///< 128, 240 or 256 pixels wide. What a texture would show is compared too
-    Uncovered, ///< The same, and half of the draws leave their target as it was
+    SameRows,   ///< Rows of all formats have 960 bytes. Only the memory is compared
+    OtherRows,  ///< 128, 240 or 256 pixels wide. What a texture would show is compared too
+    Uncovered,  ///< The same, and half of the draws leave their target as it was
+    SamePixels, ///< All 256 pixels wide, in two formats that Vulkan makes of each other
 };
 
 struct Step {
@@ -666,13 +1006,16 @@ struct Step {
 std::vector<Step> MakeSteps(u32 seed, Mix mix) {
     std::mt19937 random{seed};
     const auto below = [&](u32 end) { return static_cast<u32>(random() % end); };
-    std::vector<Step> steps(mix == Mix::SameRows ? 60 : 10);
+    std::vector<Step> steps(mix == Mix::SameRows ? 60 : mix == Mix::SamePixels ? 30 : 10);
     for (Step& step : steps) {
         const bool is_same = mix == Mix::SameRows;
-        const PixelFormat format = std::array{RGBA8, RGB565, RGB8}[below(3)];
+        const auto formats = mix == Mix::SamePixels ? std::array{RGB565, RGB5A1, RGB565}
+                                                    : std::array{RGBA8, RGB565, RGB8};
+        const PixelFormat format = formats[below(3)];
         const bool is_tiled = is_same ? below(3) == 0 : below(4) != 0;
-        const u32 width = is_same ? 960 / (VideoCore::GetFormatBpp(format) / 8)
-                                  : std::array{240u, 256u, 128u}[below(3)];
+        const u32 width = is_same                  ? 960 / (VideoCore::GetFormatBpp(format) / 8)
+                          : mix == Mix::SamePixels ? 256
+                                                   : std::array{240u, 256u, 128u}[below(3)];
         const u32 unit = is_tiled ? 8 : 1;
         const u32 rows = 1 + below(64 / unit);
         SurfaceParams& picture = step.picture;
@@ -698,7 +1041,7 @@ std::vector<Step> MakeSteps(u32 seed, Mix mix) {
             step.size = below(2) ? 4 : 0x1000;
         } else if (kind == 4) {
             step.kind = Step::Load;
-        } else if (kind == 5) {
+        } else if (kind == 5 && mix != Mix::SamePixels) {
             step.kind = Step::DrawSmall;
             step.size = 16 * (1 + below(4));
             step.offset = picture.BytesInPixels(16 * below(width / 32) * unit);
@@ -776,9 +1119,10 @@ bool PlayStep(Bench& bench, const Step& step, Mix mix) {
 }
 
 TEST_CASE("Readbacks: anything in any order", "[.vulkan]") {
-    const Mix mix = GENERATE(Mix::SameRows, Mix::OtherRows, Mix::Uncovered);
-    const char* const mix_name = std::array{"rows as long in bytes", "rows of other lengths",
-                                            "targets not covered"}[static_cast<u32>(mix)];
+    const Mix mix = GENERATE(Mix::SameRows, Mix::OtherRows, Mix::Uncovered, Mix::SamePixels);
+    const char* const mix_name =
+        std::array{"rows as long in bytes", "rows of other lengths", "targets not covered",
+                   "pixels of the same size"}[static_cast<u32>(mix)];
     constexpr u32 RUNS = 400;
     struct Result {
         u32 wrong = 0;
@@ -813,8 +1157,8 @@ TEST_CASE("Readbacks: anything in any order", "[.vulkan]") {
     const Result new_way = run("new way", NEW_WAY);
     const Result old_fills_skipped = run("new way, old fills skipped", OLD_FILLS_SKIPPED);
     INFO(new_way.first);
-    if (mix == Mix::SameRows) {
-        CHECK(old_way.wrong != 0);
+    if (mix == Mix::SameRows || mix == Mix::SamePixels) {
+        CHECK((old_way.wrong != 0) == (mix == Mix::SameRows));
         CHECK(new_way.wrong == 0);
         CHECK(old_fills_skipped.wrong == 0);
     } else {

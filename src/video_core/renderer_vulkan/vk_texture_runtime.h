@@ -294,6 +294,9 @@ public:
     vk::PipelineStageFlags PipelineStageFlags() const noexcept;
 
 private:
+    /// Returns what the images of the game's own pictures are used for
+    vk::ImageUsageFlags ImageUsage() const;
+
     /// Performs blit between the scaled/unscaled images
     void BlitScale(const VideoCore::TextureBlit& blit, bool up_scale);
 
