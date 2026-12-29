@@ -95,10 +95,16 @@ private:
         std::vector<Code> arm;   ///< Indexed by offset / 4
         std::vector<Code> thumb; ///< Indexed by offset / 2
         std::vector<u8> piece_changed;
-        std::vector<u32> owners;      ///< Per entry, the function whose guest code it stands for
-        bool changed_natives = false; ///< Whether one that runs natively has changed
+        bool changed_natives = false; ///< Whether the code behind one of `natives` has changed
 
-        void FindOwners();
+        /// An entry that runs our own code in place of the game's, such as a division
+        struct Native {
+            u32 entry;
+            std::vector<u32> functions; ///< All that have the game's code for it
+        };
+        std::vector<Native> natives;
+
+        void FindNatives();
         Code Find(u32 offset) const {
             return (offset & 1) ? thumb[offset >> 1] : (offset & 2) ? nullptr : arm[offset >> 2];
         }

@@ -12,6 +12,7 @@
 #include <string>
 #include <vector>
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
 #include <dynarmic/interface/A32/a32.h>
 #include <dynarmic/interface/exclusive_monitor.h>
 #include <fmt/format.h>
@@ -563,6 +564,10 @@ TEST_CASE("Recompiled code runs like the JIT", "[.recompiled]") {
 
 TEST_CASE("A division that an update changes comes to an end", "[.recompiled]") {
     Recompiler();
+    // A function that ends with a jump to the division has the division's code too, and so does one
+    // that jumps to that function. Then the division has no function of its own.
+    const bool has_jumps = GENERATE(false, true);
+    INFO("With jumps: " << has_jumps);
     const std::filesystem::path folder =
         std::filesystem::temp_directory_path() / "fusion3ds-recompiled-division";
     std::filesystem::remove_all(folder);
@@ -581,11 +586,21 @@ TEST_CASE("A division that an update changes comes to an end", "[.recompiled]") 
     std::vector<Piece> pieces{{"Division", division, false, false},
                               {"Division", calls, false, false},
                               {"Division by zero", calls_with_zero, false, false}};
+    if (has_jumps) {
+        pieces.push_back({"Jump", {0xE1A00000, 0xE1A00000}, false, false}); // NOP, then B
+        pieces.push_back({"Jump to the jump", {0xE1A00000, 0xE1A00000}, false, false});
+    }
     std::vector<u8> kinds;
     std::vector<u8> code = MakeCode(pieces, kinds);
-    for (const u32 from : {pieces[1].address, pieces[2].address + 4}) {
-        const u32 call = 0xEB000000 | (((pieces[0].address - from - 8) >> 2) & 0xFFFFFF);
-        std::memcpy(&code[from - Code], &call, sizeof(call));
+    const auto lead = [&code](u32 from, u32 to, u32 instruction) {
+        instruction |= ((to - from - 8) >> 2) & 0xFFFFFF;
+        std::memcpy(&code[from - Code], &instruction, sizeof(instruction));
+    };
+    lead(pieces[1].address, pieces[0].address, 0xEB000000);
+    lead(pieces[2].address + 4, pieces[0].address, 0xEB000000);
+    if (has_jumps) {
+        lead(pieces[3].address + 4, pieces[0].address, 0xEA000000);
+        lead(pieces[4].address + 4, pieces[3].address, 0xEA000000);
     }
 
     const std::string path = Recompile(folder, code);
@@ -625,6 +640,13 @@ TEST_CASE("A division that an update changes comes to an end", "[.recompiled]") 
     run();
     CHECK(library->Lookup(pieces[0].address));
     CHECK(*natives == 1);
+
+    if (has_jumps) {
+        comparison.Change(pieces[3].address, 0xE1A01001); // MOV r1, r1 instead of MOV r0, r0
+        run();
+        CHECK_FALSE(library->Lookup(pieces[0].address));
+        CHECK(*natives == 0);
+    }
 }
 
 TEST_CASE("A game that a mod changes much runs without recompiled code", "[.recompiled]") {

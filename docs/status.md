@@ -192,10 +192,12 @@ get it. It goes on working as it is.
 A library knows the code that each of its functions was made from. A function that an update or a mod
 changed hands its address back, and the interpreter runs it. The divisions of the C library have a second
 entry, our own code that lets the computer divide (`natives.rs`), and up to 0.2.0 nothing checked that one:
-it called the changed function, which handed back the address that led to it again, so the game stood still
+it called the changed code, which handed back the address that led to it again, so the game stood still
 with a black picture. This needed an update of the game that was installed after recompiling, changed less
-than a quarter of its functions, and changed a division. Now such an entry belongs to the function that it
-stands for (`Library::Unit::FindOwners`), and while one is changed, all divisions are the game's own.
+than a quarter of its functions, and changed a division. Often the division has no function of its own, because
+another one ends with a jump to it and has its code. Now such an entry belongs to all functions that have the
+code at its address (`Library::Unit::FindNatives`), and while one of them is changed, all divisions are the
+game's own.
 
 When a mod with a patch meets a library that does not fit even without the patch, the page of the game says
 to recompile it, and no longer that the mod is the reason (`ShouldRun`).

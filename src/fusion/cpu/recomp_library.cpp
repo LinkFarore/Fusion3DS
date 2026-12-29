@@ -44,19 +44,27 @@ Library::~Library() {
     }
 }
 
-void Library::Unit::FindOwners() {
-    owners.assign(origins->owners, origins->owners + count);
-    std::unordered_map<u32, u32> functions;
-    for (u32 i = 0; i < origins->count; ++i) {
-        functions.emplace(origins->functions[i].start, i);
-    }
+void Library::Unit::FindNatives() {
     for (u32 i = 0; i < count; ++i) {
-        // Code that runs instead of a function, such as our own division, belongs to that function.
-        // It hands back the same address when that function changed, so it must not be found then.
-        if (owners[i] == NoOrigin) {
-            const auto found = functions.find(entries[i].address & ~1u);
-            owners[i] = found == functions.end() ? NoOrigin : found->second;
+        if (origins->owners[i] != NoOrigin) {
+            continue;
         }
+        const u32 address = entries[i].address & ~1u;
+        const auto* const pieces_end = origins->pieces + origins->piece_count;
+        const auto* const found =
+            std::partition_point(origins->pieces, pieces_end,
+                                 [address](const Piece& piece) { return piece.end <= address; });
+        Native native{.entry = i, .functions = {}};
+        const u32 piece = static_cast<u32>(found - origins->pieces);
+        for (u32 f = 0; f < origins->count && found != pieces_end; ++f) {
+            const auto* const runs = origins->runs + origins->functions[f].first;
+            if (std::any_of(runs, runs + origins->functions[f].count, [piece](const PieceRun& run) {
+                    return run.first <= piece && piece < run.end;
+                })) {
+                native.functions.push_back(f);
+            }
+        }
+        natives.push_back(std::move(native));
     }
 }
 
@@ -69,17 +77,27 @@ void Library::Unit::BuildTables() {
     span = count == 0 ? 0 : (last | 3) + 1;
     arm.assign(span / 4, nullptr);
     thumb.assign(span / 2, nullptr);
-    changed_natives = false;
     for (u32 i = 0; i < count; ++i) {
         const u32 offset = offset_of(entries[i]);
-        if (owners[i] != NoOrigin && origins->stale[owners[i]] != 0) {
-            changed_natives |= origins->owners[i] == NoOrigin;
+        if (origins->owners[i] != NoOrigin && origins->stale[origins->owners[i]] != 0) {
             continue;
         }
         if (offset & 1) {
             thumb[offset >> 1] = entries[i].code;
         } else if ((offset & 2) == 0) {
             arm[offset >> 2] = entries[i].code;
+        }
+    }
+    // Our own code leaves some cases to the game's, which hands back the same address when it has
+    // changed. Then the address must not lead here again. Which function has the game's code, the
+    // library does not say: often the biggest of those that jump there.
+    changed_natives = false;
+    for (const Native& native : natives) {
+        if (std::any_of(native.functions.begin(), native.functions.end(),
+                        [this](u32 function) { return origins->stale[function] != 0; })) {
+            changed_natives = true;
+            const u32 offset = offset_of(entries[native.entry]);
+            ((offset & 1) ? thumb[offset >> 1] : arm[offset >> 2]) = nullptr;
         }
     }
 }
@@ -161,7 +179,7 @@ std::shared_ptr<Library> Library::Open(const std::string& path, std::string& err
     main.bias = main.base = entries[0].address & ~0xFFFu;
     main.origins = &origins[0];
     main.piece_changed.assign(origins[0].piece_count, 0);
-    main.FindOwners();
+    main.FindNatives();
 
     library->modules.resize(*module_count);
     for (u32 i = 0; i < *module_count; ++i) {
@@ -173,7 +191,7 @@ std::shared_ptr<Library> Library::Open(const std::string& path, std::string& err
         unit.count = module_list[i].count;
         unit.origins = &origins[i + 1];
         unit.piece_changed.assign(origins[i + 1].piece_count, 0);
-        unit.FindOwners();
+        unit.FindNatives();
         *unit.host_base = 0;
         library->module_index.emplace(unit.name, i);
     }
