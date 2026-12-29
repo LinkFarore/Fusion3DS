@@ -1258,6 +1258,8 @@ void GMainWindow::ConnectAppEvents() {
     connect(filter, &GApplicationEventFilter::FileOpen, this, &GMainWindow::OnFileOpen);
     held_game_timer.setSingleShot(true);
     connect(&held_game_timer, &QTimer::timeout, this, &GMainWindow::StartHeldGame);
+    offer_timer.setSingleShot(true);
+    connect(&offer_timer, &QTimer::timeout, this, [this] { OfferUpdate(offered_update); });
 }
 
 void GMainWindow::ConnectWidgetEvents() {
@@ -2862,9 +2864,8 @@ void GMainWindow::StartHeldGame() {
     if (held_game.isEmpty()) {
         return;
     }
-    // Not behind something that is open. The last question is about a window that is closing.
-    if (holds_games || settings_are_open || !isVisible() || Popups::IsOpen() ||
-        QApplication::activeModalWidget() || Popups::HoldsClose()) {
+    // Not behind something that is open
+    if (IsAsking()) {
         held_game_timer.start(200);
         return;
     }
@@ -2872,6 +2873,11 @@ void GMainWindow::StartHeldGame() {
     if (ConfirmChangeGame()) {
         BootGame(game);
     }
+}
+
+bool GMainWindow::IsAsking() const {
+    return holds_games || settings_are_open || !isVisible() || Popups::IsOpen() ||
+           Popups::IsClosing() || QApplication::activeModalWidget();
 }
 
 void GMainWindow::ShowStartPages() {
@@ -5454,16 +5460,26 @@ void GMainWindow::OnEmulatorUpdateAvailable() {
     if (version_string.isEmpty())
         return;
 
+    OfferUpdate(version_string);
+}
+#endif
+
+void GMainWindow::OfferUpdate(const QString& version) {
+    // Not over a game, nor over another page or a menu, nor before one that opens at the start
+    if (IsAsking() || emulation_running || emu_thread || !held_game.isEmpty() ||
+        !next_game_path.isEmpty() || QApplication::activePopupWidget()) {
+        offered_update = version;
+        offer_timer.start(1000);
+        return;
+    }
     if (Popups::Information(
             this, tr("Update Available"),
             tr("Update %1 for Fusion3DS is available.\nWould you like to download it?")
-                .arg(version_string),
+                .arg(version),
             QMessageBox::Yes | QMessageBox::Ignore) == QMessageBox::Yes) {
-        QDesktopServices::openUrl(
-            QUrl(QStringLiteral("https://github.com/LinkFarore/Fusion3DS/releases")));
+        QDesktopServices::openUrl(QUrl(QStringLiteral(FUSION3DS_LINK_RELEASES)));
     }
 }
-#endif
 
 void GMainWindow::OnSwitchDiskResources(VideoCore::LoadCallbackStage stage, std::size_t value,
                                         std::size_t total, const std::string& object) {

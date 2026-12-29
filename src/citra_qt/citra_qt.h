@@ -386,6 +386,8 @@ private slots:
 #ifdef ENABLE_QT_UPDATE_CHECKER
     void OnEmulatorUpdateAvailable();
 #endif
+    /// Asks whether to download a new version, as soon as nothing else is going on.
+    void OfferUpdate(const QString& version);
     void OnSwitchDiskResources(VideoCore::LoadCallbackStage stage, std::size_t value,
                                std::size_t total, const std::string& object);
 #ifdef ENABLE_DEVELOPER_OPTIONS
@@ -423,6 +425,8 @@ private:
     void HoldGames(const std::function<void()>& show);
     /// Starts it as soon as nothing is open.
     void StartHeldGame();
+    /// Whether something waits for the player, or is going to. Then nothing else may open.
+    bool IsAsking() const;
     /// What opens by itself when the program starts without a game
     void ShowStartPages();
     /// Tells that a folder for saves is not there, if it is so.
@@ -505,6 +509,8 @@ private:
     bool holds_games = false;
     QString held_game;
     QTimer held_game_timer;
+    QString offered_update; ///< Is asked about once `offer_timer` finds a good moment
+    QTimer offer_timer;
     // The title id of the game currently running
     u64 game_title_id;
     // Fusion3DS: the file with the settings of the game currently running, as in QtConfig. Empty if

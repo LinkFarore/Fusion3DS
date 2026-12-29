@@ -294,7 +294,8 @@ On the computer one thing opens after the other: the message that the folder for
 window about Azahar, and then the first steps or the page "What's new", or neither. If a game was named on the
 command line or opened from the Finder, neither of those two opens, and they come at the next start without
 one. If the whole program is closed while one of them is open, it counts as not seen. Both are also in the
-menu Help, "First steps..." and "What's new...", and off while a game runs.
+menu Help, "First steps..." and "What's new...", and off while a game runs. The question about a new
+version waits until nothing else is open and no game runs, and asks again every second whether that is so.
 
 The page (`src/citra_qt/whats_new.*`) has a card for each thing that is new, newest version first. "Show me"
 and the other buttons open the settings, the window about Azahar or the first steps over it, and afterwards
