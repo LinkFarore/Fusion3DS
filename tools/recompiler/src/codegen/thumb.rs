@@ -371,7 +371,9 @@ fn conditional_branch(out: &mut String, scope: &Scope, a: u32, op: u32) -> bool 
         condition => {
             let target = (a + 4).wrapping_add(sign_extend(op & 0xFF, 8) << 1);
             emit!(out, "    if ({}) {{", CONDITIONS[condition as usize]);
+            let before = out.len();
             jump(out, scope, target, true);
+            super::give_back(out, before, scope.rest.get());
             emit!(out, "    }}");
             true
         }

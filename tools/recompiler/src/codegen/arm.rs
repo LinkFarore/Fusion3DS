@@ -36,7 +36,17 @@ pub fn lower(out: &mut String, scope: &Scope, address: u32, op: u32) -> bool {
         return body(out, scope, address, op);
     }
     emit!(out, "    if ({}) {{", CONDITIONS[condition as usize]);
-    body(out, scope, address, op);
+    let before = out.len();
+    if !body(out, scope, address, op) {
+        // its block paid for what comes after it too
+        super::give_back(out, before, scope.rest.get());
+    }
+    let skipped = crate::ticks::arm(op) - 1;
+    if skipped > 0 {
+        // one that its condition skips costs a tick, like in the JIT
+        emit!(out, "    }} else {{");
+        emit!(out, "    BUDGET_LEFT += {skipped};");
+    }
     emit!(out, "    }}");
     true
 }

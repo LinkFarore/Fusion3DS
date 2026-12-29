@@ -588,7 +588,7 @@ u64 ARM_FastInterp::ExecuteBlock(BasicBlock* block) {
 #define CHECK_COND()                                                                               \
     do {                                                                                           \
         if (inst->cond != 0xE && !CheckCondition(inst->cond)) {                                    \
-            executed += inst->ticks;                                                               \
+            ++executed; /* Fusion3DS: what it costs in the JIT to skip an instruction */            \
             SET_PC(GET_PC() + inst->inst_size);                                                    \
             DISPATCH();                                                                            \
         }                                                                                          \

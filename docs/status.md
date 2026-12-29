@@ -139,7 +139,20 @@ nearly all the time, but Metal Gear Solid 3D rounds toward zero in 82 % and nint
 their processor time. Now the host is in the game's mode while recompiled code runs
 (`src/fusion/cpu/host_float.h`), and in ours while Fusion3DS's own code does. Games that were recompiled
 before follow a change with the next slice, without being recompiled again. One difference to the JIT is
-left on x86: a calculation without a result gives a NaN with another sign.
+left on x86: a calculation without a result gives a NaN with another sign. In Metal Gear Solid 3D a JIT ran
+361,741 stretches of code (470 million instructions) again after the recompiled code and came to the same
+registers and memory each time. With 0.2.0, 14,286 of 180,553 stretches differed, nearly all in the last
+digit of a number.
+
+### Recompiled code counts time like the JIT
+
+Azahar's JIT counts what each instruction costs, and one tick for an instruction that its condition skips.
+Recompiled code pays for a block of code at its start, but kept that also for the part behind a branch that
+is taken. Metal Gear Solid 3D was charged 23 % more time than with the JIT for the same instructions, so the
+game got less of the console's processor than it should. Now a block that is left early gives back what it
+did not run. FastInterp took the full price for skipped instructions and takes one tick now. This is in the
+recompiled code itself, so **a game that was recompiled with an older version has to be recompiled once** to
+get it. It goes on working as it is.
 
 ### Loading modules
 

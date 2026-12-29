@@ -131,12 +131,18 @@ struct Callbacks final : Dynarmic::A32::UserCallbacks {
             no_use = true;
         }
     }
-    void AddTicks(u64) override {}
+    void AddTicks(u64 count) override {
+        ticks += static_cast<s64>(count);
+    }
     u64 GetTicksRemaining() override {
         return 1;
     }
+    u64 GetTicksForCode(bool is_thumb, u32, u32 instruction) override {
+        return Core::TicksForInstruction(is_thumb, instruction);
+    }
 
     Memory::MemorySystem& memory;
+    s64 ticks = 0;
     bool no_use = false;
 };
 
@@ -235,18 +241,11 @@ public:
         jit->SetCpsr(first.cpsr);
         jit->SetFpscr(first.fpscr);
         callbacks.no_use = false;
-        s64 wanted_ticks = 0;
-        while (wanted_ticks < ticks && !callbacks.no_use) {
-            const u32 pc = jit->Regs()[15];
-            if (pc / PageSize != Code / PageSize) {
+        callbacks.ticks = 0;
+        while (callbacks.ticks < ticks && !callbacks.no_use) {
+            if (jit->Regs()[15] / PageSize != Code / PageSize) {
                 break; // the interpreter has gone on for too long
             }
-            u32 instruction = 0;
-            std::memcpy(&instruction, code->GetPtr() + pc % PageSize, 4);
-            if (thumb && (instruction & 0xF800) < 0xE800) {
-                instruction &= 0xFFFF;
-            }
-            wanted_ticks += Core::TicksForInstruction(thumb, instruction);
             jit->Step();
         }
         if (callbacks.no_use) {
@@ -271,7 +270,7 @@ public:
         compare("cpsr", got.cpsr & 0xF80F0220, jit->Cpsr() & 0xF80F0220);
         // The interpreter does not record what went wrong in a calculation.
         compare("fpscr", got.fpscr & ~0x9F, jit->Fpscr() & ~0x9F);
-        compare("ticks", static_cast<u32>(ticks), static_cast<u32>(wanted_ticks));
+        compare("ticks", static_cast<u32>(ticks), static_cast<u32>(callbacks.ticks));
         if (std::memcmp(after.data(), data->GetPtr(), after.size()) != 0) {
             text += " other memory";
         }

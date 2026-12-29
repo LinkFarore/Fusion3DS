@@ -35,6 +35,8 @@ pub(crate) struct Scope<'a> {
     pub accesses: &'a std::cell::RefCell<Vec<hoist::Access>>,
     /// the page table looks they share, once worked out
     pub plan: Option<&'a hoist::Plan>,
+    /// the ticks of what comes after the instr being written in its block, paid for already
+    pub rest: &'a std::cell::Cell<u32>,
 }
 
 impl Scope<'_> {
@@ -82,6 +84,14 @@ fn call(out: &mut String, scope: &Scope, link: u32, target: u32, thumb: bool) ->
     let callee = scope.function(target, thumb).unwrap_or_else(|| "recomp_call".to_owned());
     emit!(out, "    CALL_RETURNING({callee}, {lr});");
     true
+}
+
+/// a block pays for all its instrs up front, so one that leaves it early gives the ticks of the rest back
+/// before is where the C of that instr starts
+fn give_back(out: &mut String, before: usize, ticks: u32) {
+    if ticks > 0 {
+        out.insert_str(before, &format!("    BUDGET_LEFT += {ticks};\n"));
+    }
 }
 
 /// the words an ldm or stm moves from p up, a dest each when loading, a value each when storing, both as C
@@ -277,6 +287,7 @@ pub fn generate(units: &[Unit], overrides: &[Override]) -> Vec<(String, String)>
             // plus the loads, stores and where each instr's C sits, which the shared page table looks come from
             let interpreted = std::cell::RefCell::new(Vec::new());
             let accesses = std::cell::RefCell::new(Vec::new());
+            let rest = std::cell::Cell::new(0);
             let relative = unit.module.is_some();
             let scope = Scope {
                 labels: &function.labels,
@@ -286,6 +297,7 @@ pub fn generate(units: &[Unit], overrides: &[Override]) -> Vec<(String, String)>
                 interpreted: &interpreted,
                 accesses: &accesses,
                 plan: None,
+                rest: &rest,
             };
             let (mut body, mut pieces) = (String::new(), Vec::new());
             write_body(&mut body, unit.program, &scope, entry, function, number, Some(&mut pieces));
@@ -306,6 +318,7 @@ pub fn generate(units: &[Unit], overrides: &[Override]) -> Vec<(String, String)>
                 interpreted: &interpreted,
                 accesses: &accesses,
                 plan: Some(&plan),
+                rest: &rest,
             };
             write_function(&mut source, unit.program, &scope, entry, &resumable, number);
             resumed.insert(entry, resumable.labels);
@@ -541,7 +554,9 @@ fn write_body(
             let run: u32 = std::iter::once(&address).chain(block).map(|&at| cost(program, thumb, at)).sum();
             emit!(out, "L_{address:08X}:");
             emit!(out, "    BLOCK({}, {run});", scope.at(address));
+            scope.rest.set(run);
         }
+        scope.rest.set(scope.rest.get().saturating_sub(cost(program, thumb, address)));
         let start = out.len();
         let (continues, size) = if thumb {
             let op = program.text.read16(address).unwrap_or(0) as u32;
@@ -764,7 +779,7 @@ mod tests {
         }
         static HOST: Host = Host { read8, read16, read32, write8, write16, write32, interpret, lookup, svc };
 
-        let words: [u32; 18] = [
+        let words: [u32; 28] = [
             // f = push {lr}, mov r0, #0, bl g, add r0, r0, #1, bl h,
             // add r0, r0, #100, pop {pc}
             0xE52D_E004, 0xE3A0_0000, 0xEB00_0003, 0xE280_0001, 0xEB00_0003, 0xE280_0064, 0xE49D_F004,
@@ -775,10 +790,15 @@ mod tests {
             // r = cmp r0, #0, bxeq lr, push {lr}, sub r0, r0, #1, bl r,
             // add r1, r1, #1, pop {pc}
             0xE350_0000, 0x012F_FF1E, 0xE52D_E004, 0xE240_0001, 0xEBFF_FFFA, 0xE281_1001, 0xE49D_F004,
+            // t = cmp r0, #0, addne r3, r3, r4, lsl r5, bxeq lr, mov r1, #1, cmp r0, #2, beq u,
+            // mov r1, #2, bx lr
+            0xE350_0000, 0x1083_3514, 0x012F_FF1E, 0xE3A0_1001, 0xE350_0002, 0x0A00_0001, 0xE3A0_1002, 0xE12F_FF1E,
+            // u = mov r1, #3, bx lr
+            0xE3A0_1003, 0xE12F_FF1E,
         ];
         let program = Program {
             text: Segment { base: BASE, bytes: words.iter().flat_map(|w| w.to_le_bytes()).collect() },
-            seeds: vec![(BASE, Source::Entry), (BASE + 0x2C, Source::Entry)],
+            seeds: vec![(BASE, Source::Entry), (BASE + 0x2C, Source::Entry), (BASE + 0x48, Source::Entry)],
             slots: None,
         };
         let library = library("run", &program);
@@ -871,6 +891,14 @@ mod tests {
         let (entries, unwound) = run(&mut ctx);
         assert_eq!((ctx.r[0], ctx.r[1], ctx.r[13]), (0, deep, STACK_TOP));
         assert!(unwound >= 1 && entries > unwound, "{entries} entries, {unwound} unwound");
+
+        // t pays for what it runs like the JIT, a tick for each instr its condition skips (the add costs two)
+        // and nothing for the rest of a block that a branch or return leaves early
+        for (r0, r1, ticks) in [(0, 0, 3), (1, 2, 9), (2, 3, 9)] {
+            (ctx.r[0], ctx.r[1], ctx.r[14], ctx.r[15]) = (r0, 0, DONE, BASE + 0x48);
+            assert_eq!(run(&mut ctx), (1, 0));
+            assert_eq!((ctx.r[1], i32::MAX - ctx.budget), (r1, ticks), "r0 = {r0}");
+        }
         assert!(!WRONG.load(Ordering::Relaxed), "the code asked the host for more than lookups");
     }
 
@@ -990,12 +1018,12 @@ mod tests {
         assert_eq!(run(&mut ctx, 10), 1);
         assert_eq!((ctx.r[0], ctx.ticks), (7, 1));
         assert_eq!(ctx.r[2] as u64, ctx.tick_last);
-        assert!((1000 - 500..=1000 - 496).contains(&ctx.tick_last), "{}", ctx.tick_last);
-        assert_eq!(ctx.budget, 500 - 4 - 150, "four instructions and a tick");
+        assert_eq!(ctx.tick_last, 1000 - 500 + 8, "an svc costs 8, see ticks.rs");
+        assert_eq!(ctx.budget, 500 - 18 - 150, "four instructions and a tick");
 
         // budget at or below the floor, host answers both
         assert_eq!(run(&mut ctx, 500), 2);
-        assert_eq!((ctx.r[0], ctx.r[2], ctx.ticks, ctx.budget), (7, 7, 0, 500 - 4));
+        assert_eq!((ctx.r[0], ctx.r[2], ctx.ticks, ctx.budget), (7, 7, 0, 500 - 18));
     }
 
     /// WaitSynchronizationN and ReleaseMutex for real
@@ -1108,9 +1136,9 @@ mod tests {
         ctx.done = 0;
         assert_eq!(run(&mut ctx, HANDLES, 1, 10), []);
         assert_eq!((ctx.holding, ctx.done, ctx.ticks, ctx.r[0], ctx.r[1]), (0, 3, 1, ctx.tick_last as u32, 0));
-        assert!((1000 - 500..=1000 - 495).contains(&ctx.tick_last), "{}", ctx.tick_last);
+        assert_eq!(ctx.tick_last, 1000 - 500 + 25);
         assert_eq!(ctx.trail[..3], [BASE + 4, BASE + 0xC, BASE + 0x10]);
-        assert_eq!(ctx.budget, 500 - 5 - 150, "five instructions and a tick");
+        assert_eq!(ctx.budget, 500 - 26 - 150, "five instructions and a tick");
         // last word of a page, held once already
         (ctx.holding, ctx.done) = (1, 0);
         assert_eq!(run(&mut ctx, HANDLES + 0xFFC, 1, 10), []);
