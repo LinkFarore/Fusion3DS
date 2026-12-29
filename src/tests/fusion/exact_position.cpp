@@ -203,6 +203,49 @@ TEST_CASE("A position is known to be the same on the card and the processor",
                   p.Flow(Op::NOP);
               }) == "?");
     }
+    SECTION("A jump into the middle of a block is not lost") {
+        // The one that jumps still has what the reciprocal gave.
+        CHECK(Exact([](PicaProgram& p) {
+                  p.Add(Op::RCP, Out(0), In(0));
+                  p.Flow(Op::JMPU, 4);
+                  p.Add(Op::MOV, Out(0), In(1));
+                  p.Flow(Op::IFU, 6, 0, 1);
+                  p.Add(Op::MOV, Out(1), In(1));
+                  p.Add(Op::MOV, Out(2), In(1));
+                  p.Flow(Op::END);
+              }) == "?");
+        // The block may only be there for the jump.
+        CHECK(Exact([](PicaProgram& p) {
+                  p.Add(Op::MOV, Out(0), In(0));
+                  p.Flow(Op::JMPU, 5);
+                  p.Flow(Op::END);
+                  p.Flow(Op::IFU, 6, 1, 1);
+                  p.Flow(Op::NOP);
+                  p.Add(Op::MOV, Out(1), In(1));
+                  p.Add(Op::MOV, Out(0), In(1));
+                  p.Flow(Op::END);
+              }) == "?");
+        // To the end of the block is as usual.
+        CHECK(Exact([](PicaProgram& p) {
+                  p.Add(Op::RCP, Out(0, "x"), In(0));
+                  p.Flow(Op::JMPU, 4);
+                  p.Flow(Op::IFU, 4, 0, 1);
+                  p.Add(Op::MOV, Out(0), In(1));
+                  p.Add(Op::MOV, Out(1), In(1));
+                  p.Flow(Op::END);
+              }) == "yzw");
+    }
+    SECTION("A block that is longer than what it is in is not followed") {
+        // The JIT leaves what was called in the middle of the block, and GLSL does all of it.
+        CHECK(Exact([](PicaProgram& p) {
+                  p.Add(Op::RCP, Out(0), In(0));
+                  p.Flow(Op::CALL, 3, 2);
+                  p.Flow(Op::END);
+                  p.Flow(Op::IFU, 6, 0, 1);
+                  p.Add(Op::MOV, Out(1), In(1));
+                  p.Add(Op::MOV, Out(0), In(1));
+              }) == "?");
+    }
     SECTION("A program that branches without an end is given up") {
         CHECK(Exact([](PicaProgram& p) {
                   // Each calls the next one two times

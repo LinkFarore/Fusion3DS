@@ -2,6 +2,7 @@
 // Licensed under GPLv3 or any later version
 // Refer to the LICENSE.txt file included.
 
+#include <algorithm>
 #include <array>
 #include <map>
 #include <nihstro/shader_bytecode.h>
@@ -78,31 +79,47 @@ private:
             if (const auto it = arrivals.find(at); it != arrivals.end()) {
                 Join(state, it->second);
             }
-            if (!state) {
-                ++at;
-                continue;
+            const u32 next = After(at);
+            if (state) {
+                is_unknown |= ++steps > MostSteps || next > end;
+                Step(at, end, state, arrivals);
             }
-            if (++steps > MostSteps) {
-                is_unknown = true;
-                break;
-            }
-            at = Step(at, end, state, arrivals);
+            // The JIT and GLSL do not agree about where a block ends that a jump goes into, or one
+            // that is longer than what it is in.
+            const auto skipped = arrivals.upper_bound(at);
+            is_unknown |= skipped != arrivals.end() && skipped->first < next;
+            at = next;
         }
         return state;
     }
 
-    /// Does one instruction, with the blocks that belong to it. Returns where it goes on.
-    u32 Step(u32 at, u32 end, State& state, std::map<u32, State>& arrivals) {
+    /// Where the program goes on after an instruction and the blocks that belong to it
+    u32 After(u32 at) const {
+        const Instruction instr = {code[at]};
+        const u32 target = instr.flow_control.dest_offset;
+        switch (instr.opcode.Value().EffectiveOpCode()) {
+        case OpCode::Id::IFU:
+        case OpCode::Id::IFC:
+            return std::max(at + 1, target + instr.flow_control.num_instructions);
+        case OpCode::Id::LOOP:
+            return std::max(at + 1, target + 1);
+        default:
+            return at + 1;
+        }
+    }
+
+    /// Does one instruction, with the blocks that belong to it.
+    void Step(u32 at, u32 end, State& state, std::map<u32, State>& arrivals) {
         const Instruction instr = {code[at]};
         const u32 target = instr.flow_control.dest_offset;
         const u32 count = instr.flow_control.num_instructions;
         switch (instr.opcode.Value().EffectiveOpCode()) {
         case OpCode::Id::NOP:
-            return at + 1;
+            return;
         case OpCode::Id::END:
             Join(final, state);
             state.reset();
-            return at + 1;
+            return;
         case OpCode::Id::IFU:
         case OpCode::Id::IFC: {
             State other = state;
@@ -111,15 +128,15 @@ private:
                 other = Walk(target, target + count, other);
             }
             Join(state, other);
-            return target + count;
+            return;
         }
         case OpCode::Id::CALL:
             state = Call(target, target + count, state);
-            return at + 1;
+            return;
         case OpCode::Id::CALLU:
         case OpCode::Id::CALLC:
             Join(state, Call(target, target + count, state));
-            return at + 1;
+            return;
         case OpCode::Id::LOOP: {
             // The JIT and GLSL do not agree about the counter of a loop around another one
             is_unknown |= is_in_loop;
@@ -130,20 +147,20 @@ private:
                 Join(state, Walk(at + 1, target + 1, state));
             } while (state != before && !is_unknown);
             is_in_loop = false;
-            return target + 1;
+            return;
         }
         case OpCode::Id::JMPU:
         case OpCode::Id::JMPC:
             // The JIT does not return when a jump goes to the end of what was called
             if (target <= at || target >= end) {
                 is_unknown = true;
-                return end;
+                return;
             }
             Join(arrivals[target], state);
-            return at + 1;
+            return;
         default:
             Calculate(instr, *state);
-            return at + 1;
+            return;
         }
     }
 
