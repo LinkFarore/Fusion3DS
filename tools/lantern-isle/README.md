@@ -35,8 +35,8 @@ citro3d 1.7.1), Python 3.13, NumPy 2.5.3 and Pillow 13.0.0. The same versions gi
 Each model is drawn on its own, with its own matrix in the vertex shader, as games do it. The light is
 one sun and a sky per corner, plus colors in the corners. The clouds belong to the sky: they come first,
 with a camera of their own, and then their depth is cleared, so that no effect that goes by the depth
-puts shade or edges on them. `tools/scene.py` prints for each model what
-matters to the effects of Fusion3DS:
+puts shade or edges on them. `tools/scene.py` prints for each model what matters to the effects of
+Fusion3DS:
 
 - `even`: the part of edges between triangles in one plane. Smooth Models leaves out models with many.
 - `round`: the part of triangles that bend a little to the next one. Sun Shadows takes a model with
@@ -62,6 +62,7 @@ bits, from the model's first corner).
 Everything in this folder was made for Fusion3DS and is under GPLv3 or any later version, as Fusion3DS
 is, except `licenses`. The text on the lower screen is set in Nunito, whose license is beside the font.
 
-The finished program also holds parts of these libraries, whose terms are in `licenses`: libctru and
-citro3d (zlib license), and devkitPro's build of newlib, the C library (BSD and similar licenses).
-GCC's libgcc is in it, too, which its runtime library exception allows for any program.
+The finished program also holds parts of these projects, whose terms are in `licenses`: libctru and
+citro3d (zlib license), devkitPro's build of newlib, the C library (BSD and similar licenses), and the
+start code of devkitARM (Mozilla Public License 2.0). GCC's libgcc is in it, too, which its runtime library
+exception allows for any program.

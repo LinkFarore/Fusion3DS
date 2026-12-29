@@ -1,0 +1,6 @@
+The first few instructions of the program are from 3dsx_crt0.s in devkitARM's start code, version 1.2.6,
+which is linked as it is. Its source is at https://github.com/devkitPro/devkitarm-crtls and says:
+
+	This Source Code Form is subject to the terms of the Mozilla Public License,
+	v. 2.0. If a copy of the MPL was not distributed with this file, You can
+	obtain one at https://mozilla.org/MPL/2.0/.
