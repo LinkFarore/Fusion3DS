@@ -955,6 +955,30 @@ TEST_CASE("What the processor draws leaves the other pipelines alone",
     }
 }
 
+// The card takes what is missing of the last vertex from what comes next in its own buffer, which
+// is not what comes next in the memory of the console.
+TEST_CASE("The card draws vertices that reach into the next one", "[.vulkan][processor_first]") {
+    const Switch on;
+    auto& choice = Vulkan::processor_first_test.choice;
+    const auto bench = MakeBench(Api::Vulkan);
+    for (u32 round = 0; round < 20; ++round) {
+        Scene scene = SceneMaker{round}.Make();
+        scene.resolution = 1;
+        for (Mesh& mesh : scene.meshes) {
+            u32& stride = mesh.strides[mesh.attributes[0].loader];
+            stride -= std::min(stride - 1, 4U);
+        }
+        choice = [] { return false; };
+        const Picture card = DrawAndShow(*bench, scene);
+        const u32 before = DrawsOnProcessor();
+        choice = [] { return true; };
+        const Picture processor = DrawAndShow(*bench, scene);
+        INFO("Round " << round << ": " << Compare(processor, card).Text());
+        CHECK(DrawsOnProcessor() == before);
+        CHECK(processor == card);
+    }
+}
+
 TEST_CASE("Shaders that are not exact are found out", "[.vulkan][processor_first]") {
     const Switch careless{true, true};
     const Outcome result = Compare(0, 20);

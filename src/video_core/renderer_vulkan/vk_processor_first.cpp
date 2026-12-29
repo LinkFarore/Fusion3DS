@@ -147,6 +147,18 @@ bool RasterizerVulkan::ShadeDraw(bool is_indexed) {
         strides[binding_count++] = loader.byte_count;
     }
 
+    for (u32 i = 0; i < layout.attribute_count; ++i) {
+        const VertexAttribute& attribute = layout.attributes[i];
+        if (attribute.binding == binding_count) {
+            continue;
+        }
+        // The card takes the rest of the last vertex from what comes next in the stream buffer.
+        const u32 bytes = attribute.size * Pica::PipelineRegs::GetFormatBytes(attribute.type);
+        if (attribute.offset + bytes > strides[attribute.binding]) {
+            return false;
+        }
+    }
+
     // What all vertices have in common, as SetupFixedAttribs puts it into the last binding
     Pica::ShaderUnit start;
     const Common::Vec4<f24> nothing{f24::Zero(), f24::Zero(), f24::Zero(), f24::One()};
