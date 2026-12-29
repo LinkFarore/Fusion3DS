@@ -814,7 +814,7 @@ void AzaharImportDialog::ShowResult(const Outcome& outcome,
         add(tr("Your own saves that you have exchanged are still here:"), aside);
     }
     if (!old_miis.isEmpty()) {
-        add(tr("Your Miis from before are also still here:"), old_miis);
+        add(tr("Your list of Miis from before is also still here:"), old_miis);
     }
 
     std::vector<Problem> problems = outcome.problems;

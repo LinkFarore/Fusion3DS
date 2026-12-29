@@ -1735,9 +1735,11 @@ u32 GMainWindow::EnhancedScale() {
 }
 
 void GMainWindow::BootGame(const QString& filename) {
-    if (settings_are_open) {
-        // With the settings of another game, OK would write those of the first one for all games
-        LOG_INFO(Frontend, "The game starts once the settings are closed");
+    // With the settings of another game, OK would write those of the first one for all games. And
+    // behind a page in the main window, the game would get no keys. On a Mac, the menu is still
+    // there beside that.
+    if (settings_are_open || holds_games) {
+        LOG_INFO(Frontend, "The game starts once what is open is closed");
         held_game = filename;
         held_game_timer.start(200);
         return;
@@ -4716,9 +4718,12 @@ void GMainWindow::UpdateStatusBar() {
     if (show_artic_label) {
         artic_traffic_label->setVisible(true);
     }
-    cpu_label->setText(Fusion::Recomp::IsRunning(system) ? tr("CPU: Recompiled")
-                       : Settings::values.use_cpu_jit    ? tr("CPU: JIT")
-                                                         : tr("CPU: Interpreter"));
+    // While a save state is loaded, there is no processor to ask
+    if (const auto powered_on = system.KeepPoweredOn()) {
+        cpu_label->setText(Fusion::Recomp::IsRunning(system) ? tr("CPU: Recompiled")
+                           : Settings::values.use_cpu_jit    ? tr("CPU: JIT")
+                                                             : tr("CPU: Interpreter"));
+    }
     cpu_label->setVisible(true);
     emu_speed_label->setVisible(true);
     game_fps_label->setVisible(true);

@@ -12,6 +12,7 @@
 #include <QLabel>
 #include <QPainter>
 #include <QPushButton>
+#include <QScreen>
 #include <QScrollArea>
 #include <QStyleOptionFocusRect>
 #include <QUrl>
@@ -117,7 +118,7 @@ WhatsNewDialog::WhatsNewDialog(QWidget* parent, std::span<const Release> release
     auto* const layout = new QVBoxLayout(this);
     layout->addWidget(area, 1);
     layout->addLayout(buttons);
-    resize(640, 560);
+    resize(QSize(640, 560).boundedTo(screen()->availableSize() * 17 / 20));
 
     connect(changes_button, &QPushButton::clicked, this,
             [] { QDesktopServices::openUrl(QUrl(QStringLiteral(FUSION3DS_LINK_RELEASES))); });

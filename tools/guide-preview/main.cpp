@@ -611,7 +611,12 @@ void CaseSlow(const QString& kind) {
     bool is_plain = false;
     Do([&] { is_plain = !CurrentStyle(); });
     if (controller && !is_plain) { // It does not get at windows of the system
-        controller->Press(turns_off ? SDL_CONTROLLER_BUTTON_A : SDL_CONTROLLER_BUTTON_B);
+        const auto button = turns_off ? SDL_CONTROLLER_BUTTON_A : SDL_CONTROLLER_BUTTON_B;
+        controller->Press(button);
+        std::this_thread::sleep_for(500ms);
+        Do([] { Check(SlowQuestion() != nullptr, "a button of the game is no answer"); });
+        std::this_thread::sleep_for(2s);
+        controller->Press(button);
     } else {
         Press([] { return SlowQuestion(); },
               turns_off ? Text("Turn Off for This Game") : Text("Keep Them"));

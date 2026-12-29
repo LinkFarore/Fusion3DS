@@ -14,6 +14,7 @@
 #include <QPainter>
 #include <QPointer>
 #include <QPushButton>
+#include <QScreen>
 #include <QScrollArea>
 #include <QScrollBar>
 #include <QStackedWidget>
@@ -649,7 +650,7 @@ Window::Window(QWidget* parent, Host host_, std::vector<Page> pages_)
 
     // For a window of its own. In the main window it is as large as that.
     const int em = Em(*this);
-    resize(em * 52, em * 40);
+    resize(QSize(em * 52, em * 40).boundedTo(screen()->availableSize() * 17 / 20));
     ShowPage(0);
 }
 

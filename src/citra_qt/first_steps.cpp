@@ -220,8 +220,11 @@ void GMainWindow::AskAboutEffects(double speed) {
         connect(
             &gamepad, &Gamepad::Pressed, this,
             [](Gamepad::Button button) { Popups::HandleButton(button); }, Qt::QueuedConnection);
-        connect(qApp, &QGuiApplication::applicationStateChanged, &gamepad, update);
-        update();
+        // The player is in the middle of the game, and what was meant for that is no answer
+        QTimer::singleShot(1500, &gamepad, [&gamepad, update] {
+            connect(qApp, &QGuiApplication::applicationStateChanged, &gamepad, update);
+            update();
+        });
         answer = Popups::Ask(
             this, Popups::Kind::Question, tr("This game runs slowly"),
             tr("It has been at about %1% of its normal speed for a while. The effects of Enhanced "
@@ -242,7 +245,7 @@ void GMainWindow::AskAboutEffects(double speed) {
             Presets::TurnOffEffectsForThisGame();
             system.ApplySettings();
             if (sun_window) {
-                sun_window->OnSettingsClosed(); // Its next move would turn the shadows on again
+                sun_window->reject(); // Its next move would turn the shadows on again
             }
             if (!name.empty() && !QtConfig::SaveEffectsOfGame(name)) {
                 Popups::Warning(this, tr("This game runs slowly"),
