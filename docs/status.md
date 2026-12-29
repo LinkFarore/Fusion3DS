@@ -928,13 +928,18 @@ driver has built the right one in the background. The small one also has to be b
   is exact enough", or "not exact enough, so nothing changes".
 - `tests "[.exact]"` asks each card of a computer without a game and prints a line that begins with "ANSWER".
 - What a graphics card may calculate in its own way is left to it: a position that comes from a reciprocal, a
-  root, a power or a logarithm, and shaders with one loop in another or a jump that cannot be followed.
-- On cards without `VK_KHR_fragment_shader_barycentric`, lit things are left to the card as well, except on
-  Android. Numbers that are too small for a normal float, and comparisons with undefined ones, are not promised to
-  be the same. The check shows both, but does not count them.
+  root, a power or a logarithm, and shaders with one loop in another or a jump that cannot be followed. The same
+  for meshes that give a vertex fewer bytes than its attributes take. The game waits for those as before.
+- On cards without `VK_KHR_fragment_shader_barycentric`, lit things are left to the card as well. They need a
+  geometry shader there. Android and Macs do without it, so there the processor may draw lit things. Numbers that
+  are too small for a normal float, and comparisons with undefined ones, are not promised to be the same. The check
+  shows both, but does not count them.
 - With Sun Shadows, a thing counts as ready only when the pipeline for its shadow is ready too, so no shadow comes
   late.
-- When it is switched on or off, the vertex shaders of each game are translated again at its next start.
+- With NVIDIA's driver, a draw still waits if there is a pipeline with the same shaders: the driver then has the
+  next one almost at once. This comes from the earlier trial below. Here it was only tried with a test driver.
+- When it is switched on or off, all shaders of each game are translated again at its next start, so that one takes
+  longer.
 - The line about the speed in the log says "12 draws on the processor in 1.5 ms" if there were any.
 
 Tried with Mesa's software Vulkan and with SwiftShader, not with a real graphics card yet:
@@ -951,9 +956,9 @@ The random pictures (`src/tests/fusion/processor_first.cpp`) have 4 to 12 meshes
 kinds of attributes, indices and topologies, light, textures, depth with W and a clip plane, each mesh in two
 layers. They are drawn by the card, by the processor and by both at random. A third of them goes through the
 optimizer for SPIR-V, which is off by default. With it, Mesa's software Vulkan draws a shader wrong in three more
-(rounds 4466, 5870 and 6381) and crashes in one (5213). That is not because of the processor: the card draws the
-same as the processor without the optimizer, and is just as wrong with "Fewer freezes" off. 60 pictures were drawn
-with SwiftShader too, and all were the same.
+(rounds 4466, 5870 and 6381) and crashes in one (5213), which the table does not count. That is not because of the
+processor: the card draws the same as the processor without the optimizer, and is just as wrong with "Fewer
+freezes" off. 60 pictures were drawn with SwiftShader too, and all were the same.
 
 An earlier trial without the rule about the position, on a PC with an RTX 4070 Ti: the longest freeze after the
 start went from 109 to 18 ms in Mario Kart 7. In Ocarina of Time 3D it was 292 ms without it. The trial left
