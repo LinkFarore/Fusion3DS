@@ -98,6 +98,9 @@ enum class IntSetting(
     AMBIENT_OCCLUSION(SettingKeys.ambient_occlusion(), CitraSettings.SECTION_RENDERER, 0),
     RIM_LIGHT(SettingKeys.rim_light(), CitraSettings.SECTION_RENDERER, 0),
     SUN_SHADOWS(SettingKeys.sun_shadows(), CitraSettings.SECTION_RENDERER, 0),
+    SUN_DIRECTION(SettingKeys.sun_direction(), CitraSettings.SECTION_RENDERER, 0),
+    SUN_HEIGHT(SettingKeys.sun_height(), CitraSettings.SECTION_RENDERER, 0),
+    SUN_DARKNESS(SettingKeys.sun_darkness(), CitraSettings.SECTION_RENDERER, 100),
     UPDATE_CHECK_CHANNEL(SettingKeys.update_check_channel(), CitraSettings.SECTION_MISC, 0);
 
     override fun valueFromString(string: String): Int? {

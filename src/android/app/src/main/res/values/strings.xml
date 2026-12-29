@@ -1178,6 +1178,13 @@
     <string name="rim_light_description">Adds a soft bright edge to things that stand in front of others, like a character.</string>
     <string name="sun_shadows">Sun Shadows</string>
     <string name="sun_shadows_description">Things throw shadows on the ground and on each other. The shadows can fall another way than the light in the game\'s pictures. Needs hardware shaders.</string>
+    <string name="sun_shadows_first">Turn on Sun Shadows first.</string>
+    <string name="sun_direction">Sun: Direction</string>
+    <string name="sun_direction_description">At 0 the sun stands behind the camera when a place appears, to its left. From 1 to 360 it stands in a direction of the place itself, in degrees.</string>
+    <string name="sun_height">Sun: Height</string>
+    <string name="sun_height_description">Raises or lowers the sun, in degrees. A low sun throws long shadows.</string>
+    <string name="sun_darkness">Sun: Darkness</string>
+    <string name="sun_darkness_description">How dark the shadows are. 100 % is what Normal or Strong gives.</string>
     <string name="smooth_models">Smooth Models</string>
     <string name="smooth_models_description">Rounds the outlines of models that are near. Uses more of the processor.</string>
     <string name="screen_look">Screen look</string>

@@ -360,6 +360,11 @@ class SettingsAdapter(val fragmentView: SettingsFragmentView, val context: Conte
                 it.setText(sliderProgress.toString())
             }
         } else {
+            // Fusion3DS: the keyboard for numbers has no minus otherwise
+            if (item.min < 0) {
+                textSliderValue?.inputType =
+                    InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_SIGNED
+            }
             textSliderValue?.setText(sliderProgress.roundToInt().toString())
         }
 

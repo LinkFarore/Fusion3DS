@@ -1092,6 +1092,51 @@ class SettingsFragmentPresenter(
                 )
             )
             add(
+                SliderSetting(
+                    editingSettings,
+                    IntSetting.SUN_DIRECTION,
+                    R.string.sun_direction,
+                    R.string.sun_direction_description,
+                    0,
+                    360,
+                    "°",
+                    IntSetting.SUN_DIRECTION.key,
+                    IntSetting.SUN_DIRECTION.defaultValue.toFloat(),
+                    isEnabled = editingSettings.get(IntSetting.SUN_SHADOWS) != 0,
+                    disabledMessage = R.string.sun_shadows_first
+                )
+            )
+            add(
+                SliderSetting(
+                    editingSettings,
+                    IntSetting.SUN_HEIGHT,
+                    R.string.sun_height,
+                    R.string.sun_height_description,
+                    -40,
+                    30,
+                    "°",
+                    IntSetting.SUN_HEIGHT.key,
+                    IntSetting.SUN_HEIGHT.defaultValue.toFloat(),
+                    isEnabled = editingSettings.get(IntSetting.SUN_SHADOWS) != 0,
+                    disabledMessage = R.string.sun_shadows_first
+                )
+            )
+            add(
+                SliderSetting(
+                    editingSettings,
+                    IntSetting.SUN_DARKNESS,
+                    R.string.sun_darkness,
+                    R.string.sun_darkness_description,
+                    50,
+                    150,
+                    "%",
+                    IntSetting.SUN_DARKNESS.key,
+                    IntSetting.SUN_DARKNESS.defaultValue.toFloat(),
+                    isEnabled = editingSettings.get(IntSetting.SUN_SHADOWS) != 0,
+                    disabledMessage = R.string.sun_shadows_first
+                )
+            )
+            add(
                 SwitchSetting(
                     editingSettings,
                     BooleanSetting.SMOOTH_MODELS,
