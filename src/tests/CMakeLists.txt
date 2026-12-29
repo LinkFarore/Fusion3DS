@@ -27,6 +27,7 @@ add_executable(tests
     fusion/presets.cpp
     fusion/screen_look.cpp
     fusion/screen_look_drawing.cpp
+    fusion/slow_game.cpp
     ../fusion/launcher/arrangement.cpp
     ../fusion/launcher/arrangement.h
     ../fusion/launcher/sound.h

@@ -494,6 +494,8 @@ add_library(citra_core STATIC EXCLUDE_FROM_ALL
     tracer/citrace.h
     tracer/recorder.cpp
     tracer/recorder.h
+    ../fusion/presets/slow_game.cpp
+    ../fusion/presets/slow_game.h
 )
 
 if (ENABLE_BUILTIN_KEYBLOB)
