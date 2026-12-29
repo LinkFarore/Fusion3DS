@@ -26,7 +26,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: arm64, arch: arm64, runner: macos-26, tools: osx-arm64 }
+          - { name: arm64, arch: arm64, runner: macos-15, tools: osx-arm64 }
           - { name: x86_64, arch: x86_64, runner: macos-26-intel, tools: osx-64 }
           # GitHub often has no Mac with an Apple chip free. An Intel one builds for them too, but tests nothing.
           - { name: arm64-untested, arch: arm64, runner: macos-26-intel, tools: osx-64 }

@@ -149,16 +149,16 @@ public:
 
 private:
     u32 runs = 0;
-    std::vector<u8> before = std::vector<u8>(DataSize);
-    std::vector<u8> after = std::vector<u8>(DataSize);
+    std::vector<u8> before = std::vector<u8>(DataSize + Spare);
+    std::vector<u8> after = std::vector<u8>(DataSize + Spare);
 
     Core::Timing timing{1, 100};
     Core::System system;
     Memory::MemorySystem memory{system};
     Kernel::KernelSystem kernel{memory, timing, [] {}, Kernel::MemoryMode::NewProd, 1};
     std::shared_ptr<Kernel::Process> process = kernel.CreateProcess(kernel.CreateCodeSet("", 0));
-    std::shared_ptr<BufferMem> code = std::make_shared<BufferMem>(PageSize);
-    std::shared_ptr<BufferMem> data = std::make_shared<BufferMem>(DataSize);
+    std::shared_ptr<BufferMem> code = std::make_shared<BufferMem>(PageSize + Spare);
+    std::shared_ptr<BufferMem> data = std::make_shared<BufferMem>(DataSize + Spare);
     std::shared_ptr<Core::Timing::Timer> timer = timing.GetTimer(0);
     std::unique_ptr<Core::FastInterp::ARM_FastInterp> interpreter;
     Callbacks callbacks{memory, PageSize};

@@ -1145,6 +1145,8 @@ void ARM_FastInterp::DecodeBlockInto(BasicBlock* block, u32 pc) {
     // EndBlock terminator appended below (DISPATCH has no bounds check).
     while (!end_block && block->inst_count < MAX_BLOCK_SIZE - 1) {
         DecodedInst& inst = block->instructions[block->inst_count];
+        // Fusion3DS: not every instruction sets rd, and an old 15 there would end the block.
+        std::memset(&inst, 0, sizeof(inst));
 
         if (state_.thumb_mode) {
             u16 thumb_inst = ReadMemory16(current_pc);

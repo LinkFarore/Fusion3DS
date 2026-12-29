@@ -297,7 +297,7 @@ public:
     Comparison(u32 seed, const std::vector<u8>& code_, const std::vector<u8>& kinds_,
                std::shared_ptr<Fusion::Recomp::Library> lib)
         : Generator(seed), text(code_), kinds(kinds_),
-          code(std::make_shared<BufferMem>(code_.size())),
+          code(std::make_shared<BufferMem>(code_.size() + Spare)),
           callbacks(memory, static_cast<u32>(code_.size())) {
         auto& vm = process->vm_manager;
         const u32 size = static_cast<u32>(text.size());
@@ -433,8 +433,8 @@ private:
     u32 runs = 0;
     std::vector<u8> text;
     std::vector<u8> kinds;
-    std::vector<u8> before = std::vector<u8>(DataSize);
-    std::vector<u8> after = std::vector<u8>(DataSize);
+    std::vector<u8> before = std::vector<u8>(DataSize + Spare);
+    std::vector<u8> after = std::vector<u8>(DataSize + Spare);
 
     Core::Timing timing{1, 100};
     Core::System system;
@@ -442,7 +442,7 @@ private:
     Kernel::KernelSystem kernel{memory, timing, [] {}, Kernel::MemoryMode::NewProd, 1};
     std::shared_ptr<Kernel::Process> process = kernel.CreateProcess(kernel.CreateCodeSet("", 0));
     std::shared_ptr<BufferMem> code;
-    std::shared_ptr<BufferMem> data = std::make_shared<BufferMem>(DataSize);
+    std::shared_ptr<BufferMem> data = std::make_shared<BufferMem>(DataSize + Spare);
     // One of its own, because the kernel's events would end every slice at once
     Core::Timing time_of_code{1, 100};
     std::shared_ptr<Core::Timing::Timer> timer = time_of_code.GetTimer(0);

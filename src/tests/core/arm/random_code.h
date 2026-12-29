@@ -44,6 +44,8 @@ inline constexpr u32 PageSize = 0x1000;
 inline constexpr u32 Code = 0x0010'0000;
 inline constexpr u32 Data = 0x0800'0000;
 inline constexpr u32 DataSize = 4 * PageSize;
+/// An access to the last address reaches a few bytes behind the pages.
+inline constexpr u32 Spare = 16;
 
 /// What the JIT asks for. It notes when a case says nothing about real games.
 struct Callbacks final : Dynarmic::A32::UserCallbacks {
