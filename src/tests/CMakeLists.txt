@@ -27,6 +27,7 @@ add_executable(tests
     fusion/picture_compare.h
     fusion/screen_look.cpp
     fusion/screen_look_drawing.cpp
+    fusion/test_scene.cpp
     ../fusion/headless/headless_input.cpp
     ../fusion/headless/headless_input.h
     ../fusion/launcher/arrangement.cpp
@@ -56,6 +57,11 @@ add_executable(tests
     audio_core/merryhime_3ds_audio/merry_audio/service_fixture.cpp
     audio_core/merryhime_3ds_audio/merry_audio/service_fixture.h
     audio_core/merryhime_3ds_audio/audio_test_biquad_filter.cpp
+)
+
+# The scene of our own that the tests play
+set_source_files_properties(fusion/test_scene.cpp PROPERTIES COMPILE_DEFINITIONS
+    "FUSION3DS_TEST_SCENE=\"${PROJECT_SOURCE_DIR}/tools/lantern-isle/lantern-isle.3dsx\""
 )
 
 if (WIN32)

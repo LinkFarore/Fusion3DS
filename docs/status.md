@@ -433,6 +433,37 @@ models that are near look round instead of angular.
 - Known limit: what lies on a surface as a mesh of its own, like eyes on a face, keeps its straight outer
   edge while the surface below is bent.
 
+## Test scene
+
+`tools/lantern-isle` is a small 3DS program of our own, an isle with a house, a windmill, a pond and a fox. Its
+models, textures and code were made for Fusion3DS. It draws 30 pictures a second with about 440 things in each,
+and the same refresh is always the same picture. The finished program is beside its source, so that nobody needs
+devkitPro for the tests. No download has it.
+
+- `tests "[.driver]"` plays it with the real renderers, without a window (`src/tests/fusion/test_scene.cpp`).
+  `FUSION3DS_SCENE` names the program if the source is not on that machine.
+- Each effect has to be in every picture of a camera trip. One that is missing for a single picture blinks,
+  and the test names the refresh. This is how many pixels each effect of strength Normal changes by more than
+  8 steps of 255 at 1x, over 120 refreshes, on Mesa's software drivers. Vulkan, OpenGL and OpenGL ES differ by
+  less than 0.01 %:
+
+  | Effect | On average | Least | Most |
+  | --- | --- | --- | --- |
+  | Ambient Occlusion | 9.8 % | 9.7 % | 10.0 % |
+  | Rim Light | 5.2 % | 5.0 % | 5.3 % |
+  | Sun Shadows | 8.0 % | 7.8 % | 8.2 % |
+  | Smooth Models | 0.79 % | 0.75 % | 0.83 % |
+
+- Two runs are the same to the last bit. So is every picture after all effects and three times the resolution
+  were switched on and off again, from the second one on.
+
+Known limits: it is not a game. It has no light from the console's lighting unit, no fog, no shadows of its own,
+no menus over the scene, and one vertex shader. The tests say that the effects work and do not blink, not that a
+certain game looks right. It says nothing about freezes either, as it needs only a few shaders. The tests
+give Smooth Models as much time as it needs. That is about 7 ms for each refresh
+on one core of a server processor with 2.1 GHz, and players have 4 ms. So on a slow computer or a phone the fox
+can stay more angular than there. The scene was not played on a real graphics card yet.
+
 ## Fast forward
 
 Azahar's Turbo under the name that most players know. Its speed is in Settings > General, 200% by default.
