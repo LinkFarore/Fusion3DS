@@ -126,8 +126,7 @@ Window::Window(Game game_, QWidget* parent)
         return button;
     };
     auto* const reset =
-        make_button(tr("Reset"), tr("Puts the sun back where it was at first. The choice of the "
-                                    "shadows stays."));
+        make_button(tr("Reset"), tr("Puts the sliders back. The choice of the shadows stays."));
     connect(reset, &QPushButton::clicked, this, [this] {
         sun = {.shadows = sun.shadows};
         OnChanged();
