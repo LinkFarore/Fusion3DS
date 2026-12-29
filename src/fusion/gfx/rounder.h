@@ -39,8 +39,8 @@ public:
     void OnRefresh();
 
     /// The time for each refresh of the screen, in ms. When it takes longer, only longer edges are
-    /// split. Tests set it higher while no game runs, so that a slow machine draws the same as a
-    /// fast one. Nothing else changes it.
+    /// split. Tests change it while no game runs, so that all machines draw the same. Nothing else
+    /// does.
     static inline float most_time = 4.0f;
 
 private:

@@ -459,17 +459,20 @@ devkitPro for the tests. No download has it.
 - **The pictures for the choice between Original and Enhanced** are drawn from it with exactly the settings that
   the two set. `tools/choice-pictures/make.py <the program tests>` makes `dist/choice/*.jpg`: a piece of the upper
   screen as it is on a monitor with 1080 rows, at its real size. The app has a picture of its own, because
-  Enhanced has a lower resolution there.
+  Enhanced has a lower resolution there. The fox's head is as angular as in Original, although Smooth Models is
+  on: see the known limits.
 - **Before each release**, `make.py --check <the program tests>` draws the pictures again and compares them with
-  the files. It fails when an effect or the values of Enhanced have changed, so that no old picture stays. A new
-  version of Mesa can make it fail, too. Then look at both.
+  the files. It fails when the light and shadow effects or the resolution have changed, so that no old picture
+  stays. Smooth Motion and Smooth Models cannot be seen in them. A new version of Mesa can make it fail, too.
+  Then look at both.
 
 Known limits: it is not a game. It has no light from the console's lighting unit, no fog, no shadows of its own,
 no menus over the scene, and one vertex shader. The tests say that the effects work and do not blink, not that a
-certain game looks right. It says nothing about freezes either, as it needs only a few shaders. The tests and the
-pictures give Smooth Models as much time as it needs. In the view of the pictures that is 7 ms for each refresh
-on one core of a server processor with 2.1 GHz, and players have 4 ms. So on a slow computer or a phone the fox
-can stay more angular than in the picture. The scene was not played on a real graphics card yet.
+certain game looks right. It says nothing about freezes either, as it needs only a few shaders. The tests give
+Smooth Models as much time as it needs, and the pictures give it none. In the view of the pictures it could make
+the fox's head round, but that takes 21 ms for each refresh on one core of a server processor that runs at 3 GHz,
+and players have 4 ms. What is left when it takes 9 ms is the picture that is there, so a processor has to be more
+than twice as fast to show any of it. The scene was not played on a real graphics card yet.
 
 ## Fast forward
 

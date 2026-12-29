@@ -3,14 +3,15 @@
 # Licensed under GPLv3 or any later version
 # Refer to the LICENSE.txt file included.
 
-"""Makes the two pictures that stand for "Original" and "Enhanced" when a player chooses between them.
+"""Makes the pictures that stand for "Original" and "Enhanced" when a player chooses between them.
 
     make.py <the program tests>          draws them and writes dist/choice/*.jpg
     make.py --check <the program tests>  draws them and compares them with the files
 
 The program draws Lantern Isle (tools/lantern-isle), a scene of our own, with exactly the settings that
-the two choices set. Needs Vulkan, NumPy and Pillow. With a driver that draws on the processor it takes
-some minutes.
+the two choices set. Smooth Models is on, but in this view it needs far more time than players give it, so
+the pictures do not show it. Needs Vulkan, NumPy and Pillow. With a driver that draws on the processor it
+takes some minutes.
 """
 
 import os
@@ -30,7 +31,8 @@ PICTURES = ("original", "enhanced", "enhanced_android")
 PIECE = (620, 540, 1420, 1020)
 
 # How far a file may be from what is drawn: the mean in steps of 255, and the percentage of pixels that
-# are more than 24 steps off. JPEG alone is far below that, and one effect more or less far above.
+# are more than 24 steps off. JPEG alone is far below that, and Ambient Occlusion, Rim Light, Sun Shadows or
+# another resolution far above.
 MOST_MEAN = 2.0
 MOST_FAR = 0.4
 

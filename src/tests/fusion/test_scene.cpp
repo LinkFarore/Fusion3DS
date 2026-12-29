@@ -223,14 +223,19 @@ TEST_CASE("The pictures for Original and Enhanced", "[.choice]") {
     // Enhanced takes 4x for such a monitor with a graphics card, and 2x on Android.
     constexpr u32 ForComputers = 4;
     constexpr u32 ForAndroid = 2;
-    draw("choice-original", 1, ChooseOriginal);
-    draw("choice-enhanced", ForComputers, [] { ChooseEnhanced(ForComputers); });
-    draw("choice-enhanced-android", ForAndroid, [] { ChooseEnhanced(ForAndroid); });
-    // With no more time for Smooth Models than players have. It says whether a computer is fast
-    // enough to show what the picture of Enhanced does.
+    // Smooth Models gets no time. It could make the fox's head round, but in this view that takes
+    // 21 ms for each refresh on a processor with 3 GHz, and players have 4.
     const float players_time = Fusion::Rounder::most_time;
-    draw("choice-enhanced-limited", ForComputers, [&] {
-        ChooseEnhanced(ForComputers);
-        Fusion::Rounder::most_time = players_time;
-    });
+    const auto enhanced = [](u32 resolution, float time) {
+        return [=] {
+            ChooseEnhanced(resolution);
+            Fusion::Rounder::most_time = time;
+        };
+    };
+    draw("choice-original", 1, ChooseOriginal);
+    draw("choice-enhanced", ForComputers, enhanced(ForComputers, 0));
+    draw("choice-enhanced-android", ForAndroid, enhanced(ForAndroid, 0));
+    // With the time that players have. On a computer that is fast enough to make the head round, it
+    // is not the same as choice-enhanced.
+    draw("choice-enhanced-limited", ForComputers, enhanced(ForComputers, players_time));
 }
