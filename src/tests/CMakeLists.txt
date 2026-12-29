@@ -133,6 +133,16 @@ if (ENABLE_LIBRETRO)
     target_link_libraries(tests PRIVATE $<TARGET_OBJECTS:citra_libretro_common>)
 endif()
 
+if (ENABLE_SDL2)
+    target_sources(tests PRIVATE
+        fusion/controller_setup.cpp
+        fusion/virtual_controller.h
+        ../fusion/launcher/controller_setup.cpp
+        ../fusion/launcher/controller_setup.h
+    )
+    target_link_libraries(tests PRIVATE input_common SDL2::SDL2)
+endif()
+
 add_test(NAME tests COMMAND tests)
 if(NOT ANDROID AND (CMAKE_SYSTEM_NAME STREQUAL CMAKE_HOST_SYSTEM_NAME))
     catch_discover_tests(tests)

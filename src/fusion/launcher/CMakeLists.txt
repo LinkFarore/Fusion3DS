@@ -4,6 +4,8 @@ add_library(fusion_launcher STATIC EXCLUDE_FROM_ALL
     arrangement.h
     audio.cpp
     audio.h
+    controller_setup.cpp
+    controller_setup.h
     draw.cpp
     draw.h
     gamepad.cpp
