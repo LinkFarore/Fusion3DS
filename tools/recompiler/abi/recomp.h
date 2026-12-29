@@ -619,8 +619,9 @@ static uint64_t vfp_choose_d(uint32_t fpscr, uint64_t a, uint64_t b) {
 #define VFP_OP_NMUL 5
 #define VFP_OP_SQRT 12
 
-/* a product whose sign vnmul turns after it's rounded, compilers would turn an operand's sign instead, which
-   rounds the other way when fpscr says up or down. so they don't get to see where it comes from */
+/* a product that vnmul or a multiply accumulate negates, or one whose operand vneg negated before. compilers move
+   that sign from one side of the rounding to the other, which goes the wrong way when fpscr says up or down
+   so they don't get to see where it comes from */
 #if defined(__x86_64__)
 #define VFP_HIDE(value) __asm__("" : "+x"(value))
 #elif defined(__aarch64__)
@@ -696,6 +697,8 @@ static ALWAYS_INLINE double vfp_result_d(uint32_t fpscr, int op, double value, d
 
 /* between single and double, a NaN keeps its sign and top bits like on other cpus unless fpscr asks for the default one */
 static ALWAYS_INLINE float vfp_narrow(uint32_t fpscr, double value) {
+    /* else a single that was widened just before comes back as is, without the flush to zero */
+    VFP_HIDE(value);
     float result = (float)value;
     return UNLIKELY(result != result) && (fpscr & FPSCR_DN) ? vfp_from_s(VFP_NAN_S) : result;
 }
@@ -708,10 +711,10 @@ static ALWAYS_INLINE double vfp_widen(uint32_t fpscr, float value) {
 static float vfp_apply_s(uint32_t fpscr, int op, float a, float b, float acc) {
     float value;
     switch (op) {
-    case 0: value = acc + a * b; break;
-    case 1: value = acc - a * b; break;
-    case 2: value = -acc + a * b; break;
-    case 3: value = -acc - a * b; break;
+    case 0: value = acc + vfp_product_s(a, b); break;
+    case 1: value = acc - vfp_product_s(a, b); break;
+    case 2: value = -acc + vfp_product_s(a, b); break;
+    case 3: value = -acc - vfp_product_s(a, b); break;
     case 4: value = a * b; break;
     case 5: value = -vfp_product_s(a, b); break;
     case 6: value = a + b; break;
@@ -725,10 +728,10 @@ static float vfp_apply_s(uint32_t fpscr, int op, float a, float b, float acc) {
 static double vfp_apply_d(uint32_t fpscr, int op, double a, double b, double acc) {
     double value;
     switch (op) {
-    case 0: value = acc + a * b; break;
-    case 1: value = acc - a * b; break;
-    case 2: value = -acc + a * b; break;
-    case 3: value = -acc - a * b; break;
+    case 0: value = acc + vfp_product_d(a, b); break;
+    case 1: value = acc - vfp_product_d(a, b); break;
+    case 2: value = -acc + vfp_product_d(a, b); break;
+    case 3: value = -acc - vfp_product_d(a, b); break;
     case 4: value = a * b; break;
     case 5: value = -vfp_product_d(a, b); break;
     case 6: value = a + b; break;

@@ -121,6 +121,27 @@ std::vector<Piece> MakePieces(Generator& generator, u32 of_each, u32 blocks) {
         }
         pieces.push_back(std::move(piece));
     }
+    // Calculations on few registers, so that one goes on with what another made. A compiler joins
+    // such instructions, and may round in another order then.
+    for (u32 i = 0; i < blocks; i++) {
+        Piece piece{"VFP chain", {}, false, true};
+        const u32 length = 2 + generator.Random(5);
+        while (piece.program.size() < length) {
+            const Pattern& pattern = pick(Arm);
+            u32 instruction = generator.Instruction(pattern);
+            instruction = (instruction & 0x0FFFFFFF) | Always;
+            if ((instruction & 0x0F000E10) != 0x0E000A00) {
+                continue;
+            }
+            // With one operand, a part of the kind is where the first register would be
+            const bool has_two = (instruction & 0x00B00000) != 0x00B00000;
+            instruction &= has_two ? ~0x000EE00Eu : ~0x0000E00Eu;
+            if (usable(pattern, instruction, false)) {
+                piece.program.push_back(instruction);
+            }
+        }
+        pieces.push_back(std::move(piece));
+    }
     return pieces;
 }
 

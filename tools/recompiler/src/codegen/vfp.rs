@@ -74,10 +74,10 @@ pub fn data_processing(out: &mut String, scope: &Scope, a: u32, op: u32) -> bool
     };
     let negate = op & (1 << 6) != 0;
     let (operation, expression) = match ((op >> 20) & 0b1011, negate) {
-        (0b0000, false) => (0, "acc + a * b"),
-        (0b0000, true) => (1, "acc - a * b"),
-        (0b0001, false) => (2, "-acc + a * b"),
-        (0b0001, true) => (3, "-acc - a * b"),
+        (0b0000, false) => (0, if double { "acc + vfp_product_d(a, b)" } else { "acc + vfp_product_s(a, b)" }),
+        (0b0000, true) => (1, if double { "acc - vfp_product_d(a, b)" } else { "acc - vfp_product_s(a, b)" }),
+        (0b0001, false) => (2, if double { "-acc + vfp_product_d(a, b)" } else { "-acc + vfp_product_s(a, b)" }),
+        (0b0001, true) => (3, if double { "-acc - vfp_product_d(a, b)" } else { "-acc - vfp_product_s(a, b)" }),
         (0b0010, false) => (4, "a * b"),
         (0b0010, true) => (5, if double { "-vfp_product_d(a, b)" } else { "-vfp_product_s(a, b)" }),
         (0b0011, false) => (6, "a + b"),
