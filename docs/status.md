@@ -958,7 +958,8 @@ layers. They are drawn by the card, by the processor and by both at random. A th
 optimizer for SPIR-V, which is off by default. With it, Mesa's software Vulkan draws a shader wrong in three more
 (rounds 4466, 5870 and 6381) and crashes in one (5213), which the table does not count. That is not because of the
 processor: the card draws the same as the processor without the optimizer, and is just as wrong with "Fewer
-freezes" off. 60 pictures were drawn with SwiftShader too, and all were the same.
+freezes" off. 60 pictures were drawn with SwiftShader too, and all were the same. After some repairs, 1,500 were
+drawn again: none was different, and Mesa drew one more wrong with the optimizer.
 
 An earlier trial without the rule about the position, on a PC with an RTX 4070 Ti: the longest freeze after the
 start went from 109 to 18 ms in Mario Kart 7. In Ocarina of Time 3D it was 292 ms without it. The trial left
