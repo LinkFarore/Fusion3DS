@@ -484,13 +484,14 @@ static inline uint32_t shift_ror(uint32_t value, uint32_t amount, uint8_t *carry
 #define FPSCR(c) (*(c)->fpscr)
 
 /* what the compiler knows as a constant it calculates with itself, and always rounds to nearest. so it doesn't get to
-   see an int that becomes a number, bc a saturated one is a constant, nor a constant that a core reg hands to a VFP reg */
+   see an int that becomes a number, bc a saturated one is a constant, nor what a core reg hands to a VFP reg, bc that can
+   be one of two constants */
 static ALWAYS_INLINE uint32_t vfp_whole(uint32_t value) {
     __asm__("" : "+r"(value));
     return value;
 }
 
-#define vfp_moved(value) (__builtin_constant_p(value) ? vfp_whole(value) : (value))
+#define vfp_moved(value) vfp_whole(value)
 
 /* a single's bits, and a double's in two singles, as numbers */
 static ALWAYS_INLINE float vfp_from_s(uint32_t bits) {
@@ -561,8 +562,20 @@ static ALWAYS_INLINE void vfp_set_d(Context *ctx, int d, double value) {
     ctx->vfp[2 * d + 1] = (uint32_t)(bits >> 32);
 }
 
-/* fpscr w/ the compare result in its top bits, nzcv style */
+/* a compiler doesn't get to see where a number comes from */
+#if defined(__x86_64__)
+#define VFP_HIDE(value) __asm__("" : "+x"(value))
+#elif defined(__aarch64__)
+#define VFP_HIDE(value) __asm__("" : "+w"(value))
+#else
+#define VFP_HIDE(value) (void)0
+#endif
+
+/* fpscr w/ the compare result in its top bits, nzcv style
+   a tiny number equals 0 when fpscr has them flushed, and from then on a compiler would take it for 0 */
 static inline uint32_t vfp_compared(uint32_t fpscr, double a, double b) {
+    VFP_HIDE(a);
+    if (!__builtin_constant_p(b)) VFP_HIDE(b);
     uint32_t flags = (a != a || b != b) ? 0x3 : a == b ? 0x6 : a < b ? 0x8 : 0x2;
     return (fpscr & 0x0FFFFFFFu) | flags << 28;
 }
@@ -628,16 +641,9 @@ static uint64_t vfp_choose_d(uint32_t fpscr, uint64_t a, uint64_t b) {
 #define VFP_OP_NMUL 5
 #define VFP_OP_SQRT 12
 
-/* a product that vnmul or a multiply accumulate negates, or one whose operand vneg negated before. compilers move
-   that sign from one side of the rounding to the other, which goes the wrong way when fpscr says up or down
-   so they don't get to see where it comes from */
-#if defined(__x86_64__)
-#define VFP_HIDE(value) __asm__("" : "+x"(value))
-#elif defined(__aarch64__)
-#define VFP_HIDE(value) __asm__("" : "+w"(value))
-#else
-#define VFP_HIDE(value) (void)0
-#endif
+/* a product that vnmul or a multiply accumulate negates. compilers move that sign from one side of the rounding to the
+   other, which goes the wrong way when fpscr says up or down, so they don't get to see where it comes from
+   for the same reason vneg hides the sign it turns w/ vfp_whole */
 
 static ALWAYS_INLINE float vfp_product_s(float a, float b) {
     float product = a * b;
@@ -649,6 +655,21 @@ static ALWAYS_INLINE double vfp_product_d(double a, double b) {
     double product = a * b;
     VFP_HIDE(product);
     return product;
+}
+
+/* gcc takes x - x for +0, but it's -0 when fpscr says down */
+static ALWAYS_INLINE float vfp_minus_s(float a, float b) {
+#ifndef __clang__
+    VFP_HIDE(b);
+#endif
+    return a - b;
+}
+
+static ALWAYS_INLINE double vfp_minus_d(double a, double b) {
+#ifndef __clang__
+    VFP_HIDE(b);
+#endif
+    return a - b;
 }
 
 static __attribute__((noinline, cold)) float vfp_nan_s(uint32_t fpscr, int op, float a, float b, float acc) {
@@ -709,6 +730,8 @@ static ALWAYS_INLINE float vfp_narrow(uint32_t fpscr, double value) {
     /* else a single that was widened just before comes back as is, without the flush to zero */
     VFP_HIDE(value);
     float result = (float)value;
+    /* and a negative one gets flushed to -0, whose root is no NaN */
+    VFP_HIDE(result);
     return UNLIKELY(result != result) && (fpscr & FPSCR_DN) ? vfp_from_s(VFP_NAN_S) : result;
 }
 
@@ -727,7 +750,7 @@ static float vfp_apply_s(uint32_t fpscr, int op, float a, float b, float acc) {
     case 4: value = a * b; break;
     case 5: value = -vfp_product_s(a, b); break;
     case 6: value = a + b; break;
-    case 7: value = a - b; break;
+    case 7: value = vfp_minus_s(a, b); break;
     case 8: value = a / b; break;
     default: value = sqrtf(b); break;
     }
@@ -744,7 +767,7 @@ static double vfp_apply_d(uint32_t fpscr, int op, double a, double b, double acc
     case 4: value = a * b; break;
     case 5: value = -vfp_product_d(a, b); break;
     case 6: value = a + b; break;
-    case 7: value = a - b; break;
+    case 7: value = vfp_minus_d(a, b); break;
     case 8: value = a / b; break;
     default: value = sqrt(b); break;
     }

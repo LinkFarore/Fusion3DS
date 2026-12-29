@@ -81,7 +81,7 @@ pub fn data_processing(out: &mut String, scope: &Scope, a: u32, op: u32) -> bool
         (0b0010, false) => (4, "a * b"),
         (0b0010, true) => (5, if double { "-vfp_product_d(a, b)" } else { "-vfp_product_s(a, b)" }),
         (0b0011, false) => (6, "a + b"),
-        (0b0011, true) => (7, "a - b"),
+        (0b0011, true) => (7, if double { "vfp_minus_d(a, b)" } else { "vfp_minus_s(a, b)" }),
         (0b1000, false) => (8, "a / b"),
         (0b1011, true) => return extension(out, scope, a, op, double, rd, rm),
         _ => return interpret(out, scope, a, op),
@@ -110,7 +110,7 @@ fn extension(out: &mut String, scope: &Scope, a: u32, op: u32, double: bool, rd:
                 let high = match (second, top) {
                     (false, false) => format!("ctx->vfp[{}]", m + 1),
                     (false, true) => format!("ctx->vfp[{}] & 0x7FFFFFFFu", m + 1),
-                    (true, false) => format!("ctx->vfp[{}] ^ 0x80000000u", m + 1),
+                    (true, false) => format!("vfp_whole(ctx->vfp[{}] ^ 0x80000000u)", m + 1),
                     (true, true) => String::new(),
                 };
                 if high.is_empty() {
@@ -122,7 +122,7 @@ fn extension(out: &mut String, scope: &Scope, a: u32, op: u32, double: bool, rd:
                 match (second, top) {
                     (false, false) => format!("ctx->vfp[{rd}] = ctx->vfp[{rm}];"),
                     (false, true) => format!("ctx->vfp[{rd}] = ctx->vfp[{rm}] & 0x7FFFFFFFu;"),
-                    (true, false) => format!("ctx->vfp[{rd}] = ctx->vfp[{rm}] ^ 0x80000000u;"),
+                    (true, false) => format!("ctx->vfp[{rd}] = vfp_whole(ctx->vfp[{rm}] ^ 0x80000000u);"),
                     (true, true) => {
                         format!("float b = {}; {}", get(false, rm), set(false, rd, &result(false, 12, "sqrtf(b)", "b", "0")))
                     }
