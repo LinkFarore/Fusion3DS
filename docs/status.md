@@ -177,6 +177,16 @@ On a Windows PC a copy of a folder that Azahar had really used (6.9 GB, 32,472 f
 seconds without a problem. All nine saves were the same, two games went on from theirs, and the folder it
 came from had not changed.
 
+## Miis
+
+- The Standard Mii may be copied now, as the one of a console. Tomodachi Life refused it as a look-alike of
+  somebody else's Mii.
+- The Mii with the name Fusion, which is there so that Super Mario Maker starts, belongs to the console it is
+  on now. In a folder that has one already it stays as it is, since games may know it.
+- When a game asks for a Mii, the list begins with the one that the game means. It was the one before, also on
+  Android. If the game means none, that is the first one. On a PC the program could end there.
+- `src/tests/fusion/mii_file.cpp` tests all of this with made-up files. No game was tried with it here.
+
 ## Setting up system files from a console
 
 File > Set Up System Files needs the keys of the player's own console, and the keys that tell whether a system

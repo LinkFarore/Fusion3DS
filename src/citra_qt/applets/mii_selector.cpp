@@ -35,9 +35,8 @@ QtMiiSelectorDialog::QtMiiSelectorDialog(QWidget* parent, QtMiiSelector* mii_sel
         combobox->addItem(QString::fromStdString(Common::UTF16BufferToUTF8(mii.mii_name)));
     }
 
-    if (combobox->count() > static_cast<int>(config.initially_selected_mii_index)) {
-        combobox->setCurrentIndex(static_cast<int>(config.initially_selected_mii_index));
-    }
+    combobox->setCurrentIndex(static_cast<int>(
+        Frontend::GetFirstChoice(config.initially_selected_mii_index, miis.size() - 1)));
 
     connect(buttons, &QDialogButtonBox::accepted, this, [this] { accept(); });
     connect(buttons, &QDialogButtonBox::rejected, this, [this] {

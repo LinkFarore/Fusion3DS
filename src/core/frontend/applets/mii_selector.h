@@ -4,8 +4,10 @@
 
 #pragma once
 
+#include <cstddef>
 #include <memory>
 #include <string>
+#include <vector>
 #include "core/hle/applets/mii_selector.h"
 
 namespace Frontend {
@@ -50,6 +52,11 @@ protected:
 };
 
 std::vector<Mii::MiiData> LoadMiis();
+
+/// Fusion3DS: which entry is chosen at first in a list that begins with the Standard Mii and goes
+/// on with LoadMiis(). `index` counts without the Standard Mii and comes from the game, so it can
+/// be any number. Without a Mii there, it is the first one.
+std::size_t GetFirstChoice(u32 index, std::size_t num_miis);
 
 class DefaultMiiSelector final : public MiiSelector {
 public:

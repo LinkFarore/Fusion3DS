@@ -19,6 +19,7 @@ add_executable(tests
     fusion/import_folder.cpp
     fusion/launcher_arrangement.cpp
     fusion/launcher_files.cpp
+    fusion/mii_file.cpp
     fusion/news.cpp
     fusion/pack_files.cpp
     fusion/picture_bench.cpp
