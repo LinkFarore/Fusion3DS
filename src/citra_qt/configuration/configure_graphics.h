@@ -51,6 +51,7 @@ private:
     ConfigurationShared::CheckState use_limit_frames_ahead_of_gpu;
     ConfigurationShared::CheckState use_display_refresh_rate_detection;
     ConfigurationShared::CheckState async_shader_compilation;
+    ConfigurationShared::CheckState processor_first;
     ConfigurationShared::CheckState async_presentation;
     ConfigurationShared::CheckState spirv_shader_gen;
     ConfigurationShared::CheckState disable_spirv_optimizer;

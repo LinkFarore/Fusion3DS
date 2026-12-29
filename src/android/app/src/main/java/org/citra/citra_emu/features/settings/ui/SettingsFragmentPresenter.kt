@@ -955,6 +955,16 @@ class SettingsFragmentPresenter(
                 )
             )
             add(
+                SwitchSetting(
+                    editingSettings,
+                    BooleanSetting.PROCESSOR_FIRST,
+                    R.string.processor_first,
+                    R.string.processor_first_description,
+                    BooleanSetting.PROCESSOR_FIRST.key,
+                    BooleanSetting.PROCESSOR_FIRST.defaultValue
+                )
+            )
+            add(
                 SingleChoiceSetting(
                     editingSettings,
                     IntSetting.RESOLUTION_FACTOR,
