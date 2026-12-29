@@ -66,9 +66,8 @@ constexpr float SmoothLight = 0.98f;
 /// How much of a move goes inwards, where a surface is hollow. What sits there, such as an eye or
 /// the glass in a frame, does not move along, and there would be a gap around it.
 constexpr float Inwards = 0.0f;
-/// The time for each refresh of the screen, in ms. When it takes longer, edges have to be longer
-/// and move farther, up to so many times.
-constexpr float MostTime = 4.0f;
+/// When a refresh takes longer than Rounder::most_time, edges have to be longer and move farther,
+/// up to so many times.
 constexpr float Coarsest = 32.0f;
 /// The same goes when the game is slower than it should be. Then it stays so for some refreshes,
 /// and for twice as many when it was in vain to try again, up to so many.
@@ -768,9 +767,9 @@ void Rounder::OnRefresh() {
             hold_for = refresh > hold + Hold ? Hold : std::clamp(hold_for * 2, Hold, LongestHold);
         }
         hold = refresh + hold_for;
-    } else if (average > MostTime) {
-        coarseness = std::min(coarseness * (average > MostTime * 2.0f ? 1.05f : 1.01f), Coarsest);
-    } else if (average < MostTime * 0.7f && refresh > hold) {
+    } else if (average > most_time) {
+        coarseness = std::min(coarseness * (average > most_time * 2.0f ? 1.05f : 1.01f), Coarsest);
+    } else if (average < most_time * 0.7f && refresh > hold) {
         coarseness = std::max(coarseness * 0.98f, 1.0f);
     }
 }

@@ -29,6 +29,7 @@
 #include "fusion/gfx/screen_look.h"
 #include "fusion/gfx/screen_look_reference.h"
 #include "tests/fusion/picture_bench.h"
+#include "tests/fusion/picture_compare.h"
 #include "video_core/gpu.h"
 #include "video_core/renderer_base.h"
 
@@ -38,67 +39,6 @@ namespace Look = Fusion::Look;
 using ShownPicture = Look::Reference::Picture;
 
 namespace {
-
-/// How far two pictures are from each other, in steps of 255
-struct Difference {
-    int largest = 0;
-    double average = 0;
-    /// The share of the pixels that are more than two steps off
-    double share = 0;
-    u32 x = 0;
-    u32 y = 0;
-
-    [[nodiscard]] std::string Text() const {
-        return fmt::format("largest {} at {} {}, average {:.3f}, more than 2: {:.3f} %", largest, x,
-                           y, average, share * 100);
-    }
-};
-
-Difference Compare(const Picture& a, const Picture& b) {
-    REQUIRE(a.width == b.width);
-    REQUIRE(a.height == b.height);
-    REQUIRE(!a.pixels.empty());
-    Difference difference;
-    u64 sum = 0;
-    u64 far = 0;
-    for (u32 y = 0; y < a.height; ++y) {
-        for (u32 x = 0; x < a.width; ++x) {
-            const auto p = a.At(x, y);
-            const auto q = b.At(x, y);
-            int most = 0;
-            for (int i = 0; i < 3; ++i) {
-                const int apart = std::abs(int{p[i]} - int{q[i]});
-                sum += apart;
-                most = std::max(most, apart);
-            }
-            far += most > 2;
-            if (most > difference.largest) {
-                difference.largest = most;
-                difference.x = x;
-                difference.y = y;
-            }
-        }
-    }
-    const double pixels = static_cast<double>(a.width) * a.height;
-    difference.average = static_cast<double>(sum) / (pixels * 3);
-    difference.share = static_cast<double>(far) / pixels;
-    return difference;
-}
-
-void Save(const Picture& picture, const std::string& name) {
-    if (const char* const folder = std::getenv("FUSION3DS_PICTURES")) {
-        CHECK(picture.Save(fmt::format("{}/{}.png", folder, name)));
-    }
-}
-
-std::unique_ptr<Bench> MakeBench(Api api, bool present_thread = false) {
-    std::string problem;
-    auto bench = Bench::Create(api, problem, present_thread);
-    if (!bench) {
-        SKIP(NameOf(api) << ": " << problem);
-    }
-    return bench;
-}
 
 /// What players can choose about the window's picture
 struct Scene {

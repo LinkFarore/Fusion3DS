@@ -24,8 +24,11 @@ add_executable(tests
     fusion/picture_bench_gl.cpp
     fusion/picture_bench_vk.cpp
     fusion/picture_bench_window.h
+    fusion/picture_compare.h
     fusion/screen_look.cpp
     fusion/screen_look_drawing.cpp
+    ../fusion/headless/headless_input.cpp
+    ../fusion/headless/headless_input.h
     ../fusion/launcher/arrangement.cpp
     ../fusion/launcher/arrangement.h
     ../fusion/launcher/sound.h

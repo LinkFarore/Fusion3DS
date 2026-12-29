@@ -176,6 +176,7 @@ new Azahar release can be merged by going through this list.
 | `src/video_core/rasterizer_cache/rasterizer_cache.h` | `GetTextureSurface` never takes a shadow map from a pack | Bug: the distances in it were replaced by colors, and a compressed picture cannot be read as one at all |
 | `src/video_core/renderer_vulkan/vk_texture_runtime.cpp`, `src/tests/CMakeLists.txt`, `src/tests/video_core/pack_life.cpp` (new) | `UploadCustom` ends the drawing that is under way, as `Upload` does | Bug: a picture of a pack was copied to the graphics card in the middle of a render pass, which Vulkan forbids |
 | `src/video_core/renderer_vulkan/vk_texture_runtime.{h,cpp}` | `ImageUsage`: `ScaleUp` makes its image for the same uses as the constructor | Bug: the graphics card drew into images that were not made for that, above all with a texture filter |
+| `src/tests/CMakeLists.txt` | Builds the script of buttons of `fusion_headless`, for programs that the picture bench plays | Tests of the effects without a game |
 
 Nothing from here is to be submitted to Azahar. Its policy does not accept larger contributions
 written with AI, and parts of Fusion3DS are.

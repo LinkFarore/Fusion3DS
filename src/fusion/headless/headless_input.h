@@ -4,6 +4,7 @@
 
 #pragma once
 
+#include <iosfwd>
 #include <string>
 #include "common/common_types.h"
 
@@ -20,11 +21,14 @@ namespace Fusion::Headless {
  */
 class ScriptedInput {
 public:
-    /// Makes the script the only source of input. Call before the core is loaded.
+    /// Makes the script the only source of input. Call before the core is loaded, each time.
     static void Install();
 
-    /// Reads a script. Returns an empty string, or what is wrong with it.
+    /// Reads a script from a file. Returns an empty string, or what is wrong with it.
     static std::string Load(const std::string& path);
+
+    /// The same for a script that is there already.
+    static std::string Read(std::istream& script);
 
     /// Moves to a frame, pressing and releasing whatever the script says.
     static void SetFrame(u64 frame);

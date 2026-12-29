@@ -8,9 +8,14 @@
 #include <cmath>
 #include <cstring>
 #include <filesystem>
+#include <functional>
 #include <numbers>
 #include <span>
+#include <sstream>
+#include <stdexcept>
+#include <unordered_map>
 #include <utility>
+#include <vector>
 #include <fmt/format.h>
 #include <lodepng.h>
 #include "common/file_util.h"
@@ -23,6 +28,8 @@
 #include "core/frontend/image_interface.h"
 #include "core/hle/service/service.h"
 #include "core/memory.h"
+#include "fusion/gfx/rounder.h"
+#include "fusion/headless/headless_input.h"
 #include "tests/fusion/picture_bench.h"
 #include "tests/fusion/picture_bench_window.h"
 #include "video_core/gpu.h"
@@ -54,6 +61,53 @@ constexpr PAddr RightAt = Memory::VRAM_PADDR + 0x180000;
 constexpr PAddr BottomAt = Memory::VRAM_PADDR + 0x200000;
 constexpr PAddr UnseenAt = Memory::VRAM_PADDR + 0x280000;
 constexpr PAddr CubeAt = Memory::VRAM_PADDR + 0x300000;
+
+/// Puts settings back as they were. The log is written by a thread of its own that reads settings,
+/// so they get their old values one by one instead of being made anew.
+class KeptSettings {
+public:
+    template <typename... Setting>
+    void Keep(Setting&... settings) {
+        (put_back.emplace_back([&settings, before = settings.GetValue()] { settings = before; }),
+         ...);
+    }
+    template <typename Setting, typename Value>
+    void Change(Setting& setting, const Value& value) {
+        Keep(setting);
+        setting = value;
+    }
+
+    KeptSettings() = default;
+    KeptSettings(const KeptSettings&) = delete;
+    KeptSettings& operator=(const KeptSettings&) = delete;
+    ~KeptSettings() {
+        for (auto put = put_back.rbegin(); put != put_back.rend(); ++put) {
+            (*put)();
+        }
+        Settings::values.lle_modules = lle_modules;
+        Settings::values.current_input_profile = input;
+        Rounder::most_time = most_time;
+    }
+
+private:
+    std::vector<std::function<void()>> put_back;
+    const std::unordered_map<std::string, bool> lle_modules = Settings::values.lle_modules;
+    const Settings::InputProfile input = Settings::values.current_input_profile;
+    const float most_time = Rounder::most_time;
+};
+
+/// Calls use with all settings that ResetSettings gives their defaults
+template <typename Use>
+void ForPictureSettings(const Use& use) {
+    auto& values = Settings::values;
+    use(values.layout_option, values.swap_screen, values.hide_overlay, values.upright_screen,
+        values.large_screen_proportion, values.small_screen_position, values.screen_gap,
+        values.custom_second_layer_opacity, values.bg_red, values.bg_green, values.bg_blue,
+        values.render_3d, values.swap_eyes_3d, values.mono_render_option, values.filter_mode,
+        values.pp_shader_name, values.anaglyph_shader_name, values.widescreen,
+        values.use_skip_duplicate_frames, values.screen_look, values.smooth_motion,
+        values.smooth_models, values.ambient_occlusion, values.rim_light, values.sun_shadows);
+}
 
 /// A program for the console that sleeps for ever: mov r1, #0; ldr r0, =100 ms; svc 0x0A; b.
 constexpr std::array<u32, 5> Program = {0xE59F0008, 0xE3A01000, 0xEF00000A, 0xEAFFFFFB, 0x05F5E100};
@@ -184,30 +238,43 @@ Layout::FramebufferLayout WholeScreen(bool bottom, u32 width, u32 height, bool u
 
 class Bench::Impl {
 public:
+    KeptSettings kept; ///< First, so that all else is gone before it puts the settings back
     Core::System& system = Core::System::GetInstance();
     std::unique_ptr<BenchWindow> window;
     std::string folder;
     std::unique_ptr<Frontend::GraphicsContext::Scoped> current;
+    bool plays = false; ///< The console plays a program that was given to it.
 
     void Draw(const Drawing& drawing, PAddr output, u32 length, bool with_cube = false);
 };
 
 namespace {
 
-/// What the bench changes. All of it goes back to its default with the bench.
-void SetSettings(Api api, bool present_thread) {
+void SetSettings(KeptSettings& kept, Api api, bool present_thread, bool plays) {
     auto& values = Settings::values;
-    values.graphics_api =
-        api == Api::Vulkan ? Settings::GraphicsAPI::Vulkan : Settings::GraphicsAPI::OpenGL;
-    values.use_gles = api == Api::OpenGLES;
-    values.use_disk_shader_cache = false;
-    values.use_cpu_jit = false;
-    values.frame_limit = 0;
-    values.async_presentation = present_thread;
-    values.output_type = AudioCore::SinkType::Null;
-    values.input_type = AudioCore::InputType::Null;
-    values.async_fs_operations = false;
-    values.init_clock = Settings::InitClock::FixedTime;
+    ForPictureSettings([&](auto&... settings) { kept.Keep(settings...); });
+    kept.Keep(values.resolution_factor);
+    kept.Change(values.graphics_api,
+                api == Api::Vulkan ? Settings::GraphicsAPI::Vulkan : Settings::GraphicsAPI::OpenGL);
+    kept.Change(values.use_gles, api == Api::OpenGLES);
+    kept.Change(values.use_disk_shader_cache, false);
+    kept.Change(values.use_cpu_jit, plays);
+    kept.Change(values.frame_limit, 0);
+    kept.Change(values.async_presentation, present_thread);
+    kept.Change(values.output_type, AudioCore::SinkType::Null);
+    kept.Change(values.input_type, AudioCore::InputType::Null);
+    kept.Change(values.async_fs_operations, false);
+    kept.Change(values.init_clock, Settings::InitClock::FixedTime);
+    if (plays) {
+        // Nothing may depend on chance or on how fast this machine is.
+        kept.Change(values.init_ticks_type, Settings::InitTicks::Fixed);
+        kept.Change(values.init_ticks_override, 0);
+        kept.Change(values.deterministic_async_operations, true);
+        kept.Change(values.async_shader_compilation, false);
+        kept.Change(values.lle_applets, false);
+        kept.Change(values.audio_emulation, Settings::AudioEmulation::HLE);
+        kept.Change(values.layout_option, Settings::LayoutOption::SingleScreen);
+    }
     for (const auto& service_module : Service::service_module_map) {
         values.lle_modules.emplace(service_module.name, false);
     }
@@ -215,7 +282,8 @@ void SetSettings(Api api, bool present_thread) {
 
 } // Anonymous namespace
 
-std::unique_ptr<Bench> Bench::Create(Api api, std::string& problem, bool present_thread) {
+std::unique_ptr<Bench> Bench::Create(Api api, std::string& problem, bool present_thread,
+                                     const PlayedProgram* played) {
     auto impl = std::make_unique<Impl>();
     impl->window = api == Api::Vulkan ? MakeVulkanWindow(problem)
                                       : MakeOpenGLWindow(api == Api::OpenGLES, problem);
@@ -239,15 +307,24 @@ std::unique_ptr<Bench> Bench::Create(Api api, std::string& problem, bool present
     }();
     static_cast<void>(logging);
 
-    const std::string program = impl->folder + "waits.3dsx";
-    {
+    impl->plays = played != nullptr;
+    const std::string program = played ? played->path : impl->folder + "waits.3dsx";
+    if (!played) {
         FileUtil::IOFile file{program, "wb"};
         const ProgramHeader header{};
         file.WriteObject(header);
         file.WriteArray(Program.data(), Program.size());
     }
 
-    SetSettings(api, present_thread);
+    SetSettings(impl->kept, api, present_thread, impl->plays);
+    if (played) {
+        Headless::ScriptedInput::Install();
+        std::istringstream buttons{played->buttons};
+        if (const auto wrong = Headless::ScriptedInput::Read(buttons); !wrong.empty()) {
+            throw std::runtime_error("the buttons to press: " + wrong);
+        }
+        Headless::ScriptedInput::SetFrame(0);
+    }
     auto& system = impl->system;
     Frontend::RegisterDefaultApplets(system);
     system.RegisterImageInterface(std::make_shared<Frontend::ImageInterface>());
@@ -257,6 +334,9 @@ std::unique_ptr<Bench> Bench::Create(Api api, std::string& problem, bool present
         result != Core::System::ResultStatus::Success) {
         problem = fmt::format("the console did not start, error {} {}", static_cast<int>(result),
                               system.GetStatusDetails());
+        if (played) {
+            throw std::runtime_error(problem);
+        }
         return nullptr;
     }
     system.RegisterCoreLoopThreadId();
@@ -266,12 +346,13 @@ std::unique_ptr<Bench> Bench::Create(Api api, std::string& problem, bool present
 }
 
 Bench::Bench(std::unique_ptr<Impl> impl_) : impl{std::move(impl_)} {
-    ShowDrawing(1);
+    if (!impl->plays) {
+        ShowDrawing(1);
+    }
 }
 
 Bench::~Bench() {
     ResetSettings();
-    Settings::values.resolution_factor = 1;
     impl->window->StopWatching();
     impl->system.Shutdown();
     // Its pictures belong to the context, which is still there.
@@ -287,14 +368,7 @@ void Bench::ApplySettings() {
 }
 
 void Bench::ResetSettings() {
-    auto& values = Settings::values;
-    const auto reset = [](auto&... settings) { ((settings = settings.GetDefault()), ...); };
-    reset(values.layout_option, values.swap_screen, values.hide_overlay, values.upright_screen,
-          values.large_screen_proportion, values.small_screen_position, values.screen_gap,
-          values.custom_second_layer_opacity, values.bg_red, values.bg_green, values.bg_blue,
-          values.render_3d, values.swap_eyes_3d, values.mono_render_option, values.filter_mode,
-          values.pp_shader_name, values.anaglyph_shader_name, values.widescreen,
-          values.use_skip_duplicate_frames, values.screen_look);
+    ForPictureSettings([](auto&... settings) { ((settings = settings.GetDefault()), ...); });
     SetCursor(false);
     ApplySettings();
 }
@@ -440,7 +514,30 @@ void Bench::SetCursor(bool visible, float x, float y) {
 }
 
 void Bench::Refresh() {
-    impl->system.GPU().Renderer().SwapBuffers();
+    if (!impl->plays) {
+        impl->system.GPU().Renderer().SwapBuffers();
+        return;
+    }
+    const u64 before = Refreshes();
+    Headless::ScriptedInput::SetFrame(before);
+    while (Refreshes() == before) {
+        if (const auto result = impl->system.RunLoop();
+            result != Core::System::ResultStatus::Success) {
+            throw std::runtime_error(fmt::format("the program stopped after {} refreshes, {} {}",
+                                                 before, static_cast<int>(result),
+                                                 impl->system.GetStatusDetails()));
+        }
+    }
+}
+
+u64 Bench::Refreshes() const {
+    return impl->system.GPU().Renderer().GetCurrentFrame();
+}
+
+void Bench::PlayTo(u64 refresh) {
+    while (Refreshes() < refresh) {
+        Refresh();
+    }
 }
 
 Picture Bench::Capture(const Layout::FramebufferLayout& layout) {
