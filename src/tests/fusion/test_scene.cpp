@@ -22,6 +22,7 @@
 #include "common/file_util.h"
 #include "common/settings.h"
 #include "fusion/gfx/rounder.h"
+#include "fusion/presets/presets.h"
 #include "tests/fusion/picture_bench.h"
 #include "tests/fusion/picture_compare.h"
 
@@ -30,24 +31,12 @@ using Settings::values;
 
 namespace {
 
-// The values of Fusion::Presets. These two shall call it once src/fusion/presets is here.
-
 void ChooseOriginal() {
-    values.resolution_factor = 1;
-    values.smooth_motion = false;
-    values.smooth_models = false;
-    values.ambient_occlusion = Settings::AmbientOcclusion::Off;
-    values.rim_light = Settings::RimLight::Off;
-    values.sun_shadows = Settings::SunShadows::Off;
+    Fusion::Presets::Apply(Fusion::Presets::Original());
 }
 
 void ChooseEnhanced(u32 resolution) {
-    values.resolution_factor = resolution;
-    values.smooth_motion = true;
-    values.smooth_models = true;
-    values.ambient_occlusion = Settings::AmbientOcclusion::Normal;
-    values.rim_light = Settings::RimLight::Normal;
-    values.sun_shadows = Settings::SunShadows::Normal;
+    Fusion::Presets::Apply(Fusion::Presets::Enhanced(resolution, 1));
 }
 
 /// Without any button, the camera goes on a trip around the isle.
