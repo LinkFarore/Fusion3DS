@@ -337,7 +337,9 @@ as for the button on the page "What's new", it has no steps and only a button to
 - A controller that SDL does not know cannot be set up here. The page says so.
 - Without the home screen, a controller can set itself up on that page, but it cannot press the buttons of
   the window.
-- `src/tests/fusion/controller_setup.cpp` has the controller alone.
+- `fusion_guide_preview` (`-DENABLE_LAUNCHER_PREVIEW=ON`) draws all pages in all states with made-up
+  computers behind them, and goes through them with a controller that it plugs in itself. With `--case` it
+  goes through the real program. `src/tests/fusion/controller_setup.cpp` has the controller alone.
 
 Not tested yet: a controller that is not a virtual one, and a Mac.
 

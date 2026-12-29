@@ -401,4 +401,13 @@ if (ENABLE_LAUNCHER_PREVIEW)
     target_link_libraries(fusion_look_preview PRIVATE citra_qt fusion_launcher citra_common
                                                       citra_core Qt6::Widgets ${PLATFORM_LIBRARIES}
                                                       Threads::Threads)
+    if (ENABLE_SDL2)
+        # It plugs in a controller and plays it
+        add_executable(fusion_guide_preview ${LOOK_PREVIEW}/driver.cpp ${LOOK_PREVIEW}/driver.h
+                                            ${PROJECT_SOURCE_DIR}/tools/guide-preview/main.cpp)
+        target_link_libraries(fusion_guide_preview PRIVATE citra_qt fusion_launcher citra_common
+                                                           citra_core input_common SDL2::SDL2
+                                                           Qt6::Widgets ${PLATFORM_LIBRARIES}
+                                                           Threads::Threads)
+    endif()
 endif()
