@@ -16,9 +16,12 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import org.citra.citra_emu.CitraApplication
 import org.citra.citra_emu.R
+import org.citra.citra_emu.features.settings.model.CitraSettings
+import org.citra.citra_emu.features.settings.utils.SettingsFile
 import org.citra.citra_emu.fragments.CitraDirectoryDialogFragment
 import org.citra.citra_emu.fusion.PictureChoice
 import org.citra.citra_emu.utils.GameHelper
+import org.citra.citra_emu.utils.Log
 import org.citra.citra_emu.utils.PermissionsHandler
 
 class HomeViewModel : ViewModel() {
@@ -106,7 +109,22 @@ class HomeViewModel : ViewModel() {
         _isPickingUserDir.value = picking
     }
 
+    /**
+     * Fusion3DS: the app still has the settings of the folder before, or none if it could not get
+     * into that one. The next setting that is changed would write all of them into the new folder.
+     */
+    private fun readSettingsOfFolder() {
+        try {
+            val settings = CitraSettings()
+            SettingsFile.loadGlobalSettings(settings)
+            CitraSettings.activeSettings.mergeSettings(settings)
+        } catch (e: Exception) {
+            Log.error("[HomeViewModel] The folder has no settings: ${e.message}")
+        }
+    }
+
     fun setUserDir(activity: FragmentActivity, dir: String) {
+        readSettingsOfFolder()
         ViewModelProvider(activity)[GamesViewModel::class.java].reloadGames(true)
         _userDir.value = dir
     }
