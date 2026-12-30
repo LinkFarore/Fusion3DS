@@ -508,7 +508,7 @@ like a motion blur.
 It draws the scene three to five times for each picture of the game, so it needs a computer that has the
 time. In 0.2.0 it went on with that when a game was far too slow already. Now it looks at each 60 refreshes:
 after three times in a row that were more than 5% too long it rests, the recording too, and tries again after
-half a minute, then after one, two and four. With the test scene on a software renderer the speed was 42%
+half a minute, then after one, two and four. A single long refresh or a pause does not count. With the test scene on a software renderer the speed was 42%
 with it, and 81 to 99% once it rested. A game that shows a picture on each refresh has no use for it, and is
 only looked at now and then, so pictures between can begin up to two seconds late when a game changes from 60
 pictures to 30. Not tried yet: a phone.

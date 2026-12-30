@@ -50,6 +50,7 @@ private:
     std::chrono::steady_clock::time_point last_time{};
     u32 slow = 0; ///< How many times in a row it was too slow
     u64 began = 0;
+    u32 pictures = 0; ///< Since it began
     u64 last_use = 0; ///< When there was something to put pictures between
     u64 rests_until = 0;
     u64 hold_for = 0;
