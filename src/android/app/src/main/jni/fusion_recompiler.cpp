@@ -53,6 +53,16 @@ JNIEXPORT jboolean JNICALL Java_org_citra_citra_1emu_fusion_Recompiler_useNewCod
 }
 
 JNIEXPORT jboolean JNICALL
+Java_org_citra_citra_1emu_fusion_Recompiler_canBeMadeByItself(JNIEnv*, jobject, jlong title_id) {
+    return Fusion::Recomp::CanBeMadeByItself(static_cast<u64>(title_id));
+}
+
+JNIEXPORT void JNICALL
+Java_org_citra_citra_1emu_fusion_Recompiler_leaveToPlayer(JNIEnv*, jobject, jlong title_id) {
+    Fusion::Recomp::LeaveToPlayer(static_cast<u64>(title_id));
+}
+
+JNIEXPORT jboolean JNICALL
 Java_org_citra_citra_1emu_fusion_Recompiler_deleteLibrary(JNIEnv*, jobject, jlong title_id) {
     return Fusion::Recomp::DeleteLibrary(static_cast<u64>(title_id));
 }

@@ -660,6 +660,10 @@ static const char* android_config_default_file_content = (BOOST_HANA_STRING(R"(
 # 0 (default): Stable, 1: Prerelease
 )") DECLARE_KEY(update_check_channel) BOOST_HANA_STRING(R"(
 
+# Whether a game is recompiled in the background when it is played for the first time
+# 0 (default): Ask once, 1: Yes, 2: No
+)") DECLARE_KEY(recompile_new_games) BOOST_HANA_STRING(R"(
+
 [Debugging]
 # Record frame time data, can be found in the log directory. Boolean value
 )") DECLARE_KEY(record_frame_times) BOOST_HANA_STRING(R"(
