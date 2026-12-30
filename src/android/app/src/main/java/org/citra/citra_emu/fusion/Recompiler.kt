@@ -64,6 +64,12 @@ object Recompiler {
     fun hasJitTakenOver() = use() == 2
 
     private external fun use(): Int
+
+    /**
+     * Changes the open game over to the library that was just made for it, without a stop. Returns
+     * whether this title is open and can do that.
+     */
+    external fun useNewCode(titleId: Long): Boolean
     external fun deleteLibrary(titleId: Long): Boolean
     external fun updatePath(titleId: Long): String
 

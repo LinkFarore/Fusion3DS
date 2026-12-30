@@ -437,7 +437,9 @@ int main(int argc, char** argv) {
         Fusion::Headless::ScriptedInput::SetFrame(frame);
         if (options.change_at != 0 && frame == options.change_at) {
             Fusion::Recomp::SetEnabled(true);
-            system.UseNewRecompiledCode();
+            u64 title_id{};
+            system.GetAppLoader().ReadProgramId(title_id);
+            system.UseNewRecompiledCode(title_id);
         }
         if (options.between.contains(frame)) {
             between->Start(frame);

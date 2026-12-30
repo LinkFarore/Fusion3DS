@@ -47,6 +47,11 @@ JNIEXPORT jint JNICALL Java_org_citra_citra_1emu_fusion_Recompiler_use(JNIEnv*, 
     return Fusion::Recomp::HasJitTakenOver(system) ? 2 : Fusion::Recomp::IsRunning(system) ? 1 : 0;
 }
 
+JNIEXPORT jboolean JNICALL Java_org_citra_citra_1emu_fusion_Recompiler_useNewCode(JNIEnv*, jobject,
+                                                                                  jlong title_id) {
+    return Core::System::GetInstance().UseNewRecompiledCode(static_cast<u64>(title_id));
+}
+
 JNIEXPORT jboolean JNICALL
 Java_org_citra_citra_1emu_fusion_Recompiler_deleteLibrary(JNIEnv*, jobject, jlong title_id) {
     return Fusion::Recomp::DeleteLibrary(static_cast<u64>(title_id));

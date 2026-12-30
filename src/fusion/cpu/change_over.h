@@ -15,6 +15,7 @@ namespace Core {
 class ARM_Interface;
 class ExclusiveMonitor;
 class System;
+class Timing;
 } // namespace Core
 
 namespace Memory {
@@ -44,6 +45,6 @@ private:
 /// Makes processors that run a title's library and go on exactly where these ones are.
 std::vector<std::shared_ptr<Core::ARM_Interface>> MakeSuccessors(
     const std::vector<std::shared_ptr<Core::ARM_Interface>>& cores, Core::System& system,
-    Memory::MemorySystem& memory, Core::ExclusiveMonitor* exclusive_monitor);
+    Memory::MemorySystem& memory, Core::Timing& timing, Core::ExclusiveMonitor* exclusive_monitor);
 
 } // namespace Fusion::Recomp

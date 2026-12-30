@@ -83,7 +83,9 @@ class RecompileWorker(private val context: Context, params: WorkerParameters) :
         if (isEnded()) {
             return result("")
         }
-        showEnd(error)
+        // One that is being played goes on with the new code
+        val changesOver = error.isEmpty() && Recompiler.useNewCode(titleId)
+        showEnd(error, changesOver)
         return result(error)
     }
 
@@ -222,11 +224,11 @@ class RecompileWorker(private val context: Context, params: WorkerParameters) :
         )
     }
 
-    private fun showEnd(error: String) {
-        val text = if (error.isEmpty()) {
-            context.getString(R.string.recompile_done, title)
-        } else {
-            context.getString(R.string.recompile_failed, title, error)
+    private fun showEnd(error: String, changesOver: Boolean) {
+        val text = when {
+            error.isNotEmpty() -> context.getString(R.string.recompile_failed, title, error)
+            changesOver -> context.getString(R.string.recompile_done_playing, title)
+            else -> context.getString(R.string.recompile_done, title)
         }
         context.getSystemService(NotificationManager::class.java).notify(
             Recompiler.tag(titleId),

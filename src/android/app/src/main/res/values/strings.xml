@@ -1305,6 +1305,7 @@
     <string name="recompile_stop">Stop</string>
     <string name="recompile_start">Start</string>
     <string name="recompile_done">%1$s has been recompiled.</string>
+    <string name="recompile_done_playing">%1$s has been recompiled. It now changes over to its new code, and you can go on playing.</string>
     <string name="recompile_failed">%1$s could not be recompiled. %2$s</string>
     <string name="recompile_ended">Android ended the recompiler, memory may have run out (code %1$d). Close other apps and try again.</string>
     <string name="recompile_no_space">There is not enough free storage. Recompiling needs 2 GB for a while.</string>

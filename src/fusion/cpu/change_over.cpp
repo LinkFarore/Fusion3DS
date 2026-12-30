@@ -8,6 +8,7 @@
 #include "common/logging/log.h"
 #include "common/thread.h"
 #include "core/arm/arm_interface.h"
+#include "core/core_timing.h"
 #include "core/loader/loader.h"
 #include "fusion/cpu/arm_recomp.h"
 #include "fusion/cpu/change_over.h"
@@ -50,20 +51,13 @@ std::optional<bool> ChangeOver::TakeResult() {
 
 std::vector<std::shared_ptr<Core::ARM_Interface>> MakeSuccessors(
     const std::vector<std::shared_ptr<Core::ARM_Interface>>& cores, Core::System& system,
-    Memory::MemorySystem& memory, Core::ExclusiveMonitor* exclusive_monitor) {
+    Memory::MemorySystem& memory, Core::Timing& timing, Core::ExclusiveMonitor* exclusive_monitor) {
     std::vector<std::shared_ptr<Core::ARM_Interface>> successors;
     successors.reserve(cores.size());
     for (const auto& core : cores) {
         auto next = std::make_shared<ARM_Recomp>(system, memory, core->GetID(),
-                                                 core->GetSharedTimer(), exclusive_monitor);
-        // The same as in a save state
-        next->SetPageTable(core->GetPageTable());
-        Core::ARM_Interface::ThreadContext context;
-        core->SaveContext(context);
-        next->LoadContext(context);
-        for (const CP15Register reg : {CP15_THREAD_UPRW, CP15_THREAD_URO}) {
-            next->SetCP15Register(reg, core->GetCP15Register(reg));
-        }
+                                                 timing.GetTimer(core->GetID()), exclusive_monitor);
+        next->ContinueFrom(*core);
         successors.push_back(std::move(next));
     }
     return successors;

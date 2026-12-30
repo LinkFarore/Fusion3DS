@@ -58,6 +58,7 @@ private:
     QProcess process;
     QElapsedTimer elapsed;
     QString game_name;
+    u64 title_id = 0;
     QString work_folder;
     QString last_line;
     bool stopping = false;

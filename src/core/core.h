@@ -442,9 +442,10 @@ public:
 
     void RegisterAppLoaderEarly(std::unique_ptr<Loader::AppLoader>& loader);
 
-    /// Fusion3DS: The running game was recompiled just now. It changes over to that code as soon as
-    /// it is loaded, and goes on without a stop. May be called from any thread.
-    void UseNewRecompiledCode();
+    /// Fusion3DS: This title was recompiled just now. If it is running it changes over to that code
+    /// as soon as it is loaded, and goes on without a stop. May be called from any thread.
+    /// @returns Whether it is running and can change over.
+    bool UseNewRecompiledCode(u64 new_title_id);
 
     void InsertCartridge(const std::string& path);
 
@@ -603,7 +604,8 @@ private:
 
     /// Fusion3DS: see UseNewRecompiledCode
     void ChangeOverIfReady();
-    std::atomic_bool has_new_recompiled_code{};
+    bool CanChangeOver(u64 new_title_id);
+    std::atomic<u64> newly_recompiled_title{};
     std::unique_ptr<Fusion::Recomp::ChangeOver> change_over;
 
     std::mutex signal_mutex;

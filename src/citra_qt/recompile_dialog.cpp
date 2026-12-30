@@ -158,7 +158,8 @@ void RecompileDialog::Start(const QString& game_path, const QString& name, u64 p
     QString question =
         tr("Recompile '%1'?\n\nThis turns the game's processor code into a program for this "
            "computer, which leaves more speed to spare than the JIT. It is done once and usually "
-           "takes 3 to 25 minutes. You can play in the meantime.")
+           "takes 3 to 25 minutes. You can play in the meantime, and the game changes over to its "
+           "new code by itself.")
             .arg(name);
     if (!update.isEmpty()) {
         question += QStringLiteral("\n\n") + tr("The installed update is included.");
@@ -193,6 +194,7 @@ void RecompileDialog::Start(const QString& game_path, const QString& name, u64 p
     process.setProcessEnvironment(environment);
 
     game_name = name;
+    title_id = program_id;
     last_line.clear();
     stopping = false;
     details->clear();
@@ -268,8 +270,12 @@ void RecompileDialog::OnFinished(int exit_code, QProcess::ExitStatus exit_status
     } else if (exit_status == QProcess::NormalExit && exit_code == 0) {
         LOG_INFO(Frontend, "Recompiled {} in {} seconds", game_name.toStdString(),
                  elapsed.elapsed() / 1000);
-        ShowEnd(
-            tr("'%1' is recompiled. It uses its new code the next time it starts.").arg(game_name));
+        // One that is being played goes on with the new code
+        ShowEnd((Core::System::GetInstance().UseNewRecompiledCode(title_id)
+                     ? tr("'%1' is recompiled. It now changes over to its new code, and you can go "
+                          "on playing.")
+                     : tr("'%1' is recompiled. It uses its new code the next time it starts."))
+                    .arg(game_name));
         emit Recompiled();
     } else {
         LOG_ERROR(Frontend, "Could not recompile {}: {}", game_name.toStdString(),
