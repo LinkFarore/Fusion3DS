@@ -1265,7 +1265,8 @@ panel, 2.1 with the CRT and 0.2 to 1.0 with the others. One screen alone takes u
 ## Updates
 
 Fusion3DS updates itself with one click on Windows, Linux and Mac. `src/fusion/update` does the work, without
-Qt, and `update.h` is all that the window needs. Whatever goes wrong, the old version stays complete.
+Qt, and `update.h` is all that the window needs. Whatever goes wrong until the last file is in its place, the old
+version comes back complete.
 
 **What is trusted**
 
@@ -1275,6 +1276,10 @@ Qt, and `update.h` is all that the window needs. Whatever goes wrong, the old ve
 - The list gives each file a size and a SHA-256 (`digest`). Without them, or with another name than our downloads
   have, a new version is still offered, but only as a page. The file is checked after the download and again
   before it is unpacked.
+- A tag with a `-`, such as `0.4.0-beta1`, counts as unfinished even if the box "pre-release" on GitHub was
+  forgotten. So a finished version must not have one.
+- Windows gets the roots of GitHub's certificates from us (`roots.h`), beside those of its own store, where they can
+  be missing on a fresh PC.
 - Nothing about the player is sent. On Linux and Mac a proxy in `https_proxy` or `HTTPS_PROXY` is used, as
   `http://host:port` without a password.
 - A program that does not come from one of our downloads is never replaced. A folder on Windows has to have
@@ -1285,20 +1290,22 @@ Qt, and `update.h` is all that the window needs. Whatever goes wrong, the old ve
 
 - Windows: the zip file is unpacked to `update.tmp` in the program's folder. Then each old file is moved to
   `update.tmp/old` and the new one to its place, because a program that runs can be moved but not overwritten.
-  Files that did not change stay. `fusion3ds.exe` comes last. Old files in `licences`, `plugins` and `recompiler`
-  go too, everything else in the folder stays, and a package with anything in `user` is refused.
+  Files that did not change stay. `fusion3ds.exe` comes last. Old files in `licences`, `plugins` and
+  `recompiler/compiler` go too, everything else in the folder stays, and a package with anything in `user` is refused.
 - If a file cannot be moved within two seconds, all go back in reverse. `update.tmp/steps` lists them before the
   first one is moved. After a crash or a power cut the next start reads it and goes back. If somebody unpacked
-  another version by hand in between, that one stays.
+  another version by hand in between, that one stays. If they cannot even go back, the page says so.
+- If Windows does not let the new version start, the old program brings itself back and starts again.
 - What that cannot save: a power cut in the moment when `fusion3ds.exe` itself is moved, or when Qt has a new
   version and only some of its files are exchanged. Then the program may not start. Unpacking the download over
   the folder helps, and saves and settings are not touched.
 - Linux: the new AppImage is written beside the old one, in a folder with `.update` at the end of its name, and
-  takes its place in one step. It keeps the name and the rights, so shortcuts and Steam go on working.
-- Mac: `ditto` unpacks the app beside the old one, `codesign` checks it, and macOS exchanges both in one step. On a
-  drive that cannot do this there are two steps, and a power cut between them leaves the old app in
-  `.Fusion3DS-update/old`. An app that macOS runs from a hidden copy (App Translocation) has to be moved to
-  another folder first.
+  takes its place in one step. It keeps the name and the rights, so shortcuts and Steam go on working. The old one
+  stays in that folder until the new one has started, on drives that know hard links.
+- Mac: `ditto` unpacks the app beside the old one, `codesign` checks it, and macOS exchanges both in one step. An
+  app that needs a newer macOS is refused before that. On a drive that cannot exchange in one step there are two,
+  and a power cut between them leaves the old app in `.Fusion3DS-update/old`. An app that macOS runs from a hidden
+  copy (App Translocation) has to be moved to another folder first.
 - The new version starts with the environment from before the AppImage, without open files of the old one. It
   removes what is left of the old version. If two copies of Fusion3DS are open, only one can update.
 
@@ -1323,6 +1330,10 @@ exchange itself.
 **Before a release**, check that the version before it can take the new downloads:
 `FUSION3DS_UPDATE_FILE=Fusion3DS-0.4.0-windows-x64.zip tests "[.update]"`, with the tests of that older version. The
 same works for the AppImage on Linux and for the zip files on a Mac. What it refuses, players could only get by hand.
+`package-windows.py --before` with the last download looks for names that changed from a file to a folder, which the
+old version could not exchange. A release that needs a newer system or C library than the last one gets another file
+name, then older versions only offer its page. Start the packed download once on the oldest Windows that it is for: a
+missing DLL shows only there, and nothing goes back by itself then.
 
 **On a real computer:** put `tests` into an unpacked download in the place of `fusion3ds.exe` (`fusion3ds` on a Mac)
 and start it with `"[.update-self]"`. It does everything that the button does and ends with the start of the new
@@ -1345,7 +1356,8 @@ folder needs `src/citra_qt/citra_qt_autogen/timestamp` removed after a change of
 - A game that was opened from outside meanwhile waits behind the page. After an update it does not start by itself,
   and neither does a game that the old version was started with.
 - If the program is closed while the server says nothing, its window goes at once, and the program itself up to
-  15 seconds later.
+  20 seconds later: 5 seconds for each address of a server (GitHub's file servers have four), then 15 for each sign
+  of life. There is no limit for the whole, so a server that sends a byte now and then can hold it longer.
 - A copy that cannot replace itself says why and has a button for the page with the downloads.
 - Without an answer at the start nobody is told. Whoever asked in the menu gets the reason and "Try again".
 

@@ -80,6 +80,7 @@ std::filesystem::path WorkFolder(const Place& place);
 Problem Download(Network& network, const Release& release, const Place& place,
                  const Progress& progress);
 Problem Install(const Release& release, const Place& place, const MoveFunction& move);
+bool Undo(const Place& place, const MoveFunction& move);
 void CleanUp(const Place& place, const MoveFunction& move);
 
 } // namespace Fusion::Update

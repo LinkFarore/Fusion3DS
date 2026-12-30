@@ -8,6 +8,7 @@
 #include <memory>
 #include <optional>
 #include <QDialog>
+#include <QFuture>
 #include <QString>
 #include <QTimer>
 #include "citra_qt/update_work.h"
@@ -56,7 +57,7 @@ private:
     /// Does it beside the window's thread. `then` gets what comes back, unless the page has been
     /// closed.
     template <typename Work, typename Then>
-    void Run(Work what, Then then);
+    QFuture<std::invoke_result_t<Work>> Run(Work what, Then then);
 
     void Ask();
     void TakeAnswer(const UpdateFound& found);
@@ -89,6 +90,8 @@ private:
     std::shared_ptr<Transfer> transfer;
     bool starts_again = true;
     QTimer timer;
+    /// The files that are being replaced
+    QFuture<Fusion::Update::Problem> installing;
 
     QScrollArea* area;
     QWidget* column;

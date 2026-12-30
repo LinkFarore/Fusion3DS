@@ -6,7 +6,7 @@
 
     python tools/packaging/package-windows.py --build <build folder> --compiler <folder made by
         pick-compiler.sh> --runtime <Microsoft.VC143.CRT folder of Visual Studio> --version <version>
-        --out <new folder>
+        --before <the .zip of the last release> --out <new folder>
 
 Only what is listed here is copied, so that nothing from a test ends up in the download. Writes
 <out>/Fusion3DS-<version>-windows-x64/, the same as a .zip, and its SHA-256 checksum.
@@ -115,10 +115,26 @@ def check_news(version):
         sys.exit("The texts about what is new are not ready for {}.".format(version))
 
 
+def check_names(names, before):
+    """Stops if a file has the name of a folder of the last release, or a folder that of a file. Its
+    updater would go back each time."""
+    def split(files):
+        files = {file.replace(os.sep, "/").lower() for file in files}
+        return files, {file[:i] for file in files for i, letter in enumerate(file) if letter == "/"}
+    with zipfile.ZipFile(before) as last:
+        old, old_folders = split(name.split("/", 1)[1] for name in last.namelist()
+                                 if not name.endswith("/"))
+    new, new_folders = split(names)
+    clash = sorted((new & old_folders) | (old & new_folders))
+    if clash:
+        sys.exit("The last release could not update to this, because of {}".format(clash))
+
+
 def main():
     parser = argparse.ArgumentParser()
     for name in ("build", "compiler", "runtime", "version", "out"):
         parser.add_argument("--" + name, required=True)
+    parser.add_argument("--before", help="the .zip of the last release")
     options = parser.parse_args()
 
     name = "Fusion3DS-{}-windows-x64".format(options.version)
@@ -152,6 +168,9 @@ def main():
     foreign = [file for file in files if FOREIGN.search(os.path.basename(file))]
     if foreign:
         sys.exit("These do not belong in the download: {}".format(foreign))
+
+    if options.before:
+        check_names([os.path.relpath(file, target) for file in files], options.before)
 
     archive = os.path.join(options.out, name + ".zip")
     with zipfile.ZipFile(archive, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as file:

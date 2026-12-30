@@ -448,7 +448,9 @@ TEST_CASE("The newest release in GitHub's list", "[update]") {
     without[3]["assets"] = Json::array({1, nullptr, Json::object()});
     CHECK(NewestTag(without) == "0.3.2");
 
-    CHECK(NewestTag(Json::array({MakeRelease("0.5.0-rc.1")})) == "0.5.0-rc.1");
+    // Also if the box "pre-release" was forgotten
+    CHECK(NewestTag(Json::array({MakeRelease("0.5.0-rc.1"), MakeRelease("0.4.0")})) == "0.4.0");
+    CHECK(NewestTag(Json::array({MakeRelease("0.5.0-rc.1")}), true) == "0.5.0-rc.1");
     for (const char* const tag : {"", "0.5.0/../../x", "..", "0..5", "0.5.0 ", "0.5.0%2e", "-0.5.0",
                                   ".5", "0.5.0\n", "0.5\\0", "0.5.0?x", "0.5.0\xC3\xA4"}) {
         INFO(tag);
@@ -576,9 +578,13 @@ TEST_CASE("Asking GitHub", "[update]") {
     }
     network.pages[ListAddress] = {.body = std::string((16 << 20) + 1, ' ')};
     CHECK(check("0.1.0").problem == Problem::BadAnswer);
-    for (const int status : {403, 429, 500, 503}) {
+    for (const int status : {500, 503}) {
         network.pages[ListAddress] = {.status = status, .body = RealList};
         CHECK(check("0.1.0").problem == Problem::NoAnswer);
+    }
+    for (const int status : {403, 429}) {
+        network.pages[ListAddress] = {.status = status, .body = RealList};
+        CHECK(check("0.1.0").problem == Problem::TooOften);
     }
     network.pages[ListAddress] = {.status = 404, .body = RealList};
     CHECK(check("0.1.0").problem == Problem::BadAnswer);
@@ -811,7 +817,8 @@ TEST_CASE("A file that cannot be moved: everything is as before", "[update]") {
         const auto fail_from = [&](const fs::path& from, const fs::path& to) {
             return count++ < step && Rename(from, to);
         };
-        CHECK(Install(world.release, world.place, fail_from) == Problem::CannotReplace);
+        CHECK(Install(world.release, world.place, fail_from) ==
+              (step > 0 ? Problem::NotBack : Problem::CannotReplace));
         CHECK(fs::exists(world.work()) == (step > 0));
         // Not lost by another try to update
         FakeNetwork nobody;
@@ -829,6 +836,7 @@ TEST_CASE("A program that ends while it is exchanged: the next start goes back",
         CHECK_THROWS_AS(Install(world.release, world.place, EndAt(step)), Ended);
         // fusion3ds.exe is only missing between its own two moves
         CHECK(fs::exists(world.place.program) == (step != Steps - 1));
+        CHECK(IsOurs(world.place.root)); // Or the next start would not clean up
         CleanUp(world.place, Rename);
         CHECK(world.Picture() == OldProgram());
         CHECK_FALSE(fs::exists(world.work()));
@@ -928,7 +936,7 @@ TEST_CASE("The only copy of an app is never removed", "[update]") {
     CHECK(Read(old) == "old");
     FakeNetwork network;
     CHECK(Download(network, {"9.0.0", "file", "https://github.com/x", 1, ""}, place, {}) ==
-          Problem::CannotReplace);
+          Problem::NotBack);
     CHECK(Install({"9.0.0", "file", "https://github.com/x", 1, ""}, place) != Problem::None);
     CHECK(Read(old) == "old");
 
@@ -936,6 +944,71 @@ TEST_CASE("The only copy of an app is never removed", "[update]") {
     CleanUp(place);
     CHECK_FALSE(fs::exists(WorkFolder(place)));
     CHECK(Read(place.program) == "back");
+}
+
+TEST_CASE("The work folder of another app stays", "[update]") {
+    const Temporary folder;
+    const fs::path old = folder.path / ".Fusion3DS-update" / "old" / "Contents" / "MacOS" / "x";
+    Write(old, "old");
+    const fs::path root = folder.path / "Fusion3DS Test.app";
+    const Place place{Kind::Bundle, root, root / "Contents" / "MacOS" / "fusion3ds"};
+    Write(place.program, "another");
+    Write(WorkFolder(place) / "new" / "x", "x");
+    CleanUp(place);
+    CHECK_FALSE(fs::exists(WorkFolder(place)));
+    CHECK(Read(old) == "old");
+}
+
+TEST_CASE("What players keep beside the recompiler stays", "[update]") {
+    World world;
+    Write(world.place.root / "recompiler" / "My game.cci", "dump");
+    Write(world.place.root / "recompiler" / "out" / "code.bin", "code");
+    CHECK(Install(world.release, world.place, Rename) == Problem::None);
+    CleanUp(world.place, Rename);
+    Files files = UpdatedProgram();
+    files["recompiler/My game.cci"] = "dump";
+    files["recompiler/out/code.bin"] = "code";
+    CHECK(world.Picture() == files);
+}
+
+TEST_CASE("The old version comes back if the new one may not start", "[update]") {
+    for (const bool is_removed : {false, true}) {
+        // Without an end, and with one at each move
+        for (int step = -1; step < 20; ++step) {
+            INFO(is_removed << ", " << step);
+            World world;
+            CHECK(Install(world.release, world.place, Rename) == Problem::None);
+            if (is_removed) {
+                fs::remove(world.place.program); // By a virus scanner
+            }
+            try {
+                const bool is_back = Undo(world.place, EndAt(step));
+                CHECK(is_back);
+            } catch (const Ended&) {
+                CleanUp(world.place, Rename);
+            }
+            // Nothing was moved yet, and the new one is whole
+            const bool is_new = !is_removed && step == 0;
+            CHECK(world.Picture() == (is_new ? UpdatedProgram() : OldProgram()));
+            CleanUp(world.place, Rename);
+            CHECK(world.Picture() == (is_new ? UpdatedProgram() : OldProgram()));
+            CHECK_FALSE(fs::exists(world.work()));
+            CHECK_FALSE(Undo(world.place, Rename));
+            CHECK_FALSE(fs::exists(world.work()));
+        }
+    }
+}
+
+TEST_CASE("The new version stays whole if its program cannot be taken away", "[update]") {
+    World world;
+    CHECK(Install(world.release, world.place, Rename) == Problem::None);
+    CHECK_FALSE(Undo(world.place, [&world](const fs::path& from, const fs::path& to) {
+        return from != world.place.program && to != world.place.program && Rename(from, to);
+    }));
+    CHECK(world.Picture() == UpdatedProgram());
+    CleanUp(world.place, Rename);
+    CHECK(world.Picture() == UpdatedProgram());
+    CHECK_FALSE(fs::exists(world.work()));
 }
 
 TEST_CASE("Moving a file waits for a moment", "[update]") {
@@ -1061,6 +1134,9 @@ TEST_CASE("An AppImage is exchanged in one step", "[update]") {
     CHECK(install(LinuxFile("new"), rename) == Problem::None);
     CHECK(Read(image) == LinuxFile("new"));
     CHECK(fs::status(image).permissions() == fs::perms{0740}); // As before, and it can be started
+    // The old one is there until the new one starts
+    CHECK(Read(package.parent_path() / "old") == LinuxFile("old"));
+    CleanUp(place);
     CHECK_FALSE(fs::exists(package.parent_path()));
 
     std::string arm = LinuxFile("new");
@@ -1283,6 +1359,7 @@ TEST_CASE("A real download replaces a made-up program", "[.update]") {
         REQUIRE(Install(release, place) == Problem::None);
         CHECK(Sha256(image) == release.sha256);
         CHECK((fs::status(image).permissions() & fs::perms::owner_exec) != fs::perms::none);
+        CleanUp(place);
         CHECK_FALSE(fs::exists(WorkFolder(place)));
     }
 #endif

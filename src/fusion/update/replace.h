@@ -28,6 +28,9 @@ namespace Fusion::Update {
 
 constexpr std::string_view WindowsProgram = "fusion3ds.exe";
 
+/// Whether a folder is one of our downloads, also if an update of it was cut off
+bool IsOurs(const std::filesystem::path& root);
+
 /// Exchanges these files, which are in work/new. If that cannot be done, it goes back and returns
 /// false. Then work/steps is only there if that could not be done either.
 bool Replace(const std::filesystem::path& root, const std::filesystem::path& work,
@@ -37,5 +40,9 @@ bool Replace(const std::filesystem::path& root, const std::filesystem::path& wor
 /// not be done now.
 bool SettleSteps(const std::filesystem::path& root, const std::filesystem::path& work,
                  const MoveFunction& move);
+
+/// Goes back after a whole exchange, for a new version that the system does not let start.
+bool UndoSteps(const std::filesystem::path& root, const std::filesystem::path& work,
+               const MoveFunction& move);
 
 } // namespace Fusion::Update

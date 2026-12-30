@@ -537,6 +537,8 @@ private:
     QString game_path;
     /// While `HoldGames` shows something, or is going to at the start
     bool holds_games = false;
+    /// How many HoldGames() are open. On a Mac, the menu bar can open one over another.
+    int open_pages = 0;
     QString held_game;
     QTimer held_game_timer;
     // The title id of the game currently running
@@ -564,7 +566,7 @@ private:
     QString video_dumping_path;
     // Whether game shutdown is delayed due to video dumping
     bool game_shutdown_delayed = false;
-    QString next_game_path; ///< Starts then
+    QString next_game_path;          ///< Starts then
     bool closes_after_video = false; ///< The window does then
     bool is_writing_video = false;   ///< It has ended, but its file has not
     // Whether game was paused due to stopping video dumping

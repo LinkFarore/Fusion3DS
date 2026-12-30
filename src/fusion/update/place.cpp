@@ -164,11 +164,8 @@ std::variant<Place, Problem> FindPlace() {
     name.resize(length < name.size() ? length : 0);
     const fs::path program{name};
     const fs::path root = program.parent_path();
-    const fs::path files = Import::Root(root);
-    // A folder that was built by hand has no licences.
     if (Import::Lower(Import::ToText(program.filename())) != WindowsProgram ||
-        !IsFile(files / "recompiler" / "3dsrecomp.exe") || !Import::IsFolder(files / "licences") ||
-        !IsFile(files / "plugins" / "platforms" / "qwindows.dll")) {
+        !IsOurs(Import::Root(root))) {
         return Problem::NotOurs;
     }
     if (!CanWriteIn(root)) {

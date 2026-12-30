@@ -17,6 +17,7 @@
 #ifdef __APPLE__
 #include <cstdio>
 #include <fcntl.h>
+#include <sys/sysctl.h>
 #include <unistd.h>
 #endif
 #include "common/logging/log.h"
@@ -87,6 +88,9 @@ Problem Alone(const Place& place, const std::function<Problem(const fs::path& wo
             problem = action(work);
             if (problem != Problem::None) {
                 Empty(place, work);
+                if (!IsGone(work / "steps") || IsGone(Import::Root(place.root))) {
+                    problem = Problem::NotBack;
+                }
             }
         }
     }
@@ -176,6 +180,9 @@ Problem InstallFile(const Place& place, const fs::path& work, const MoveFunction
         return Problem::NotWritable;
     }
     Import::SyncFolder(package); // The rights too
+    // The old one stays until the new one has started. Not every drive can do this.
+    std::error_code error;
+    fs::create_hard_link(place.root, work / "old", error);
     // In one step, and the running program keeps its old file
     if (!move(package, place.root)) {
         return Problem::CannotReplace;
@@ -195,6 +202,25 @@ bool IsMacProgram(const fs::path& path) {
 #endif
     constexpr std::array<u8, 8> Expected{0xCF, 0xFA, 0xED, 0xFE, Processor, 0, 0, 1};
     return std::equal(Expected.begin(), Expected.end(), bytes.begin());
+}
+
+/// Whether macOS is new enough for an app. `open` would refuse it.
+bool FitsSystem(const fs::path& app) {
+    constexpr std::string_view Key = "<key>LSMinimumSystemVersion</key>";
+    constexpr std::string_view Start = "<string>";
+    const std::string text = Import::ReadText(app / "Contents/Info.plist").value_or("");
+    std::array<char, 32> system{};
+    std::size_t size = system.size() - 1;
+    const std::size_t key = text.find(Key);
+    const std::size_t start = key == text.npos ? key : text.find(Start, key);
+    if (start == text.npos ||
+        sysctlbyname("kern.osproductversion", system.data(), &size, nullptr, 0) != 0) {
+        return true; // It does not say
+    }
+    const std::size_t from = start + Start.size();
+    const std::string least = text.substr(from, text.find('<', from) - from);
+    LOG_INFO(Frontend, "The new version needs macOS {}, this is {}", least, system.data());
+    return CompareVersions(system.data(), least) >= 0;
 }
 
 /// Puts everything on the drive
@@ -222,7 +248,8 @@ Problem InstallBundle(const Place& place, const fs::path& work, u64 size,
     if (!Run({"/usr/bin/ditto", "-x", "-k", Package(work), work / "new"}) ||
         !IsMacProgram(fresh / "Contents/MacOS/fusion3ds") ||
         !Import::IsThere(fresh / "Contents/Resources/recompiler/3dsrecomp") ||
-        !Run({"/usr/bin/codesign", "--verify", "--deep", "--strict", fresh})) {
+        !Run({"/usr/bin/codesign", "--verify", "--deep", "--strict", fresh}) ||
+        !FitsSystem(fresh)) {
         return Problem::BadPackage;
     }
     SyncAll(fresh);
@@ -321,7 +348,8 @@ fs::path WorkFolder(const Place& place) {
     case Kind::Bundle:
         break;
     }
-    return root.parent_path() / ".Fusion3DS-update";
+    // With its name, because two apps can be in the same folder
+    return root.parent_path() / Import::FromText("." + Import::ToText(root.stem()) + "-update");
 }
 
 Problem Download(Network& network, const Release& release, const Place& place,
@@ -424,6 +452,17 @@ Problem Install(const Release& release, const Place& place, const MoveFunction& 
     });
 }
 
+bool Undo(const Place& place, const MoveFunction& move) {
+    bool is_back = false;
+    if (place.kind == Kind::Folder) {
+        Alone(place, [&](const fs::path& work) {
+            is_back = UndoSteps(Import::Root(place.root), work, move);
+            return Problem::None; // Whatever is in the work folder stays
+        });
+    }
+    return is_back;
+}
+
 void CleanUp(const Place& place, const MoveFunction& move) {
     const fs::path work = WorkFolder(place);
     std::error_code error;
@@ -446,6 +485,10 @@ void CleanUp(const Place& place, const MoveFunction& move) {
 
 Problem Install(const Release& release, const Place& place) {
     return Install(release, place, Move);
+}
+
+bool Undo(const Place& place) {
+    return Undo(place, Move);
 }
 
 void CleanUp(const Place& place) {

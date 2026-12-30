@@ -8,6 +8,7 @@
 #include <utility>
 #include <QDesktopServices>
 #include <QFutureWatcher>
+#include <QGuiApplication>
 #include <QHBoxLayout>
 #include <QKeyEvent>
 #include <QLabel>
@@ -162,6 +163,15 @@ UpdateDialog::UpdateDialog(QWidget* parent, UpdateWork work_, bool include_prere
     });
     connect(main_button, &QPushButton::clicked, this, &UpdateDialog::OnMainButton);
     connect(&timer, &QTimer::timeout, this, &UpdateDialog::Tick);
+#ifndef QT_NO_SESSIONMANAGER
+    // Windows ends the program right after the answer to this, also between two files
+    connect(qApp, &QGuiApplication::commitDataRequest, this, [this] {
+        if (state == State::Install) {
+            starts_again = false;
+            installing.waitForFinished();
+        }
+    });
+#endif
     close_button->installEventFilter(this);
     main_button->installEventFilter(this);
 
@@ -179,7 +189,7 @@ UpdateDialog::UpdateDialog(QWidget* parent, UpdateWork work_, bool include_prere
 UpdateDialog::~UpdateDialog() = default;
 
 template <typename Work, typename Then>
-void UpdateDialog::Run(Work what, Then then) {
+QFuture<std::invoke_result_t<Work>> UpdateDialog::Run(Work what, Then then) {
     auto* const watcher = new QFutureWatcher<std::invoke_result_t<Work>>(this);
     connect(watcher, &QFutureWatcherBase::finished, this, [this, watcher, then] {
         watcher->deleteLater();
@@ -188,6 +198,7 @@ void UpdateDialog::Run(Work what, Then then) {
         }
     });
     watcher->setFuture(QtConcurrent::run(std::move(what)));
+    return watcher->future();
 }
 
 void UpdateDialog::Ask() {
@@ -251,6 +262,7 @@ bool UpdateDialog::UpdateHindrance() {
 
 void UpdateDialog::Download() {
     if (UpdateHindrance()) {
+        timer.start(OFFER_TICK_MS); // After a failed try it does not run
         return;
     }
     LOG_INFO(Frontend, "Update: {} to {}, {}", Common::g_build_fullname, release->version,
@@ -267,8 +279,16 @@ void UpdateDialog::Download() {
     close_button->setFocus(Qt::OtherFocusReason);
     Tick();
     timer.start(DOWNLOAD_TICK_MS);
-    Run(
-        [download = work.download, release = *release, place = place, transfer = transfer] {
+    // One that was canceled while the server said nothing still has the work folder for some
+    // seconds
+    static QFuture<Problem> last;
+    last = Run(
+        [before = last, download = work.download, release = *release, place = place,
+         transfer = transfer]() mutable {
+            before.waitForFinished();
+            if (transfer->stop) {
+                return Problem::Stopped;
+            }
             return download(release, place, [&transfer](u64 done, u64 total) {
                 transfer->done = done;
                 transfer->total = total;
@@ -293,23 +313,28 @@ void UpdateDialog::Install() {
     SetButtons({}, {}, {});
     bar->setRange(0, 0);
     bar->setVisible(true);
-    Run([install = work.install, release = *release,
-         place = place] { return install(release, place); },
-        [this](Problem problem) {
-            if (problem != Problem::None) {
-                FailUpdate(problem);
-                return;
-            }
-            LOG_INFO(Frontend, "Update: {} is in place", release->version);
-            state = State::Closed;
-            accept();
-        });
+    installing = Run([install = work.install, release = *release,
+                      place = place] { return install(release, place); },
+                     [this](Problem problem) {
+                         if (problem != Problem::None) {
+                             FailUpdate(problem);
+                             return;
+                         }
+                         LOG_INFO(Frontend, "Update: {} is in place", release->version);
+                         state = State::Closed;
+                         accept();
+                     });
 }
 
 void UpdateDialog::FailUpdate(Problem problem) {
+    if (problem == Problem::WrongFile || problem == Problem::BadAnswer) {
+        release.reset(); // GitHub may have another file by now, so "Try again" asks first
+    }
     Fail(tr("The update did not work"),
-         TextOf(problem) + QStringLiteral("\n\n") +
-             tr("You still have version %1, and it works as before.").arg(ThisVersion()));
+         problem == Problem::NotBack
+             ? TextOf(problem)
+             : TextOf(problem) + QStringLiteral("\n\n") +
+                   tr("You still have version %1, and it works as before.").arg(ThisVersion()));
 }
 
 void UpdateDialog::Fail(const QString& title, const QString& reason) {
@@ -350,7 +375,7 @@ void UpdateDialog::reject() {
 }
 
 void UpdateDialog::Tick() {
-    if (state == State::Offer) {
+    if (state == State::Offer || state == State::Failed) {
         UpdateHindrance();
         return;
     }
@@ -433,15 +458,18 @@ void UpdateDialog::resizeEvent(QResizeEvent* event) {
 QString UpdateDialog::TextOf(Problem problem) {
     switch (problem) {
     case Problem::NoAnswer:
-        return tr("GitHub does not answer, or the connection broke off. Look at your connection "
-                  "and try again.");
+        return tr("GitHub cannot be reached right now, or the connection broke off. Look at your "
+                  "connection, or try again later.");
+    case Problem::TooOften:
+        return tr("GitHub has been asked too often from your internet connection. Try again in an "
+                  "hour.");
     case Problem::WrongFile:
         return tr("The file did not arrive as it should be, so it was not used. Try again.");
     case Problem::NoSpace:
         return tr("The drive with Fusion3DS does not have enough space.");
     case Problem::NotOurs:
-        return tr("This copy of Fusion3DS does not come from our downloads, so it cannot replace "
-                  "itself.");
+        return tr("This copy of Fusion3DS does not come from our downloads, or it was moved or "
+                  "changed since, so it cannot replace itself.");
     case Problem::NotWritable:
         return tr("Fusion3DS may not change the folder that it is in, so it cannot replace itself. "
                   "It can in a folder of your own.");
@@ -454,6 +482,10 @@ QString UpdateDialog::TextOf(Problem problem) {
     case Problem::CannotReplace:
         return tr("The files could not be replaced, so everything was put back. Another program or "
                   "another window of Fusion3DS may be using them. Wait a moment and try again.");
+    case Problem::NotBack:
+        return tr("Some files could not be replaced, and could not be put back either. Leave "
+                  "Fusion3DS open, wait a moment and try again. If it does not start anymore, "
+                  "download it again and put it in the same place. Your saves and settings stay.");
     case Problem::None:
     case Problem::BadAnswer:
     case Problem::Stopped:

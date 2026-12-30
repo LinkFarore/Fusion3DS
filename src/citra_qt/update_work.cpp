@@ -31,6 +31,7 @@ UpdateWork& TheUpdateWork() {
                       const Update::Place& place) { return Update::Install(release, place); },
         .clean_up = CleanUp,
         .start = Update::Start,
+        .undo = Update::Undo,
     };
     return work;
 }

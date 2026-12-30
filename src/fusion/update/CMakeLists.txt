@@ -6,6 +6,7 @@ add_library(fusion_update STATIC EXCLUDE_FROM_ALL
     place.cpp
     replace.cpp
     replace.h
+    roots.h
     update.cpp
     update.h
     zip.cpp

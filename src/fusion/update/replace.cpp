@@ -40,6 +40,11 @@ fs::path List(const fs::path& work) {
     return work / "steps";
 }
 
+/// The list after the last step
+fs::path DoneList(const fs::path& work) {
+    return work / "done";
+}
+
 std::string Write(const Steps& steps) {
     std::string text = std::string{FirstLine} + '\n' + steps.program + '\n';
     for (const Step& step : steps.steps) {
@@ -82,8 +87,9 @@ std::vector<std::string> Leftovers(const fs::path& root, const std::vector<std::
         known.insert(Import::Lower(file));
     }
     std::vector<std::string> leftovers;
-    for (const std::string folder : {"licences", "plugins", "recompiler"}) {
-        const fs::path path = root / folder;
+    // Not from "recompiler" itself: players may keep something beside 3dsrecomp.exe
+    for (const std::string folder : {"licences", "plugins", "recompiler/compiler"}) {
+        const fs::path path = Inside(root, folder);
         std::error_code error;
         if (fs::symlink_status(path, error).type() != fs::file_type::directory) {
             continue;
@@ -164,6 +170,19 @@ bool GoBack(const fs::path& root, const fs::path& work, const std::vector<Step>&
 
 } // Anonymous namespace
 
+bool IsOurs(const fs::path& root) {
+    const auto is_file = [&root](std::string_view name) {
+        std::error_code error;
+        return fs::is_regular_file(Inside(root, name), error);
+    };
+    // The files below are gone for a moment while they are exchanged. The work folder has to be
+    // looked for first, because the clean-up may bring them back right now.
+    return Import::IsFolder(root / "update.tmp") ||
+           // A folder that was built by hand has no licences.
+           (is_file("recompiler/3dsrecomp.exe") && Import::IsFolder(root / "licences") &&
+            is_file("plugins/platforms/qwindows.dll"));
+}
+
 bool Replace(const fs::path& root, const fs::path& work, const std::vector<std::string>& files,
              const MoveFunction& move) {
     const Steps plan = Plan(root, work, files);
@@ -181,7 +200,8 @@ bool Replace(const fs::path& root, const fs::path& work, const std::vector<std::
         }
     }
     std::error_code error;
-    fs::remove(List(work), error); // If not, SettleSteps() sees that nothing is left to do
+    // If not, SettleSteps() sees that nothing is left to do
+    fs::rename(List(work), DoneList(work), error);
     LOG_INFO(Frontend, "{} files exchanged", plan.steps.size());
     return true;
 }
@@ -214,6 +234,17 @@ bool SettleSteps(const fs::path& root, const fs::path& work, const MoveFunction&
     }
     LOG_WARNING(Frontend, "The last update was cut off, going back to the version before it");
     return GoBack(root, work, steps->steps, move);
+}
+
+bool UndoSteps(const fs::path& root, const fs::path& work, const MoveFunction& move) {
+    const auto text = Import::ReadText(DoneList(work));
+    const auto steps = text ? Parse(*text) : std::nullopt;
+    // If this is cut off, the next start goes on with it
+    const fs::path program = Inside(root, WindowsProgram);
+    return steps && !Import::WriteText(List(work), *text) &&
+           // If the new program cannot be taken away, all of the new version stays
+           (IsGone(program) || MoveInto(program, Inside(work / "new", WindowsProgram), move)) &&
+           GoBack(root, work, steps->steps, move);
 }
 
 } // namespace Fusion::Update

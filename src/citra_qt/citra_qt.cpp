@@ -2872,9 +2872,10 @@ void GMainWindow::OnMenuBringOver() {
 }
 
 void GMainWindow::HoldGames(const std::function<void()>& show) {
+    ++open_pages;
     holds_games = true;
     show();
-    holds_games = false;
+    holds_games = --open_pages > 0;
     StartHeldGame();
 }
 
@@ -5539,6 +5540,14 @@ void GMainWindow::OfferUpdate() {
 }
 
 void GMainWindow::ShowUpdate(std::optional<UpdateFound> found) {
+    // On a Mac, the menu bar works beside the page
+    static bool is_open = false;
+    if (is_open) {
+        return;
+    }
+    is_open = true;
+    SCOPE_EXIT({ is_open = false; });
+
     // Whoever has asked gets no second offer from the check at the start
     update_watcher.disconnect(this);
     offer_timer.stop();
@@ -5567,10 +5576,18 @@ QString GMainWindow::UpdateHindrance() const {
 
 /// After an update, once the window is gone and everything is saved
 static void StartUpdatedProgram(const Fusion::Update::Place& place) {
-    if (!TheUpdateWork().start(place)) {
-        Popups::Information(
-            nullptr, QStringLiteral("Fusion3DS"),
-            GMainWindow::tr("The new version is in place. Please start Fusion3DS again."));
+    const UpdateWork& work = TheUpdateWork();
+    if (work.start(place)) {
+        return;
+    }
+    const bool is_back = work.undo && work.undo(place);
+    Popups::Information(
+        nullptr, QStringLiteral("Fusion3DS"),
+        is_back ? GMainWindow::tr("Your system did not let the new version start, so you have the "
+                                  "version before it again. A virus scanner can be the reason.")
+                : GMainWindow::tr("The new version is in place. Please start Fusion3DS again."));
+    if (is_back) {
+        work.start(place);
     }
 }
 #endif

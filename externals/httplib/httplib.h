@@ -66,6 +66,10 @@
 #define CPPHTTPLIB_HEADER_MAX_LENGTH 8192
 #endif
 
+#ifndef CPPHTTPLIB_HEADER_MAX_COUNT
+#define CPPHTTPLIB_HEADER_MAX_COUNT 200
+#endif
+
 #ifndef CPPHTTPLIB_REDIRECT_MAX_COUNT
 #define CPPHTTPLIB_REDIRECT_MAX_COUNT 20
 #endif
@@ -2543,6 +2547,10 @@ inline bool stream_line_reader::getline() {
     append(byte);
 
     if (byte == '\n') { break; }
+
+    // Fusion3DS: a line without an end would fill the memory, and the
+    // std::regex_match of libstdc++ needs stack for each letter
+    if (size() > CPPHTTPLIB_HEADER_MAX_LENGTH) { return false; }
   }
 
   return true;
@@ -3698,7 +3706,8 @@ inline bool read_headers(Stream &strm, Headers &headers) {
   char buf[bufsiz];
   stream_line_reader line_reader(strm, buf, bufsiz);
 
-  for (;;) {
+  for (size_t count = 0;; count++) {
+    if (count > CPPHTTPLIB_HEADER_MAX_COUNT) { return false; } // Fusion3DS
     if (!line_reader.getline()) { return false; }
 
     // Check if the line ends with CRLF.

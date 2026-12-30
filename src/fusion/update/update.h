@@ -29,15 +29,17 @@ struct Release {
 enum class Problem {
     None,
     NoAnswer,  ///< GitHub cannot be reached, or the connection broke off
+    TooOften,  ///< GitHub answers one internet connection only 60 times in an hour
     BadAnswer, ///< What came back is not what we expect
     Stopped,   ///< The player pressed Cancel
     WrongFile, ///< The file does not have the size or the checksum
     NoSpace,
-    NotOurs,      ///< The program does not come from one of our downloads
-    NotWritable,  ///< The folder of the program cannot be changed
-    Moved,        ///< macOS runs the program from a hidden read-only copy
-    BadPackage,   ///< Something in the package is missing or not allowed
-    CannotReplace ///< A file could not be replaced, everything was put back
+    NotOurs,       ///< The program does not come from one of our downloads
+    NotWritable,   ///< The folder of the program cannot be changed
+    Moved,         ///< macOS runs the program from a hidden read-only copy
+    BadPackage,    ///< Something in the package is missing or not allowed
+    CannotReplace, ///< A file could not be replaced, everything was put back
+    NotBack        ///< Nor could everything be put back. The next Download or start tries it again
 };
 
 /// Less than 0 if a is older than b, more than 0 if it is newer, and 0 if they are equal
@@ -68,7 +70,7 @@ struct Place {
 std::variant<Place, Problem> FindPlace();
 
 /// Called up to ten times in a second, from the thread that called Download. Returns false to stop.
-/// That can take up to 15 seconds while the server says nothing.
+/// That can take 15 seconds while the server says nothing, and 20 while it cannot be reached.
 using Progress = std::function<bool(u64 done, u64 total)>;
 
 Problem Download(const Release& release, const Place& place, const Progress& progress);
@@ -77,6 +79,9 @@ Problem Install(const Release& release, const Place& place);
 
 /// Starts the program at this place. For the very end of main(), when everything is saved.
 bool Start(const Place& place);
+
+/// If Start() could not start the new version: brings the old one back. Only a folder can do that.
+bool Undo(const Place& place);
 
 /// At the start of the program: goes back if an update was cut off, and removes what is left of
 /// one. Does nothing if there is nothing. Can take some seconds while the old program still ends,

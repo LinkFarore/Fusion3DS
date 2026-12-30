@@ -11,6 +11,9 @@
 #include "common/logging/log.h"
 #include "common/system_certificates.h"
 #include "fusion/update/parts.h"
+#ifdef _WIN32
+#include "fusion/update/roots.h"
+#endif
 
 namespace Fusion::Update {
 
@@ -87,19 +90,23 @@ std::optional<std::pair<std::string, int>> FindProxy() {
 class Https final : public Network {
 public:
     bool Get(const std::string& host, const std::string& path, const Receive& receive) override {
-        constexpr std::time_t Patience = 15; // Seconds
+        constexpr std::time_t Patience = 15;       // Seconds
+        constexpr std::time_t ConnectPatience = 5; // For each address, and GitHub has up to four
 #ifndef _WIN32
         // Else a connection that the other side has closed could end the program
         std::signal(SIGPIPE, SIG_IGN);
 #endif
         httplib::SSLClient client(host);
-        client.set_connection_timeout(Patience);
+        client.set_connection_timeout(ConnectPatience);
         client.set_read_timeout(Patience);
         client.set_write_timeout(Patience);
         client.enable_server_certificate_verification(true);
         if (const std::string certificates = Common::SystemCertificates(); !certificates.empty()) {
             client.set_ca_cert_path(certificates);
         }
+#ifdef _WIN32
+        client.load_ca_cert_store(Roots, sizeof(Roots) - 1); // Beside those of the system
+#endif
         client.set_follow_location(false); // Fetch looks at each first
         client.set_url_encode(false);      // They are sent as they were given
 #if !defined(_WIN32) && !defined(__ANDROID__)
@@ -124,11 +131,17 @@ public:
         request.content_receiver = [&](const char* data, std::size_t length, u64, u64) {
             return receive(reply, {data, length});
         };
-        const auto result = client.send(request);
-        if (!result && result.error() != httplib::Error::Canceled) {
-            LOG_ERROR(Frontend, "Asking {} failed: {}", host, httplib::to_string(result.error()));
+        try {
+            const auto result = client.send(request);
+            if (!result && result.error() != httplib::Error::Canceled) {
+                LOG_ERROR(Frontend, "Asking {} failed: {}", host,
+                          httplib::to_string(result.error()));
+            }
+            return static_cast<bool>(result);
+        } catch (const std::exception& error) { // In the window's thread it would end the program
+            LOG_ERROR(Frontend, "Asking {} failed: {}", host, error.what());
+            return false;
         }
-        return static_cast<bool>(result);
     }
 };
 
@@ -177,7 +190,10 @@ Problem Fetch(Network& network, const std::string& url, const Network::Receive& 
             continue;
         default:
             LOG_ERROR(Frontend, "{} answered with status {}", address->host, status);
-            // Nothing at all, too many questions from this address, or a server with a fault
+            if (address->host == ListHost && (status == 403 || status == 429)) {
+                return Problem::TooOften;
+            }
+            // Nothing at all, or a server that does not want to or has a fault
             return status == 0 || status == 403 || status == 429 || status >= 500
                        ? Problem::NoAnswer
                        : Problem::BadAnswer;

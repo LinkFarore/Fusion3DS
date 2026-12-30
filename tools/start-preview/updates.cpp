@@ -93,6 +93,9 @@ UpdateWork MadeUpWork() {
             std::this_thread::sleep_for(10ms);
         }
         const std::scoped_lock lock{made_up.mutex};
+        if (made_up.found.release && made_up.found.release->sha256 != release.sha256) {
+            return Problem::WrongFile; // It was replaced since the list was read
+        }
         return made_up.download;
     };
     work.install = [](const Release&, const Place&) {
@@ -143,9 +146,9 @@ UpdateFound NewVersion() {
     return found;
 }
 
-QDialog* Page() {
+QDialog* Page(const char* name = "UpdateDialog") {
     for (QWidget* const widget : QApplication::allWidgets()) {
-        if (widget->inherits("UpdateDialog") && widget->isVisible()) {
+        if (widget->inherits(name) && widget->isVisible()) {
             return static_cast<QDialog*>(widget);
         }
     }
@@ -276,7 +279,17 @@ void Menu() {
     std::this_thread::sleep_for(500ms);
     Click("Cancel");
     AwaitGone();
+    // The next one waits for it, because only one at a time can have the work folder
+    Open();
+    Await("Fusion3DS 9.9 is here");
+    Click("Update now");
+    std::this_thread::sleep_for(500ms);
+    Check(Done().ends_with("stopped check download check "), "it waits for the one that hangs");
     made_up.hangs = false;
+    Until([] { return Done().ends_with("check stopped download "); }, "the second one");
+    Await(" of 96 MB");
+    Click("Cancel");
+    AwaitGone();
     Until([] { return Done().ends_with("download stopped "); }, "the other one to stop");
     CloseProgram();
 }
@@ -324,8 +337,17 @@ void Problems() {
         Click(button);
         Await("Downloading version 9.9");
         look("The update did not work", what);
-        CheckSays("and it works as before.");
+        if (install == Problem::NotBack) {
+            Do([] { Check(!Says(Page(), "it works as before"), "it does not say that it works"); });
+        } else {
+            CheckSays("and it works as before.");
+        }
         button = "Try again";
+        if (download == Problem::WrongFile || download == Problem::BadAnswer) {
+            Click(button); // It asks again, because GitHub may have another file by now
+            Await("Fusion3DS 9.9 is here");
+            button = "Update now";
+        }
     };
     constexpr auto Good = Problem::None;
     fail(Problem::NoAnswer, Good, "broken off");
@@ -334,10 +356,21 @@ void Problems() {
     fail(Good, Problem::NotWritable, "not writable");
     fail(Good, Problem::BadPackage, "bad package");
     fail(Good, Problem::CannotReplace, "cannot replace");
+    fail(Good, Problem::NotBack, "cannot go back either");
     {
         const std::scoped_lock lock{made_up.mutex};
         made_up.download = made_up.install = Good;
     }
+    {
+        UpdateFound other = NewVersion(); // The file was replaced while the page was open
+        other.release->sha256 = std::string(64, 'b');
+        SetFound(other);
+    }
+    Click(button);
+    Await("The update did not work");
+    Click("Try again");
+    Await("Fusion3DS 9.9 is here");
+    button = "Update now";
     Do([] { UISettings::values.roms_path = Text(A_SETTING); });
     Click(button);
 }
@@ -393,6 +426,21 @@ void AfterGame() {
 /// The Finder opens a game while the page is there.
 void FileMeanwhile() {
     AwaitOffer();
+    // On a Mac, the menu bar works beside the page
+    const auto news = [] { return Page("WhatsNewDialog"); };
+    Trigger("action_Whats_New");
+    Until(news, "the page What's new over it");
+    Do([&] { news()->reject(); });
+    Until([&] { return !news(); }, "that page to close");
+    Open();
+    Rest();
+    Do([] {
+        const auto widgets = QApplication::allWidgets();
+        Check(std::ranges::count_if(
+                  widgets,
+                  [](const QWidget* widget) { return widget->inherits("UpdateDialog"); }) == 1,
+              "the page is there once");
+    });
     SendFile();
     std::this_thread::sleep_for(800ms);
     const auto waits = [] {
@@ -604,12 +652,12 @@ void Pictures() {
             save("5-download", " of 96 MB");
             {
                 const std::scoped_lock lock{made_up.mutex};
-                made_up.install = Problem::CannotReplace;
+                made_up.install = Problem::NotBack; // The longest text
             }
             made_up.hold = Hold::Install;
             save("6-install", "Putting version 9.9 in place");
             made_up.hold = Hold::Nothing;
-            save("7-problem", "could not be replaced");
+            save("7-problem", "could not be put back either");
             close("Close");
         }
     }

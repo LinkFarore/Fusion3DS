@@ -758,12 +758,13 @@ const std::vector<Case>& Cases() {
         {"update-menu",
          Seen(true, "0.3"),
          {Updated(Updates::Menu, "check check check check download stopped check download "
-                                 "stopped ")}},
+                                 "check stopped download stopped ")}},
         {"update-problems",
          Seen(true, "0.3"),
          {Updated(Updates::Problems,
-                  "check check check check download download download download install download "
-                  "install download install download install start ")}},
+                  "check check check check download download check download download "
+                  "install download install download install download install download check "
+                  "download install start ")}},
         {"update-by-hand",
          Seen(true, "0.3"),
          {Updated(Updates::ByHand, "check check check check check ")}},

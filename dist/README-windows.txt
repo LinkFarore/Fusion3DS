@@ -40,13 +40,13 @@ Updates
 -------
 
 Fusion3DS tells you at the start when there is a new version. "Update now" downloads it, replaces the
-files in this folder and starts it. Menu > Help > Check for updates... looks at any time. To be asked
-no more, switch it off in Menu > Emulation > Configure > General.
+files in this folder and starts it. Menu > Help > Check for updates... looks at any time. If you do not
+want to be asked, switch it off in Menu > Emulation > Configure > General.
 
 Your saves, settings and recompiled games stay, also in a folder named "user" here. Save states only
 load in the version that made them, so save inside your games first.
 
-If your PC goes off in the middle of it and Fusion3DS does not start any more, download it again and
+If your PC goes off in the middle of it and Fusion3DS does not start anymore, download it again and
 unpack it over this folder. Your saves and settings are not in the download, so they stay.
 
 

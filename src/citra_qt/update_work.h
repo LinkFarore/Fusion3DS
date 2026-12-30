@@ -32,6 +32,7 @@ struct UpdateWork {
     std::function<void()> clean_up; ///< At the start of the program
 
     std::function<bool(const Place&)> start; ///< At the very end of the program
+    std::function<bool(const Place&)> undo;  ///< If it could not be started
 };
 
 UpdateWork& TheUpdateWork();

@@ -160,7 +160,9 @@ Answer ReadList(std::string_view list, const std::string& version, bool include_
             continue; // The others can still be right
         }
         has_release = true;
-        if (!*draft && (!*prerelease || include_prereleases) &&
+        // A tag such as 0.4.0-beta1 is enough, because the box on GitHub is easily forgotten
+        const bool is_unfinished = *prerelease || tag.find('-') != tag.npos;
+        if (!*draft && (!is_unfinished || include_prereleases) &&
             CompareVersions(tag, newest ? newest->version : version) > 0) {
             if (auto found = FindFile(*files, tag, system)) {
                 newest = std::move(found);
