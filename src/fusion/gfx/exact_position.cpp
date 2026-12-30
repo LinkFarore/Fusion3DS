@@ -5,6 +5,9 @@
 #include <algorithm>
 #include <array>
 #include <map>
+#include <set>
+#include <utility>
+#include <vector>
 #include <nihstro/shader_bytecode.h>
 
 #include "fusion/gfx/exact_position.h"
@@ -56,6 +59,8 @@ public:
         : code{code_}, swizzles{swizzles_}, switches{switches_} {}
 
     std::optional<u64> Run(u32 entry) {
+        FindBlocks(Pica::MAX_PROGRAM_CODE_LENGTH);
+        is_unknown |= IsInOtherBlock(entry);
         // What runs past the end of the memory ends there, as in the JIT.
         Join(final, Walk(entry, Pica::MAX_PROGRAM_CODE_LENGTH, Registers{}));
         if (is_unknown || !final) {
@@ -69,6 +74,46 @@ public:
     }
 
 private:
+    /// The JIT writes all of the memory once, from its beginning, and each block as a part of the
+    /// one around it. Notes where they are. Returns false when the code goes on after `end`.
+    bool FindBlocks(u32 end) {
+        while (written < end) {
+            const u32 at = written++;
+            const Instruction instr = {code[at]};
+            const u32 target = instr.flow_control.dest_offset;
+            const u32 count = instr.flow_control.num_instructions;
+            bool fits = target > at;
+            switch (instr.opcode.Value().EffectiveOpCode()) {
+            case OpCode::Id::IFU:
+            case OpCode::Id::IFC:
+                fits &= FindBlocks(std::min(target, Pica::MAX_PROGRAM_CODE_LENGTH));
+                if (count != 0) {
+                    fits &= FindBlocks(std::min(target + count, Pica::MAX_PROGRAM_CODE_LENGTH));
+                }
+                break;
+            case OpCode::Id::LOOP:
+                fits &= FindBlocks(std::min(target + 1, Pica::MAX_PROGRAM_CODE_LENGTH));
+                break;
+            default:
+                continue;
+            }
+            blocks.emplace_back(at, written);
+            if (!fits) {
+                crooked.insert(at);
+            }
+        }
+        return written <= end;
+    }
+
+    /// True when the place is in the middle of a block that `from` is not in. The JIT may not find
+    /// the end of it.
+    bool IsInOtherBlock(u32 place, std::optional<u32> from = {}) const {
+        return std::ranges::any_of(blocks, [&](const auto& block) {
+            const auto has = [&block](u32 at) { return at > block.first && at < block.second; };
+            return has(place) && !(from && has(*from));
+        });
+    }
+
     /// Follows the program from `begin` to before `end`. Returns the registers at `end`.
     State Walk(u32 begin, u32 end, State state) {
         if (begin > end || end > Pica::MAX_PROGRAM_CODE_LENGTH) {
@@ -80,12 +125,27 @@ private:
         // Before this place the card and the processor may be on different ways.
         u32 together = begin;
         const bool was_apart = is_apart;
+        bool is_in_glsl = true;
         for (u32 at = begin; at < end && !is_unknown;) {
             if (const auto it = arrivals.find(at); it != arrivals.end()) {
                 Join(state, it->second);
+                is_in_glsl = true;
             }
             const u32 next = After(at);
+            if (is_in_glsl) {
+                // GLSL is made for all jumps, also for those that nobody takes.
+                const Instruction instr = {code[at]};
+                const auto id = instr.opcode.Value().EffectiveOpCode();
+                if (id == OpCode::Id::JMPU || id == OpCode::Id::JMPC) {
+                    const u32 target = instr.flow_control.dest_offset;
+                    // The JIT does not return when a jump goes to the end of what was called.
+                    is_unknown |= target <= at || target >= end || IsInOtherBlock(target, at);
+                    arrivals.try_emplace(target);
+                }
+                is_in_glsl = id != OpCode::Id::END;
+            }
             if (state) {
+                is_unknown |= crooked.contains(at);
                 is_unknown |= ++steps > MostSteps || next > end;
                 is_apart = was_apart || at < together;
                 Step(at, end, state, arrivals, together);
@@ -149,13 +209,12 @@ private:
         case OpCode::Id::NOP:
             return;
         case OpCode::Id::END:
-            // The other one may go on and write more
-            is_unknown |= is_apart;
+            // The other one may go on and write more, and the JIT cannot end in what was called.
+            is_unknown |= is_apart || depth != 0;
             Join(final, state);
             state.reset();
             return;
         case OpCode::Id::IFU:
-            is_unknown |= target <= at;
             if (IsOn(instr)) {
                 state = Walk(at + 1, target, state);
             } else if (count != 0) {
@@ -210,11 +269,6 @@ private:
             if (is_sure && IsOn(instr) == ((count & 1) != 0)) {
                 return;
             }
-            // The JIT does not return when a jump goes to the end of what was called
-            if (target <= at || target >= end) {
-                is_unknown = true;
-                return;
-            }
             if (is_apart || MayPart(instr, *state)) {
                 together = std::max(together, target);
             }
@@ -233,7 +287,7 @@ private:
     State Call(u32 begin, u32 end, const State& state) {
         // The PICA200 can go no deeper
         constexpr int MostCalls = 8;
-        if (depth >= MostCalls || begin >= end) {
+        if (depth >= MostCalls || begin >= end || IsInOtherBlock(begin)) {
             is_unknown = true;
             return state;
         }
@@ -327,6 +381,8 @@ private:
             return;
         case OpCode::Id::RCP:
         case OpCode::Id::RSQ:
+            Write(registers, dest, swizzle, (src1 & 0x1) != 0 ? All : Parts{0});
+            return;
         case OpCode::Id::EX2:
         case OpCode::Id::LG2:
             Write(registers, dest, swizzle, All);
@@ -337,9 +393,14 @@ private:
                     swizzle.DestComponentEnabled(i) && (is_apart || ((src1 >> i) & 1) != 0);
             }
             return;
-        case OpCode::Id::CMP:
+        case OpCode::Id::CMP: {
+            using Compare = Instruction::Common::CompareOpType;
+            const auto compare = instr.common.compare_op;
+            // Nobody knows what the last two do.
+            is_unknown |= compare.x > Compare::GreaterEqual || compare.y > Compare::GreaterEqual;
             registers.flags = is_apart ? Parts{0x3} : static_cast<Parts>((src1 | src2) & 0x3);
             return;
+        }
         default:
             // What GLSLGenerator cannot do either, and what geometry shaders have
             is_unknown = true;
@@ -353,6 +414,10 @@ private:
     const Pica::ProgramCode& code;
     const Pica::SwizzleData& swizzles;
     const u16 switches;
+    /// Each IF and LOOP and what comes after it, and those that end somewhere else for the JIT
+    std::vector<std::pair<u32, u32>> blocks;
+    std::set<u32> crooked;
+    u32 written = 0;
     State final;
     u32 steps = 0;
     int depth = 0;

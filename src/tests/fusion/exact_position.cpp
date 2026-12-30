@@ -62,13 +62,30 @@ TEST_CASE("A position is known to be the same on the card and the processor",
                   p.Flow(Op::END);
               }) == "xyzw");
     }
-    SECTION("A reciprocal does not, and nothing that comes from it does") {
+    SECTION("A reciprocal and a root do too") {
+        for (const Op op : {Op::RCP, Op::RSQ}) {
+            CHECK(Exact([op](PicaProgram& p) {
+                      p.Add(op, Out(0), In(0, "w"));
+                      p.Flow(Op::END);
+                  }) == "xyzw");
+            // All parts come from the first one
+            for (const bool is_first : {true, false}) {
+                CHECK(Exact([=](PicaProgram& p) {
+                          p.Add(Op::LG2, ToTemp(0, "x"), In(0));
+                          p.Add(Op::MOV, Out(0), In(0));
+                          p.Add(op, Out(0, "yz"), Temp(0, is_first ? "xyyy" : "yxxx"));
+                          p.Flow(Op::END);
+                      }) == (is_first ? "xw" : "xyzw"));
+            }
+        }
+    }
+    SECTION("A logarithm does not, and nothing that comes from it does") {
         CHECK(Exact([](PicaProgram& p) {
                   p.Add(Op::MOV, Out(0), In(0));
-                  p.Add(Op::RCP, Out(0, "w"), In(0, "w"));
+                  p.Add(Op::LG2, Out(0, "w"), In(0, "w"));
                   p.Flow(Op::END);
               }) == "xyz");
-        for (const Op op : {Op::RCP, Op::RSQ, Op::EX2, Op::LG2}) {
+        for (const Op op : {Op::EX2, Op::LG2}) {
             CHECK(Exact([op](PicaProgram& p) {
                       p.Add(op, ToTemp(0, "y"), In(0));
                       p.Add(Op::MUL, ToTemp(1), Temp(0, "xyzw"), In(1));
@@ -79,19 +96,19 @@ TEST_CASE("A position is known to be the same on the card and the processor",
     }
     SECTION("It only counts where it is used") {
         CHECK(Exact([](PicaProgram& p) {
-                  p.Add(Op::RSQ, ToTemp(0, "x"), In(0));
+                  p.Add(Op::LG2, ToTemp(0, "x"), In(0));
                   p.Add(Op::MUL, Out(1), Temp(0, "x"), In(1));
                   p.Add(Op::MOV, Out(0), In(0));
                   p.Flow(Op::END);
               }) == "xyzw");
         CHECK(Exact([](PicaProgram& p) {
-                  p.Add(Op::RSQ, ToTemp(0, "x"), In(0));
+                  p.Add(Op::LG2, ToTemp(0, "x"), In(0));
                   p.Add(Op::MOV, ToTemp(0, "x"), In(1));
                   p.Add(Op::MOV, Out(0), Temp(0));
                   p.Flow(Op::END);
               }) == "xyzw");
         CHECK(Exact([](PicaProgram& p) {
-                  p.Add(Op::RSQ, ToTemp(0, "y"), In(0));
+                  p.Add(Op::LG2, ToTemp(0, "y"), In(0));
                   p.Add(Op::MOV, Out(0), Temp(0, "xyzy"));
                   p.Flow(Op::END);
               }) == "xz");
@@ -99,7 +116,7 @@ TEST_CASE("A position is known to be the same on the card and the processor",
     SECTION("Each sum reads its own parts") {
         const auto sum = [](Op op, bool is_first) {
             return Exact([=](PicaProgram& p) {
-                p.Add(Op::RCP, ToTemp(0, "w"), In(0));
+                p.Add(Op::LG2, ToTemp(0, "w"), In(0));
                 p.Add(op, Out(0), is_first ? Temp(0) : In(1), is_first ? In(1) : Temp(0));
                 p.Flow(Op::END);
             });
@@ -117,10 +134,10 @@ TEST_CASE("A position is known to be the same on the card and the processor",
     SECTION("All ways through the program count") {
         const auto branch = [](bool first, bool second) {
             return Exact([=](PicaProgram& p) {
-                p.Add(Op::RCP, ToTemp(0), In(0));
+                p.Add(Op::LG2, ToTemp(0), In(0));
                 p.Flow(Op::IFC, 3, 1);
-                p.Add(first ? Op::RCP : Op::MOV, ToTemp(0), In(1));
-                p.Add(second ? Op::RCP : Op::MOV, ToTemp(0), In(2));
+                p.Add(first ? Op::LG2 : Op::MOV, ToTemp(0), In(1));
+                p.Add(second ? Op::LG2 : Op::MOV, ToTemp(0), In(2));
                 p.Add(Op::MOV, Out(0), Temp(0));
                 p.Flow(Op::END);
             });
@@ -129,7 +146,7 @@ TEST_CASE("A position is known to be the same on the card and the processor",
         CHECK(branch(true, false) == "");
         CHECK(branch(false, true) == "");
         CHECK(Exact([](PicaProgram& p) {
-                  p.Add(Op::RCP, ToTemp(0), In(0));
+                  p.Add(Op::LG2, ToTemp(0), In(0));
                   p.Flow(Op::IFC, 3, 0);
                   p.Add(Op::MOV, ToTemp(0), In(1));
                   p.Add(Op::MOV, Out(0), Temp(0));
@@ -137,7 +154,7 @@ TEST_CASE("A position is known to be the same on the card and the processor",
               }) == "");
         // The program ends in one of them
         CHECK(Exact([](PicaProgram& p) {
-                  p.Add(Op::RCP, Out(0), In(0));
+                  p.Add(Op::LG2, Out(0), In(0));
                   p.Flow(Op::IFC, 3, 0);
                   p.Flow(Op::END);
                   p.Add(Op::MOV, Out(0), In(1));
@@ -145,7 +162,7 @@ TEST_CASE("A position is known to be the same on the card and the processor",
               }) == "");
         // A jump leaves out what makes it the same again
         CHECK(Exact([](PicaProgram& p) {
-                  p.Add(Op::RCP, Out(0, "x"), In(0));
+                  p.Add(Op::LG2, Out(0, "x"), In(0));
                   p.Flow(Op::JMPC, 3);
                   p.Add(Op::MOV, Out(0), In(1));
                   p.Add(Op::MOV, Out(1), In(1));
@@ -163,18 +180,18 @@ TEST_CASE("A position is known to be the same on the card and the processor",
                 },
                 switches);
         };
-        CHECK(branch(Op::RCP, Op::MOV, 0) == "xyzw");
-        CHECK(branch(Op::RCP, Op::MOV, 1 << 5) == "");
-        CHECK(branch(Op::MOV, Op::RCP, 0) == "");
-        CHECK(branch(Op::MOV, Op::RCP, 1 << 5) == "xyzw");
-        CHECK(branch(Op::RCP, Op::MOV, 0xFFFF & ~(1 << 5)) == "xyzw");
+        CHECK(branch(Op::LG2, Op::MOV, 0) == "xyzw");
+        CHECK(branch(Op::LG2, Op::MOV, 1 << 5) == "");
+        CHECK(branch(Op::MOV, Op::LG2, 0) == "");
+        CHECK(branch(Op::MOV, Op::LG2, 1 << 5) == "xyzw");
+        CHECK(branch(Op::LG2, Op::MOV, 0xFFFF & ~(1 << 5)) == "xyzw");
         // There may be nothing in the second one.
         const auto one = [](u16 switches) {
             return Exact(
                 [](PicaProgram& p) {
                     p.Add(Op::MOV, Out(0), In(1));
                     p.Flow(Op::IFU, 3, 0, 15);
-                    p.Add(Op::RCP, Out(0, "x"), In(2));
+                    p.Add(Op::LG2, Out(0, "x"), In(2));
                     p.Flow(Op::END);
                 },
                 switches);
@@ -184,7 +201,7 @@ TEST_CASE("A position is known to be the same on the card and the processor",
         const auto call = [](u16 switches) {
             return Exact(
                 [](PicaProgram& p) {
-                    p.Add(Op::RCP, Out(0), In(0));
+                    p.Add(Op::LG2, Out(0), In(0));
                     p.Flow(Op::CALLU, 3, 1, 2);
                     p.Flow(Op::END);
                     p.Add(Op::MOV, Out(0), In(0));
@@ -198,7 +215,7 @@ TEST_CASE("A position is known to be the same on the card and the processor",
                 [=](PicaProgram& p) {
                     p.Add(Op::MOV, Out(0), In(0));
                     p.Flow(Op::JMPU, 3, is_inverted, 3);
-                    p.Add(Op::RCP, Out(0, "z"), In(1));
+                    p.Add(Op::LG2, Out(0, "z"), In(1));
                     p.Add(Op::MOV, Out(0, "w"), In(1));
                     p.Flow(Op::END);
                 },
@@ -214,32 +231,32 @@ TEST_CASE("A position is known to be the same on the card and the processor",
                   p.Flow(Op::LOOP, 3);
                   p.Add(Op::MOV, Out(0), Temp(1));
                   p.Add(Op::MOV, ToTemp(1), Temp(0));
-                  p.Add(Op::RCP, ToTemp(0, "z"), In(0));
+                  p.Add(Op::LG2, ToTemp(0, "z"), In(0));
                   p.Flow(Op::END);
               }) == "xyw");
     }
     SECTION("Calls are followed") {
         const auto call = [](Op how, Op what) {
             return Exact([=](PicaProgram& p) {
-                p.Add(Op::RCP, Out(0), In(0));
+                p.Add(Op::LG2, Out(0), In(0));
                 p.Flow(how, 3, 1);
                 p.Flow(Op::END);
                 p.Add(what, Out(0), In(0));
             });
         };
         CHECK(call(Op::CALL, Op::MOV) == "xyzw");
-        CHECK(call(Op::CALL, Op::RCP) == "");
+        CHECK(call(Op::CALL, Op::LG2) == "");
         CHECK(call(Op::CALLC, Op::MOV) == "");
     }
     SECTION("What is written on one of two ways may differ") {
-        // The parts of the first two output registers after a comparison with a reciprocal in x, or
+        // The parts of the first two output registers after a comparison with a logarithm in x, or
         // in y, and what follows
         const auto after = [](std::string_view swizzle,
                               const std::function<void(PicaProgram&)>& write) {
             PicaProgram program;
             program.Add(Op::MOV, Out(0), In(0));
             program.Add(Op::MOV, Out(1), In(0));
-            program.Add(Op::RCP, ToTemp(0, "x"), In(0));
+            program.Add(Op::LG2, ToTemp(0, "x"), In(0));
             program.Compare(CompareOp::LessThan, CompareOp::LessThan, Temp(0, swizzle), In(0));
             write(program);
             const auto exact = Fusion::ExactOutputs(program.Code(), program.Swizzles(), 0, 0);
@@ -337,7 +354,7 @@ TEST_CASE("A position is known to be the same on the card and the processor",
         const auto with = [](const std::function<void(PicaProgram&)>& write) {
             return Exact([&write](PicaProgram& p) {
                 p.Add(Op::MOV, Out(0), In(0));
-                p.Add(Op::RCP, ToTemp(0, "x"), In(0));
+                p.Add(Op::LG2, ToTemp(0, "x"), In(0));
                 write(p);
                 p.Flow(Op::NOP);
                 p.Flow(Op::END);
@@ -364,10 +381,94 @@ TEST_CASE("A position is known to be the same on the card and the processor",
                   p.Flow(Op::NOP);
               }) == "?");
     }
-    SECTION("A jump into the middle of a block is not lost") {
-        // The one that jumps still has what the reciprocal gave.
+    SECTION("What the JIT or GLSL make something else of is not known") {
+        // The JIT cannot end in what was called.
         CHECK(Exact([](PicaProgram& p) {
-                  p.Add(Op::RCP, Out(0), In(0));
+                  p.Flow(Op::CALL, 2, 2);
+                  p.Flow(Op::END);
+                  p.Add(Op::MOV, Out(0), In(0));
+                  p.Flow(Op::END);
+              }) == "?");
+        // GLSL goes on in the second way when there is a jump to what comes after it, even when
+        // nobody jumps.
+        const auto jump = [](u32 target) {
+            return Exact(
+                [=](PicaProgram& p) {
+                    p.Flow(Op::IFU, 4, 1, 0);
+                    p.Flow(Op::JMPU, target, 0, 1);
+                    p.Add(Op::MOV, Out(0), In(1));
+                    p.Add(Op::MOV, Out(1), In(1));
+                    p.Add(Op::MOV, Out(0), In(2));
+                    p.Flow(Op::NOP);
+                    p.Flow(Op::END);
+                },
+                1);
+        };
+        CHECK(jump(3) == "xyzw");
+        CHECK(jump(5) == "?");
+        // A jump behind one that is always taken
+        const auto dead = [](u32 target) {
+            return Exact([=](PicaProgram& p) {
+                p.Add(Op::MOV, Out(0), In(0));
+                p.Flow(Op::JMPU, 4, 1);
+                p.Flow(Op::JMPU, target, 0);
+                p.Flow(Op::NOP);
+                p.Flow(Op::IFU, 7, 0);
+                p.Add(Op::MOV, Out(1), In(1));
+                p.Add(Op::MOV, Out(0), In(1));
+                p.Flow(Op::END);
+            });
+        };
+        CHECK(dead(4) == "xyzw");
+        CHECK(dead(6) == "?");
+        // What is behind the end does not count.
+        CHECK(Exact([](PicaProgram& p) {
+                  p.Add(Op::MOV, Out(0), In(0));
+                  p.Flow(Op::END);
+                  p.Flow(Op::JMPU, 1);
+              }) == "xyzw");
+        // The JIT writes each instruction once, and jumps over the second way.
+        const auto call = [](u32 begin) {
+            return Exact([=](PicaProgram& p) {
+                p.Flow(Op::JMPU, 4, 1);
+                p.Flow(Op::IFU, 3, 1);
+                p.Add(Op::MOV, Out(0), In(1));
+                p.Add(Op::MOV, Out(0), In(2));
+                p.Flow(Op::CALL, begin, 1);
+                p.Flow(Op::END);
+                p.Add(Op::MOV, Out(0), In(2));
+            });
+        };
+        CHECK(call(6) == "xyzw");
+        CHECK(call(2) == "?");
+        PicaProgram program;
+        program.Flow(Op::LOOP, 2);
+        program.Flow(Op::NOP);
+        program.Flow(Op::NOP);
+        program.Add(Op::MOV, Out(0), In(0));
+        program.Flow(Op::END);
+        CHECK_FALSE(Fusion::ExactOutputs(program.Code(), program.Swizzles(), 1, 0));
+        CHECK_FALSE(Fusion::ExactOutputs(program.Code(), program.Swizzles(), 2, 0));
+        CHECK(Fusion::ExactOutputs(program.Code(), program.Swizzles(), 3, 0));
+        // There are only six ways to compare.
+        for (const u32 way : {5u, 6u, 7u}) {
+            const auto compare = [=](bool is_first) {
+                return Exact([=](PicaProgram& p) {
+                    p.Add(Op::MOV, Out(0), In(0));
+                    p.Compare(is_first ? static_cast<CompareOp>(way) : CompareOp::Equal,
+                              is_first ? CompareOp::Equal : static_cast<CompareOp>(way), In(0),
+                              In(1));
+                    p.Flow(Op::END);
+                });
+            };
+            CHECK(compare(true) == (way == 5 ? "xyzw" : "?"));
+            CHECK(compare(false) == (way == 5 ? "xyzw" : "?"));
+        }
+    }
+    SECTION("A jump into the middle of a block is not lost") {
+        // The one that jumps still has what the logarithm gave.
+        CHECK(Exact([](PicaProgram& p) {
+                  p.Add(Op::LG2, Out(0), In(0));
                   p.Flow(Op::JMPC, 4);
                   p.Add(Op::MOV, Out(0), In(1));
                   p.Flow(Op::IFU, 6, 0, 1);
@@ -388,7 +489,7 @@ TEST_CASE("A position is known to be the same on the card and the processor",
               }) == "?");
         // To the end of the block is as usual.
         CHECK(Exact([](PicaProgram& p) {
-                  p.Add(Op::RCP, Out(0, "x"), In(0));
+                  p.Add(Op::LG2, Out(0, "x"), In(0));
                   p.Flow(Op::JMPC, 4);
                   p.Flow(Op::IFU, 4, 0, 1);
                   p.Add(Op::MOV, Out(0), In(1));
@@ -399,7 +500,7 @@ TEST_CASE("A position is known to be the same on the card and the processor",
     SECTION("A block that is longer than what it is in is not followed") {
         // The JIT leaves what was called in the middle of the block, and GLSL does all of it.
         CHECK(Exact([](PicaProgram& p) {
-                  p.Add(Op::RCP, Out(0), In(0));
+                  p.Add(Op::LG2, Out(0), In(0));
                   p.Flow(Op::CALL, 3, 2);
                   p.Flow(Op::END);
                   p.Flow(Op::IFU, 6, 0, 1);
@@ -450,7 +551,7 @@ TEST_CASE("The position is looked for where the game puts it", "[fusion][exact_p
 
 #if CITRA_ARCH(x86_64) || CITRA_ARCH(arm64)
 
-TEST_CASE("What is called the same does not change with the reciprocals",
+TEST_CASE("What is called the same does not change with the logarithms",
           "[fusion][exact_position]") {
     const char* wanted = std::getenv("FUSION3DS_ROUNDS");
     const int rounds = wanted ? std::atoi(wanted) : 2000;
@@ -479,7 +580,7 @@ TEST_CASE("What is called the same does not change with the reciprocals",
         Pica::ProgramCode other = program.Code();
         for (u32& code : other) {
             nihstro::Instruction instr = {code};
-            const std::array ops{Op::RCP, Op::LG2, Op::RSQ, Op::EX2, Op::RCP};
+            const std::array ops{Op::LG2, Op::EX2, Op::LG2};
             for (std::size_t i = 0; i + 1 < ops.size(); ++i) {
                 if (instr.opcode.Value().EffectiveOpCode() == ops[i]) {
                     instr.opcode = nihstro::OpCode{ops[i + 1]};
@@ -562,7 +663,11 @@ TEST_CASE("Shaders only calculate as the processor does when it is asked for",
     CHECK(exact_trivial.find("SanitizeVertex(vert") == std::string::npos);
 
     std::mt19937 random{4};
-    const PicaProgram program = RandomProgram{random}.Write({.has_flow = false});
+    const PicaProgram program =
+        RandomProgram{random}.Write({.has_flow = false}, [](PicaProgram& p) {
+            p.Add(Op::RCP, Out(0, "x"), In(0));
+            p.Add(Op::RSQ, Out(0, "y"), In(0));
+        });
     auto regs = std::make_unique<Pica::RegsInternal>();
     regs->vs.output_mask.Assign(7);
     regs->rasterizer.vs_output_total.Assign(3);
@@ -589,4 +694,7 @@ TEST_CASE("Shaders only calculate as the processor does when it is asked for",
     CHECK(body.find(" + ") == std::string::npos);
     CHECK(body.find(" * ") == std::string::npos);
     CHECK(body.find("dot(") == std::string::npos);
+    CHECK(body.find(" / ") == std::string::npos);
+    CHECK(body.find("inversesqrt(") == std::string::npos);
+    CHECK(body.find("exact_rcp(") != std::string::npos);
 }

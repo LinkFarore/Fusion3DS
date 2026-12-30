@@ -99,7 +99,8 @@ private:
                                               Op::SGE, Op::SLT, Op::MAX, Op::MIN, Op::MOV,
                                               Op::FLR, Op::ADD, Op::MUL, Op::DP4};
         static constexpr std::array Inverted = {Op::DPHI, Op::SGEI, Op::SLTI};
-        static constexpr std::array Inexact = {Op::RCP, Op::RSQ, Op::EX2, Op::LG2};
+        static constexpr std::array Inexact = {Op::EX2, Op::LG2, Op::EX2,
+                                               Op::LG2, Op::RCP, Op::RSQ};
         const u32 what = Number(kind.has_inexact ? 24 : 22);
         if (what < 15) {
             const Source a = Operand(true);

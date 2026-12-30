@@ -540,6 +540,10 @@ private:
             }
 
             case OpCode::Id::RCP: {
+                if (exact) {
+                    SetDest(swizzle, dest_reg, fmt::format("exact_rcp({}.x)", src1), 4, 1);
+                    break;
+                }
                 if (!sanitize_mul) {
                     // When accurate multiplication is OFF, NaN are not really handled. This is a
                     // workaround to cheaply avoid NaN. Fixes graphical issues in Ocarina of Time.
@@ -550,6 +554,11 @@ private:
             }
 
             case OpCode::Id::RSQ: {
+                if (exact) {
+                    SetDest(swizzle, dest_reg, fmt::format("exact_rcp(exact_sqrt({}.x))", src1), 4,
+                            1);
+                    break;
+                }
                 if (!sanitize_mul) {
                     // When accurate multiplication is OFF, NaN are not really handled. This is a
                     // workaround to cheaply avoid NaN. Fixes graphical issues in Ocarina of Time.

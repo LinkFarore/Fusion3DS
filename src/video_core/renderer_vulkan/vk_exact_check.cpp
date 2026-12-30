@@ -89,6 +89,7 @@ enum class Numbers {
     Usual,     ///< Of all sizes that a game may have
     Borders,   ///< Close to where the shader rounds the depth
     Undefined, ///< Also infinite ones, and ones that are none
+    Divisors,  ///< Not zero, and much larger and smaller ones too
     Tiny,      ///< Closer to zero than a normal float
 };
 
@@ -213,6 +214,36 @@ constexpr auto Groups = std::to_array<GroupInfo>({
          p.Flow(Op::END);
      },
      Numbers::Undefined},
+    {"Reciprocal and root",
+     [](PicaProgram& p) {
+         p.Add(Op::MAX, ToTemp(1), In(1), -In(1));
+         p.Add(Op::RCP, ToTemp(0, "x"), In(0));
+         p.Add(Op::RCP, ToTemp(0, "y"), In(2, "w"));
+         p.Add(Op::RSQ, ToTemp(0, "z"), Temp(1));
+         p.Add(Op::RSQ, ToTemp(0, "w"), Temp(1, "y"));
+         p.Add(Op::MOV, Out(0), Temp(0));
+         p.Flow(Op::END);
+     },
+     Numbers::Divisors},
+    {"Turned to the camera",
+     [](PicaProgram& p) {
+         p.Add(Op::DP3, ToTemp(0), In(0), In(0));
+         p.Add(Op::RSQ, ToTemp(1, "x"), Temp(0));
+         p.Add(Op::RCP, ToTemp(1, "yzw"), In(1, "w"));
+         p.Add(Op::MUL, ToTemp(2), Temp(1, "x"), In(0));
+         p.Mad(Out(0), Temp(2), Temp(1, "yyyy"), In(2));
+         p.Flow(Op::END);
+     }},
+    {"Reciprocal of zero",
+     [](PicaProgram& p) {
+         p.Add(Op::RCP, ToTemp(0, "x"), In(0));
+         p.Add(Op::RCP, ToTemp(0, "y"), In(1));
+         p.Add(Op::RSQ, ToTemp(0, "z"), In(2));
+         p.Add(Op::RSQ, ToTemp(0, "w"), In(0, "y"));
+         p.Add(Op::MOV, Out(0), Temp(0));
+         p.Flow(Op::END);
+     },
+     Numbers::Undefined, false},
     {"Compare undefined",
      [](PicaProgram& p) {
          using Compare = nihstro::Instruction::Common::CompareOpType;
@@ -259,6 +290,9 @@ float RandomNumber(std::mt19937& random, Numbers kind) {
                        from + static_cast<int>(pick(static_cast<u32>(to - from + 1))));
         return is_negative ? -value : value;
     };
+    if (kind == Numbers::Divisors) {
+        return number(-60, 60);
+    }
     if (pick(16) == 0) {
         static constexpr std::array Round = {0.0f, 1.0f, 0.5f, 2.0f};
         return is_negative ? -Round[pick(4)] : Round[pick(4)];

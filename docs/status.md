@@ -1098,17 +1098,17 @@ driver has built the right one in the background. The small one also has to be b
 
 - **The picture has to be the same either way.** Games draw things in several layers that only show where the
   depth is equal, so the last bit counts. A draw may be made by the processor only if each corner is where the
-  graphics card puts it, bit for bit, and in the same order. So with this on, the vertex shaders add and multiply
-  in the same steps as the processor does. They take a little more time on the graphics card for it. How much
-  was not measured on a real one.
-- **The card is asked first.** When a game starts, 14 kinds of calculations and two meshes are drawn both ways and
-  compared (0.4 to 0.8 s with Mesa's software Vulkan, once in each run of the program). If one of the 3,584
+  graphics card puts it, bit for bit, and in the same order. So with this on, the vertex shaders add, multiply and
+  divide in the same steps as the processor does. A division and a root are corrected with whole numbers to the
+  nearest result, which is what the processor gives.
+- **The card is asked first.** When a game starts, 16 kinds of calculations and two meshes are drawn both ways and
+  compared (0.4 to 0.8 s with Mesa's software Vulkan, once in each run of the program). If one of the 4,096
   positions or one pixel is not the same, nothing changes. The log says which: "Fewer freezes: the graphics card
   is exact enough", or "not exact enough, so nothing changes".
 - `tests "[.exact]"` asks each card of a computer without a game and prints a line that begins with "ANSWER".
-- What a graphics card may calculate in its own way is left to it: a position that comes from a reciprocal, a
-  root, a power or a logarithm, and shaders with one loop in another or a jump that cannot be followed. The same
-  for meshes that give a vertex fewer bytes than its attributes take. The game waits for those as before.
+- What a graphics card may calculate in its own way is left to it: a position that comes from a power or a
+  logarithm, and shaders with one loop in another, a jump that cannot be followed or an end in the middle of a call.
+  The same for meshes that give a vertex fewer bytes than its attributes take. The game waits for those as before.
 - On cards without `VK_KHR_fragment_shader_barycentric`, lit things are left to the card as well. They need a
   geometry shader there. Android and Macs do without it, so there the processor may draw lit things. Numbers that
   are too small for a normal float, and comparisons with undefined ones, are not promised to be the same. The check
@@ -1125,8 +1125,8 @@ Tried with Mesa's software Vulkan and with SwiftShader, not with a real graphics
 
 | | With the shaders of today | With this on |
 | --- | --- | --- |
-| Positions and pixels that are not the same, of 64,398, Mesa | 22,582 | 0 |
-| The same, of 64,408, SwiftShader | 6,384 | 0 |
+| Positions and pixels that are not the same, of 60,726, Mesa | 21,875 | 0 |
+| The same, of 60,730, SwiftShader | 11,698 | 0 |
 | Random pictures that are not the same if the processor draws | 14 of 20 | 0 of 6,506 |
 | 60 pictures of Lantern Isle with Enhanced, 58,440 draws on the processor | | all the same |
 | Time for a picture with 10 new pipelines, a driver that takes 400 ms for each and nothing for the small ones | 2.3 to 3.0 s | 0.1 to 0.2 s |

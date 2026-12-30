@@ -144,6 +144,59 @@ vec4 exact_min(vec4 a, vec4 b) {
 }
 )";
 
+// Fusion3DS: the reciprocal and the square root that a processor gives, which are the closest
+// numbers there are. A graphics card may be some steps off. Whole numbers tell by how much: what is
+// left over is always small, so its lowest 32 bits are enough. This works up to 8 steps off, and a
+// card that follows the rules of Vulkan is never more than 5.
+constexpr std::string_view ExactReciprocal = R"(
+float exact_rcp(float x) {
+    uint bits = floatBitsToUint(x);
+    uint exponent = (bits >> 23) & 0xFFu;
+    uint sign = bits & 0x80000000u;
+    if (exponent == 0u) {
+        return uintBitsToFloat(sign | 0x7F800000u);
+    }
+    if (exponent == 0xFFu) {
+        return (bits & 0x7FFFFFu) != 0u ? x : uintBitsToFloat(sign);
+    }
+    // Finds the q from 2^23 to 2^24 that is the closest to 2^47 / m.
+    uint m = (bits & 0x7FFFFFu) | 0x800000u;
+    uint q = uint(16777216.0 / uintBitsToFloat((bits & 0x7FFFFFu) | 0x3F800000u));
+    int left = int(0u - q * m);
+    q += uint(2 * left + 33 * int(m)) / (2u * m) - 16u;
+    uint result = floatBitsToUint(float(q));
+    if ((result >> 23) + 103u <= exponent) {
+        return uintBitsToFloat(sign);
+    }
+    return uintBitsToFloat(sign | (result + ((103u - exponent) << 23)));
+}
+float exact_sqrt(float x) {
+    uint bits = floatBitsToUint(x);
+    uint exponent = (bits >> 23) & 0xFFu;
+    if (exponent == 0u) {
+        return uintBitsToFloat(bits & 0x80000000u);
+    }
+    if (bits >= 0x7F800000u) {
+        return bits == 0x7F800000u ? x : uintBitsToFloat(0x7FC00000u);
+    }
+    // Finds the s from 2^23 to 2^24 that is the closest to the root of n.
+    uint odd = (exponent & 1u) ^ 1u;
+    uint n = ((bits & 0x7FFFFFu) | 0x800000u) << (23u + odd);
+    float number = uintBitsToFloat((bits & 0x7FFFFFu) | (0x3F800000u + (odd << 23)));
+    uint s = uint(sqrt(number) * 8388608.0);
+    int left = int(n - s * s);
+    s += uint(left + 33 * int(s)) / (2u * s) - 16u;
+    left = int(n - s * s);
+    if (left > int(s)) {
+        s += 1u;
+    } else if (left <= -int(s)) {
+        s -= 1u;
+    }
+    int twos = (int(exponent) - 127 - int(odd)) / 2 - 23;
+    return uintBitsToFloat(floatBitsToUint(float(s)) + (uint(twos) << 23));
+}
+)";
+
 // Fusion3DS: does the same as SanitizeVertex, PositionOutput and what comes after them, for all
 // kinds of shaders. No division, because its last bits are up to the graphics card.
 constexpr std::string_view ExactPosition = R"(
@@ -352,6 +405,9 @@ std::string GenerateVertexShader(const ShaderSetup& setup, const PicaVSConfig& c
 
     if (program_source.empty()) {
         return "";
+    }
+    if (program_source.find("exact_rcp(") != std::string::npos) {
+        out += ExactReciprocal;
     }
 
     // input attributes declaration
