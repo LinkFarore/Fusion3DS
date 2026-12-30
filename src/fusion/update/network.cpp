@@ -134,6 +134,10 @@ public:
 
 } // Anonymous namespace
 
+std::unique_ptr<Network> MakeNetwork() {
+    return std::make_unique<Https>();
+}
+
 Problem Fetch(Network& network, const std::string& url, const Network::Receive& receive) {
     std::string next = url;
     std::string first_host;
@@ -198,13 +202,11 @@ Answer Check(Network& network, const std::string& version, bool include_prerelea
 }
 
 Answer Check(const std::string& version, bool include_prereleases) {
-    Https network;
-    return Check(network, version, include_prereleases, ThisSystem());
+    return Check(*MakeNetwork(), version, include_prereleases, ThisSystem());
 }
 
 Problem Download(const Release& release, const Place& place, const Progress& progress) {
-    Https network;
-    return Download(network, release, place, progress);
+    return Download(*MakeNetwork(), release, place, progress);
 }
 
 } // namespace Fusion::Update

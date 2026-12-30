@@ -6,6 +6,7 @@
 
 #include <filesystem>
 #include <functional>
+#include <memory>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -47,6 +48,9 @@ public:
     /// Asks with https, without following redirects. Returns false if it broke off or was stopped.
     virtual bool Get(const std::string& host, const std::string& path, const Receive& receive) = 0;
 };
+
+/// The real servers. Waits up to 15 seconds for each sign of life.
+std::unique_ptr<Network> MakeNetwork();
 
 /// Gets a file. Redirects may only lead to GitHub's servers. The result is Stopped if `receive`
 /// stopped it.
