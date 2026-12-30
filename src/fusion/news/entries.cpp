@@ -24,7 +24,7 @@ constexpr Entry Entries_0_4[]{
     {QT_TRANSLATE_NOOP("WhatsNew", "Put the small screen anywhere"),
      QT_TRANSLATE_NOOP("WhatsNew", "Choose View > Screen Layout > Overlay, and the lower screen lies on top of the upper one. Now you can drag it anywhere with the mouse and pull its corners to change its size. At the left or right edge of the window, it goes beside the picture. Right-click its bar for more. Every game remembers its own place."),
      nullptr, Target::None},
-    {QT_TRANSLATE_NOOP("WhatsNew", "Hold C to see the lower screen"),
+    {QT_TRANSLATE_NOOP("WhatsNew", "See the lower screen large"),
      QT_TRANSLATE_NOOP("WhatsNew", "Hold C, and the whole lower screen appears large in the middle. Click what you need, let go, and it is gone. View > Show Lower Screen Large opens it until you close it. In the settings, you can choose another key or a button of your controller."),
      nullptr, Target::LowerScreenKey},
     {QT_TRANSLATE_NOOP("WhatsNew", "Miis have faces"),

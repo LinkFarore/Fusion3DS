@@ -191,6 +191,16 @@ enum class InputMappingSetting(
         key = SettingKeys.hotkey_combo_button(),
         CitraSettings.SECTION_CONTROLS,
         outKey = Hotkey.COMBO_BUTTON.button
+    ),
+    HOTKEY_LOWER_SCREEN_HOLD(
+        SettingKeys.hotkey_lower_screen_hold(),
+        CitraSettings.SECTION_CONTROLS,
+        outKey = Hotkey.LOWER_SCREEN_HOLD.button
+    ),
+    HOTKEY_LOWER_SCREEN_TOGGLE(
+        SettingKeys.hotkey_lower_screen_toggle(),
+        CitraSettings.SECTION_CONTROLS,
+        outKey = Hotkey.LOWER_SCREEN_TOGGLE.button
     );
 
     /** Parse a configuration string into an input binding */

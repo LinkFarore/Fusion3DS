@@ -289,8 +289,9 @@ public:
     }
     /// Which handle is there. None if they do not show.
     Fusion::SmallScreen::Grip SmallScreenGripAt(s32 x, s32 y) const;
-    /// Takes the handle that is there. Returns false if there is none.
-    bool HoldSmallScreen(s32 x, s32 y);
+    /// Takes the handle that is there. Returns false if there is none. With `is_whole`, everything
+    /// in the small screen moves it.
+    bool HoldSmallScreen(s32 x, s32 y, bool is_whole = false);
     bool HoldsSmallScreen() const {
         return drag.has_value();
     }

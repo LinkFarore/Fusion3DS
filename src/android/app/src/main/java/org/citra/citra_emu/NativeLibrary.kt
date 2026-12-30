@@ -243,6 +243,25 @@ object NativeLibrary {
      */
     external fun swapScreens(swapScreens: Boolean, rotation: Int)
 
+    /** Fusion3DS: see [org.citra.citra_emu.fusion.LowerScreen]. */
+    external fun showLowerScreenLarge(shows: Boolean)
+
+    /**
+     * Fusion3DS: shows or hides the handles of the small screen, `scale` times as large as their
+     * smallest size in pixels. Returns whether the player can move it in the layout of now.
+     */
+    external fun editSmallScreen(isEditing: Boolean, scale: Float): Boolean
+
+    /** Returns whether the small screen is there. */
+    external fun holdSmallScreen(x: Int, y: Int): Boolean
+
+    external fun dragSmallScreen(x: Int, y: Int)
+
+    /** Returns the new place for the settings, or an empty text if it was not moved. */
+    external fun releaseSmallScreen(): String
+
+    external fun placeSmallScreen(place: String)
+
     external fun initializeGpuDriver(
         hookLibDir: String?,
         customDriverDir: String?,

@@ -173,6 +173,7 @@
     <string name="button_swap">Swap Screens</string>
     <string name="button_turbo">Fast Forward</string>
     <string name="button_combo">Combo Button</string>
+    <string name="button_lower_screen">Lower Screen Large</string>
     <string name="button_x" translatable="false">X</string>
     <string name="button_y" translatable="false">Y</string>
     <string name="button_l" translatable="false">L</string>
@@ -183,6 +184,8 @@
     <string name="input_message_button_only">This control must be bound to a gamepad button!</string>
     <string name="turbo_toggle_hotkey">Fast Forward (Toggle)</string>
     <string name="turbo_hold_hotkey">Fast Forward (Hold)</string>
+    <string name="lower_screen_hold_hotkey">Lower Screen Large (Hold)</string>
+    <string name="lower_screen_toggle_hotkey">Lower Screen Large (Toggle)</string>
     <string name="turbo_enabled_toast">Fast forward on</string>
     <string name="turbo_disabled_toast">Fast forward off</string>
     <string name="combo_button_settings">Configure Combo Button</string>
@@ -538,6 +541,7 @@
     <string name="emulation_overlay_options">Overlay Options</string>
     <string name="emulation_configure_controls">Configure Controls</string>
     <string name="emulation_edit_layout">Edit Layout</string>
+    <string name="small_screen_edit">Drag the small screen to move it. Pull a corner to change its size.</string>
     <string name="emulation_done">Done</string>
     <string name="emulation_button_sliding">Button Sliding</string>
     <string name="emulation_button_sliding_disabled">Hold originally pressed button</string>

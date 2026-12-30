@@ -342,6 +342,8 @@ if (ANDROID)
         "hotkey_quickload"
         "hotkey_enable"
         "hotkey_combo_button"
+        "hotkey_lower_screen_hold"
+        "hotkey_lower_screen_toggle"
     )
         string(REPLACE "_" "_1" KEY_JNI_ESCAPED ${KEY})
         set(SETTING_KEY_LIST "${SETTING_KEY_LIST}\n\"${KEY}\",")

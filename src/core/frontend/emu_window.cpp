@@ -423,13 +423,22 @@ Fusion::SmallScreen::Grip EmuWindow::SmallScreenGripAt(s32 x, s32 y) const {
         .At(at_x, at_y, small_screen_scale);
 }
 
-bool EmuWindow::HoldSmallScreen(s32 x, s32 y) {
-    const auto grip = SmallScreenGripAt(x, y);
-    if (grip == Fusion::SmallScreen::Grip::None) {
+bool EmuWindow::HoldSmallScreen(s32 x, s32 y, bool is_whole) {
+    using Fusion::SmallScreen::Grip;
+    if (!shows_handles || !CanMoveSmallScreen()) {
         return false;
     }
     const SmallScreen now = CurrentSmallScreen();
     const auto [at_x, at_y] = now.ToSpace(x, y);
+    auto grip = SmallScreenGripAt(x, y);
+    if (grip == Grip::None && is_whole && at_x >= static_cast<s32>(now.rect.left) &&
+        at_x < static_cast<s32>(now.rect.right) && at_y >= static_cast<s32>(now.rect.top) &&
+        at_y < static_cast<s32>(now.rect.bottom)) {
+        grip = Grip::Move;
+    }
+    if (grip == Grip::None) {
+        return false;
+    }
     drag.emplace(now.space, now.place, now.rect, grip, at_x, at_y, small_screen_scale);
     return true;
 }

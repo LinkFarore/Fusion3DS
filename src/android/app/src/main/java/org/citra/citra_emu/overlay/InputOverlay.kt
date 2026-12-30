@@ -22,6 +22,7 @@ import android.view.MotionEvent
 import android.view.SurfaceView
 import android.view.View
 import android.view.View.OnTouchListener
+import android.widget.Toast
 import androidx.core.content.ContextCompat
 import androidx.core.content.edit
 import androidx.core.view.ViewCompat
@@ -34,6 +35,8 @@ import org.citra.citra_emu.R
 import org.citra.citra_emu.features.input.Hotkey
 import org.citra.citra_emu.features.settings.model.BooleanSetting
 import org.citra.citra_emu.features.settings.model.CitraSettings
+import org.citra.citra_emu.fusion.LowerScreen
+import org.citra.citra_emu.fusion.SmallScreen
 import org.citra.citra_emu.fusion.TouchFinger
 import org.citra.citra_emu.utils.ComboHelper
 import org.citra.citra_emu.utils.EmulationMenuSettings
@@ -57,6 +60,7 @@ class InputOverlay(context: Context?, attrs: AttributeSet?) :
     private var dpadBeingConfigured: InputOverlayDrawableDpad? = null
     private var joystickBeingConfigured: InputOverlayDrawableJoystick? = null
 
+    private var movesSmallScreen = false
     private val touchFinger = TouchFinger(object : TouchFinger.Screen {
         override fun press(x: Float, y: Float) = NativeLibrary.onTouchEvent(x, y, true)
 
@@ -154,16 +158,7 @@ class InputOverlay(context: Context?, attrs: AttributeSet?) :
         for (pointerIndex in pointerList) {
             val pointerId = event.getPointerId(pointerIndex)
 
-            var xPosition = event.getX(pointerIndex).toInt()
-            var yPosition = event.getY(pointerIndex).toInt()
-
-            if (CitraSettings.activeSettings.get(BooleanSetting.EXPAND_TO_CUTOUT_AREA)) {
-                val cutout = ViewCompat.getRootWindowInsets(this)?.displayCutout
-                val marginsX = (cutout?.safeInsetLeft?.plus(cutout.safeInsetRight)) ?: 0
-                val marginsY = (cutout?.safeInsetTop?.plus(cutout.safeInsetBottom)) ?: 0
-                xPosition += marginsX
-                yPosition += marginsY
-            }
+            val (xPosition, yPosition) = placeInPicture(event, pointerIndex)
 
             var hasActiveButtons = false
             for (button in overlayButtons) {
@@ -230,6 +225,8 @@ class InputOverlay(context: Context?, attrs: AttributeSet?) :
                         TurboHelper.toggleTurbo(true)
                     } else if (button.id == Hotkey.COMBO_BUTTON.button) {
                         ComboHelper.comboActivate(button.status)
+                    } else if (button.id == Hotkey.LOWER_SCREEN_HOLD.button) {
+                        LowerScreen.hold(button.status == NativeLibrary.ButtonState.PRESSED)
                     }
 
                     NativeLibrary.onGamePadEvent(
@@ -361,7 +358,62 @@ class InputOverlay(context: Context?, attrs: AttributeSet?) :
         touchFinger.forget()
     }
 
+    /** Ends the touch on the game's touch screen, because it is no longer in the same place. */
+    fun forgetTouch() = touchFinger.forget()
+
+    /** Where a finger is in the picture of the game, which can be larger than this view */
+    private fun placeInPicture(event: MotionEvent, pointerIndex: Int): Pair<Int, Int> {
+        var x = event.getX(pointerIndex).toInt()
+        var y = event.getY(pointerIndex).toInt()
+        if (CitraSettings.activeSettings.get(BooleanSetting.EXPAND_TO_CUTOUT_AREA)) {
+            val cutout = ViewCompat.getRootWindowInsets(this)?.displayCutout
+            x += (cutout?.safeInsetLeft?.plus(cutout.safeInsetRight)) ?: 0
+            y += (cutout?.safeInsetTop?.plus(cutout.safeInsetBottom)) ?: 0
+        }
+        return Pair(x, y)
+    }
+
+    /**
+     * Fusion3DS: a finger that is on none of the buttons moves the small screen of the Overlay
+     * layout, or changes its size at a corner. Returns whether the event was for it.
+     */
+    private fun moveSmallScreen(event: MotionEvent): Boolean {
+        when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                val x = event.x.toInt()
+                val y = event.y.toInt()
+                val isOnControl = overlayButtons.any { it.bounds.contains(x, y) } ||
+                    overlayDpads.any { it.bounds.contains(x, y) } ||
+                    overlayJoysticks.any { it.bounds.contains(x, y) }
+                val (pictureX, pictureY) = placeInPicture(event, 0)
+                movesSmallScreen =
+                    !isOnControl && NativeLibrary.holdSmallScreen(pictureX, pictureY)
+                return movesSmallScreen
+            }
+
+            MotionEvent.ACTION_MOVE -> if (movesSmallScreen) {
+                val (pictureX, pictureY) = placeInPicture(event, 0)
+                NativeLibrary.dragSmallScreen(pictureX, pictureY)
+            }
+
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_POINTER_UP ->
+                if (movesSmallScreen && event.actionIndex == 0) {
+                    movesSmallScreen = false
+                    val place = NativeLibrary.releaseSmallScreen()
+                    if (place.isNotEmpty()) {
+                        SmallScreen.keep(place)
+                    }
+                    return true
+                }
+        }
+        return movesSmallScreen
+    }
+
     fun onTouchWhileEditing(event: MotionEvent): Boolean {
+        if (moveSmallScreen(event)) {
+            return true
+        }
+
         val pointerIndex = event.actionIndex
         val fingerPositionX = event.getX(pointerIndex).toInt()
         val fingerPositionY = event.getY(pointerIndex).toInt()
@@ -666,9 +718,47 @@ class InputOverlay(context: Context?, attrs: AttributeSet?) :
                 )
             )
         }
+
+        if (preferences.getBoolean("buttonToggle17", false)) {
+            placeLowerScreenButton(orientation)
+            overlayButtons.add(
+                initializeOverlayButton(
+                    context,
+                    R.drawable.button_lower_screen,
+                    R.drawable.button_lower_screen_pressed,
+                    Hotkey.LOWER_SCREEN_HOLD.button,
+                    orientation
+                )
+            )
+        }
+    }
+
+    /** Fusion3DS: this button came later than the others, so most players have no place for it. */
+    private fun placeLowerScreenButton(orientation: String) {
+        val key = "${Hotkey.LOWER_SCREEN_HOLD.button}$orientation"
+        if (preferences.contains("$key-X")) {
+            return
+        }
+        val isPortrait = orientation.isNotEmpty()
+        val x = if (isPortrait) {
+            R.integer.N3DS_BUTTON_LOWER_SCREEN_PORTRAIT_X
+        } else {
+            R.integer.N3DS_BUTTON_LOWER_SCREEN_X
+        }
+        val y = if (isPortrait) {
+            R.integer.N3DS_BUTTON_LOWER_SCREEN_PORTRAIT_Y
+        } else {
+            R.integer.N3DS_BUTTON_LOWER_SCREEN_Y
+        }
+        val metrics = resources.displayMetrics
+        preferences.edit {
+            putFloat("$key-X", resources.getInteger(x) / 1000f * metrics.widthPixels)
+            putFloat("$key-Y", resources.getInteger(y) / 1000f * metrics.heightPixels)
+        }
     }
 
     fun refreshControls() {
+        LowerScreen.hold(false) // Its button may be under a finger, and is a new one from here on
         // Remove all the overlay buttons from the HashSet.
         overlayButtons.clear()
         overlayDpads.clear()
@@ -696,6 +786,16 @@ class InputOverlay(context: Context?, attrs: AttributeSet?) :
 
     fun setIsInEditMode(isInEditMode: Boolean) {
         this.isInEditMode = isInEditMode
+        if (isInEditMode) {
+            LowerScreen.close()
+            touchFinger.forget()
+        }
+        movesSmallScreen = false
+        // Larger than for a mouse
+        val scale = 1.5f * resources.displayMetrics.density
+        if (NativeLibrary.editSmallScreen(isInEditMode, scale) && isInEditMode) {
+            Toast.makeText(context, R.string.small_screen_edit, Toast.LENGTH_LONG).show()
+        }
     }
 
     private fun defaultOverlay() {
@@ -726,6 +826,12 @@ class InputOverlay(context: Context?, attrs: AttributeSet?) :
 
     fun resetButtonPlacement() {
         val isLandscape = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+        val lowerScreen =
+            "${Hotkey.LOWER_SCREEN_HOLD.button}${if (isLandscape) "" else "-Portrait"}"
+        preferences.edit {
+            remove("$lowerScreen-X")
+            remove("$lowerScreen-Y")
+        }
         if (isLandscape) {
             defaultOverlayLandscape()
         } else {

@@ -51,6 +51,7 @@
 #include "core/savestate.h"
 #include "core/system_titles.h"
 #include "fusion/gfx/screen_look.h"
+#include "fusion/screens/small_screen.h"
 #include "fusion/setup/console_setup.h"
 #include "jni/android_common/android_common.h"
 #include "jni/applets/mii_selector.h"
@@ -737,6 +738,68 @@ void Java_org_citra_citra_1emu_NativeLibrary_swapScreens([[maybe_unused]] JNIEnv
     }
     InputManager::screen_rotation = rotation;
     Camera::NDK::g_rotation = rotation;
+}
+
+// Fusion3DS: the UI thread is the one that updates the layout, so only it calls these.
+void Java_org_citra_citra_1emu_NativeLibrary_showLowerScreenLarge([[maybe_unused]] JNIEnv* env,
+                                                                  [[maybe_unused]] jobject obj,
+                                                                  jboolean shows) {
+    std::scoped_lock lock{window_mutex};
+    if (window) {
+        window->ShowLowerScreenLarge(shows);
+        WakeForLook();
+    }
+}
+
+jboolean Java_org_citra_citra_1emu_NativeLibrary_editSmallScreen([[maybe_unused]] JNIEnv* env,
+                                                                 [[maybe_unused]] jobject obj,
+                                                                 jboolean is_editing,
+                                                                 jfloat scale) {
+    std::scoped_lock lock{window_mutex};
+    if (!window) {
+        return JNI_FALSE;
+    }
+    window->DropSmallScreen();
+    window->SetSmallScreenScale(scale);
+    window->ShowSmallScreenHandles(is_editing);
+    WakeForLook();
+    return static_cast<jboolean>(window->CanMoveSmallScreen());
+}
+
+jboolean Java_org_citra_citra_1emu_NativeLibrary_holdSmallScreen([[maybe_unused]] JNIEnv* env,
+                                                                 [[maybe_unused]] jobject obj,
+                                                                 jint x, jint y) {
+    std::scoped_lock lock{window_mutex};
+    // A finger is on the whole of it, because the game gets no touches meanwhile
+    return static_cast<jboolean>(window && window->HoldSmallScreen(x, y, true));
+}
+
+void Java_org_citra_citra_1emu_NativeLibrary_dragSmallScreen([[maybe_unused]] JNIEnv* env,
+                                                             [[maybe_unused]] jobject obj, jint x,
+                                                             jint y) {
+    std::scoped_lock lock{window_mutex};
+    if (window) {
+        window->DragSmallScreen(x, y);
+        WakeForLook();
+    }
+}
+
+jstring Java_org_citra_citra_1emu_NativeLibrary_releaseSmallScreen(JNIEnv* env,
+                                                                   [[maybe_unused]] jobject obj) {
+    std::scoped_lock lock{window_mutex};
+    const auto place = window ? window->ReleaseSmallScreen() : std::nullopt;
+    return ToJString(env, place ? Fusion::SmallScreen::ToText(*place) : std::string{});
+}
+
+void Java_org_citra_citra_1emu_NativeLibrary_placeSmallScreen(JNIEnv* env,
+                                                              [[maybe_unused]] jobject obj,
+                                                              jstring j_place) {
+    Settings::values.small_screen_place = GetJString(env, j_place);
+    auto& system = Core::System::GetInstance();
+    if (const auto powered_on = system.KeepPoweredOn()) {
+        system.GPU().Renderer().UpdateCurrentFramebufferLayout(AndroidUtils::IsPortraitMode());
+        WakeForLook();
+    }
 }
 
 jboolean Java_org_citra_citra_1emu_NativeLibrary_areKeysAvailable([[maybe_unused]] JNIEnv* env,

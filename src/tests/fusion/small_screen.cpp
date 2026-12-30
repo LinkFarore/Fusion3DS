@@ -426,6 +426,15 @@ TEST_CASE("The window lets the player drag the small screen", "[fusion]") {
     }
     CHECK(is_drawn);
 
+    // A finger can also take the screen itself, but nothing beside it
+    const s32 middle_x = static_cast<s32>(before.left + before.right) / 2;
+    const s32 middle_y = static_cast<s32>(before.top + before.bottom) / 2;
+    CHECK(!window.HoldSmallScreen(middle_x, middle_y));
+    CHECK(!window.HoldSmallScreen(960, 100, true));
+    REQUIRE(window.HoldSmallScreen(middle_x, middle_y, true));
+    window.DropSmallScreen();
+    CHECK(small() == before);
+
     CHECK(window.SmallScreenGripAt(x, y) == Grip::Move);
     REQUIRE(window.HoldSmallScreen(x, y));
     // Its usual place is at the bottom right of the console, which is at the top right here

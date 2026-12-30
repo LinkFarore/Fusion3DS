@@ -1749,6 +1749,10 @@ picture. A right click on the bar opens a menu. Every game remembers its own pla
 (`small_screen_place`; `src/fusion/screens/small_screen.h` explains the text). It cannot be dragged with
 the software renderer, or while both eyes are shown side by side.
 
+On Android, Overlay Options > Edit Layout moves the small screen, together with the buttons: a finger
+drags it, or pulls a corner. Buttons that lie on it come first. "Reset Overlay" puts it back, and so
+does another "Small Screen Position" or large screen proportion.
+
 ### The lower screen large
 
 Holding C shows the whole lower screen in the middle, at 90 % of the window, over a darker picture. This
@@ -1757,6 +1761,9 @@ works in every layout except Separate Windows, and not in Cardboard VR or with t
 or on a controller. The game goes on. A touch ends when the screen comes or goes, and when the window
 loses the focus. Screenshots and videos do not show it. If C already belongs to a button of the 3DS or
 to another hotkey, that stays and the new one has no key.
+
+On Android, a button on the screen does the same (Overlay Options > Toggle Controls > Lower Screen
+Large; off at first), and a controller has one hotkey to hold it and one to open and close it.
 
 ### Measuring
 
