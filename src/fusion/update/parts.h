@@ -20,6 +20,9 @@ namespace Fusion::Update {
 /// What went wrong when a file or folder could not be written, from an error of the C library
 Problem ProblemOf(int error);
 
+/// Not if the system cannot tell. What may be there must not be forgotten.
+bool IsGone(const std::filesystem::path& path);
+
 /// A path that is written with "/", in a folder
 std::filesystem::path Inside(const std::filesystem::path& folder, std::string_view name);
 
