@@ -136,6 +136,12 @@ bool MoveInto(const fs::path& from, const fs::path& to, const MoveFunction& move
     return true;
 }
 
+/// Not if the system cannot tell. What may be there must not be forgotten.
+bool IsGone(const fs::path& path) {
+    std::error_code error;
+    return fs::symlink_status(path, error).type() == fs::file_type::not_found;
+}
+
 /// Undoes the steps, whichever of them were done. What is on the drive tells that, so this can be
 /// cut off itself and done again.
 bool GoBack(const fs::path& root, const fs::path& work, const std::vector<Step>& steps,
@@ -145,21 +151,21 @@ bool GoBack(const fs::path& root, const fs::path& work, const std::vector<Step>&
         const fs::path place = Inside(root, step->name);
         const fs::path old = Inside(work / "old", step->name);
         const fs::path fresh = Inside(work / "new", step->name);
-        const bool has_old = step->kind != Step::Add && Import::IsThere(old);
-        const bool is_added =
-            step->kind == Step::Add && Import::IsThere(place) && !Import::IsThere(fresh);
-        if ((has_old && Import::IsThere(place)) || is_added) {
+        const bool has_old = step->kind != Step::Add && !IsGone(old);
+        const bool is_added = step->kind == Step::Add && IsGone(fresh);
+        if ((has_old || is_added) && !IsGone(place)) {
             is_back = MoveInto(place, fresh, move) && is_back;
         }
         if (has_old) {
             is_back = MoveInto(old, place, move) && is_back;
         }
     }
-    std::error_code error;
-    if (is_back) {
-        fs::remove(List(work), error);
+    if (!is_back || Import::HasFiles(work / "old")) {
+        return false; // The list stays, and with it the old files
     }
-    return is_back;
+    std::error_code error;
+    fs::remove(List(work), error);
+    return !error;
 }
 
 } // Anonymous namespace
@@ -194,15 +200,21 @@ bool SettleSteps(const fs::path& root, const fs::path& work, const MoveFunction&
     if (!text) {
         return false;
     }
-    const fs::path program = Inside(root, WindowsProgram);
-    const bool is_finished = Import::IsThere(program) &&
-                             Import::IsThere(Inside(work / "old", WindowsProgram)) &&
-                             !Import::IsThere(Inside(work / "new", WindowsProgram));
     const auto steps = Parse(*text); // It is whole before the first file is moved
-    std::error_code error;
-    if (!steps || is_finished ||
+    const fs::path program = Inside(root, WindowsProgram);
+    bool is_over = !steps || (Import::IsThere(program) &&
+                              Import::IsThere(Inside(work / "old", WindowsProgram)) &&
+                              IsGone(Inside(work / "new", WindowsProgram)));
+    if (!is_over && !IsGone(program)) {
+        const std::string sum = Sha256(program);
+        if (sum.empty()) {
+            return false;
+        }
         // Somebody has unpacked another version by hand since then. Nothing of that may be moved.
-        (Import::IsThere(program) && Sha256(program) != steps->program)) {
+        is_over = sum != steps->program;
+    }
+    if (is_over) {
+        std::error_code error;
         fs::remove(List(work), error);
         return !error;
     }

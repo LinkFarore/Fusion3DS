@@ -1198,13 +1198,15 @@ bool Bring(const Place& place, System system, Release& release) {
 TEST_CASE("A real download replaces a made-up program", "[.update]") {
     const Temporary folder;
     const std::string file = FromEnvironment("FUSION3DS_UPDATE_FILE");
+    const auto is_wanted = [&file](std::string_view system) {
+        return file.empty() || file.find(system) != file.npos;
+    };
     Release release;
 
-    SECTION("Windows") {
-        if (!file.empty() && file.find("-windows-") == file.npos) {
-            return;
-        }
-        const Place place{Kind::Folder, folder.path / "Fusion3DS", {}};
+#ifndef __APPLE__ // Nothing of this is another way there, and it is a lot to download
+    if (is_wanted("-windows-")) {
+        INFO("Windows");
+        const Place place{Kind::Folder, folder.path / "Windows", {}};
         const Files old = OldProgram();
         for (const auto& [name, data] : old) {
             Write(Inside(place.root, name), data);
@@ -1215,6 +1217,8 @@ TEST_CASE("A real download replaces a made-up program", "[.update]") {
         const auto zip = Zip::Open(WorkFolder(place) / "package");
         REQUIRE(zip);
         const std::vector<std::string> names = zip->Names();
+        const fs::path copy = folder.path / "copy";
+        fs::copy_file(WorkFolder(place) / "package", copy);
         REQUIRE(Install(release, place) == Problem::None);
         const Files files = TakePicture(place.root);
         CHECK(files.size() == names.size() + 4); // Two in user/, the note and the tool
@@ -1235,9 +1239,7 @@ TEST_CASE("A real download replaces a made-up program", "[.update]") {
 
         // And once more over itself: only fusion3ds.exe is exchanged when nothing changed
         fs::create_directory(WorkFolder(place));
-        if (!Bring(place, System::Windows, release)) {
-            return;
-        }
+        fs::rename(copy, WorkFolder(place) / "package");
         int moves = 0;
         CHECK(Install(release, place, [&moves](const fs::path& from, const fs::path& to) {
                   ++moves;
@@ -1246,11 +1248,10 @@ TEST_CASE("A real download replaces a made-up program", "[.update]") {
         CHECK(moves == 2);
         CHECK(TakePicture(place.root) == files);
     }
+#endif
 #ifdef __linux__
-    SECTION("Linux") {
-        if (!file.empty() && file.find("-linux-") == file.npos) {
-            return;
-        }
+    if (is_wanted("-linux-")) {
+        INFO("Linux");
         const fs::path image = folder.path / "Fusion3DS.AppImage";
         const Place place{Kind::File, image, image};
         Write(image, LinuxFile("old"));
@@ -1264,10 +1265,8 @@ TEST_CASE("A real download replaces a made-up program", "[.update]") {
     }
 #endif
 #ifdef __APPLE__
-    SECTION("Mac") {
-        if (!file.empty() && file.find("-mac-") == file.npos) {
-            return;
-        }
+    if (is_wanted("-mac-")) {
+        INFO("Mac");
         // The old program: a copy of a real one, or a made-up one
         const fs::path root = folder.path / "My Fusion3DS.app";
         const Place place{Kind::Bundle, root, root / "Contents/MacOS/fusion3ds"};

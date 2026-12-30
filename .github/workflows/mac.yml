@@ -115,6 +115,29 @@ jobs:
         run: |
           packed/Fusion3DS.app/Contents/Resources/recompiler/compiler/bin/clang --version
           tools/packaging/start-mac.sh packed/Fusion3DS.app
+      - name: Update it
+        if: ${{ !cancelled() && matrix.name == matrix.arch }}
+        timeout-minutes: 15
+        run: |
+          # The packed app is replaced by the newest release, and then by its own download as it will
+          # be in the next one. If GitHub has been asked too often from here, the test only says so.
+          tests=$PWD/build/bin/Release/tests
+          FUSION3DS_UPDATE_APP="$PWD/packed/Fusion3DS.app" "$tests" "[.update]"
+          FUSION3DS_UPDATE_APP="$PWD/packed/Fusion3DS.app" \
+              FUSION3DS_UPDATE_FILE="$(ls "$PWD"/packed/*-mac-*.zip)" "$tests" "[.update]"
+          # The whole way, with the start of the new app at the end
+          app=$RUNNER_TEMP/update/Fusion3DS.app
+          mkdir "$RUNNER_TEMP/update"
+          cp -R packed/Fusion3DS.app "$app"
+          cp "$tests" "$app/Contents/MacOS/fusion3ds"
+          killall -9 fusion3ds || true
+          "$app/Contents/MacOS/fusion3ds" "[.update-self]" > update.txt 2>&1 || { cat update.txt; exit 1; }
+          cat update.txt
+          if ! grep -q "asked too often" update.txt; then
+              sleep 15
+              pgrep -lx fusion3ds
+              killall -9 fusion3ds
+          fi
       - name: Recompiled code beside the JIT
         if: ${{ !cancelled() && matrix.name == matrix.arch }}
         run: |

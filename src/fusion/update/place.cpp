@@ -40,7 +40,9 @@ namespace {
     const fs::path test = Import::Root(folder) / ".fusion3ds-update-test";
     std::error_code error;
     fs::create_directory(test, error);
-    return fs::remove(test, error) && !error;
+    std::error_code ignored;
+    fs::remove(test, ignored);
+    return !error;
 }
 
 [[maybe_unused]] bool IsFile(const fs::path& path) {
