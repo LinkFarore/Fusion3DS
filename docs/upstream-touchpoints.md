@@ -233,6 +233,7 @@ new Azahar release can be merged by going through this list.
 | `src/common/settings.{h,cpp}`, `CMakeModules/GenerateSettingKeys.cmake`, `src/citra_qt/configuration/{config.cpp,configure_graphics.{h,cpp,ui}}`, on Android `SettingKeys.kt`, `BooleanSetting.kt`, `SettingsFragmentPresenter.kt`, `config.cpp`, `default_ini.h`, `strings.xml` | The `processor_first` setting | The same |
 | `src/citra_qt/citra_qt.cpp`, `src/android/app/src/main`: `res/values*/strings.xml` | The message about a missing system archive no longer asks to dump it, and leads to the page about system files | It cannot be set up from a console here |
 | `src/android/app/src/main/java/org/citra/citra_emu/viewmodel/HomeViewModel.kt` | `setUserDir` reads the settings of the folder that was chosen | Bug: the next change of a setting wrote those of the folder before into it, or emptied its `config.ini` |
+| `src/tests/CMakeLists.txt`, `src/tests/fusion/update.cpp` (new), `.github/workflows/mac.yml` | Build and run the tests of `src/fusion/update` (new), which holds the rule for versions of `src/citra_qt/update_checker.cpp` and its question to GitHub, now with the file, its size and its checksum | Updating with one click |
 
 Nothing from here is to be submitted to Azahar. Its policy does not accept larger contributions
 written with AI, and parts of Fusion3DS are.
