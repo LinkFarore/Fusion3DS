@@ -24,6 +24,7 @@
 #include <QRegularExpression>
 #include "common/file_util.h"
 #include "common/logging/log.h"
+#include "common/polyfill_thread.h"
 #include "fusion/launcher/theme.h"
 #include "fusion/launcher/wave_file.h"
 

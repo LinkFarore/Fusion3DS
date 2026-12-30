@@ -23,6 +23,7 @@
 #include <fmt/format.h>
 
 #include "common/file_util.h"
+#include "common/polyfill_thread.h"
 #include "common/scope_exit.h"
 #include "common/settings.h"
 #include "core/core.h"

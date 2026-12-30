@@ -5,6 +5,7 @@
 #include <atomic>
 #include <thread>
 #include <catch2/catch_test_macros.hpp>
+#include "common/polyfill_thread.h"
 #include "jni/game_runs.h"
 
 TEST_CASE("A game that is stopped while it loads does not begin", "[fusion]") {
