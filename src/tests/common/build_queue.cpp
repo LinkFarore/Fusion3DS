@@ -209,18 +209,33 @@ TEST_CASE("BuildQueue: the end of a group is told once", "[common]") {
 }
 
 TEST_CASE("BuildQueue: waiting for a group ends in time", "[common]") {
+    // Ends once it was told twice that only one job is left, and that can only be this one
+    struct LastJob final : Common::BuildJob {
+        using BuildJob::BuildJob;
+        void Run() override {
+            const auto until = Clock::now() + 10s;
+            while (told < 2 && Clock::now() < until) {
+                std::this_thread::sleep_for(1ms);
+            }
+        }
+        std::atomic_int told{};
+    };
+
     const int long_group = 0;
     const int short_group = 0;
     SlowJob::Notes notes;
     const Jobs long_jobs = MakeJobs(notes, 500, 20ms, &long_group);
     const Jobs short_jobs = MakeJobs(notes, 20, 5ms, &short_group);
-    SlowJob slow_job{notes, 600ms, "slow", &short_group};
+    LastJob last_job{&short_group};
     BuildQueue queue{2, "Test"};
     for (const auto& job : long_jobs) {
         queue.Queue(*job, BuildPriority::Later);
     }
     std::vector<std::size_t> reports;
-    const auto report = [&](std::size_t left) { reports.push_back(left); };
+    const auto report = [&](std::size_t left) {
+        reports.push_back(left);
+        last_job.told += left == 1;
+    };
     std::atomic_bool stop{};
 
     // The time is over. All jobs would take 5 s.
@@ -240,15 +255,15 @@ TEST_CASE("BuildQueue: waiting for a group ends in time", "[common]") {
     stopper.join();
     queue.CancelGroup(&long_group);
 
-    // All are done. While the slow one is made nothing changes, but it is told again and again.
+    // All are done. While the last one is made nothing changes, but it is told again and again.
     stop = false;
     reports.clear();
-    queue.Queue(slow_job, BuildPriority::Later);
+    queue.Queue(last_job, BuildPriority::Later);
     for (const auto& job : short_jobs) {
         queue.Queue(*job, BuildPriority::Later);
     }
-    CHECK(queue.WaitGroup(&short_group, Clock::now() + 10s, stop, report));
-    CHECK(slow_job.IsDone());
+    CHECK(queue.WaitGroup(&short_group, Clock::now() + 60s, stop, report));
+    CHECK(last_job.IsDone());
     CHECK(std::ranges::all_of(short_jobs, [](const auto& job) { return job->IsDone(); }));
     CHECK(reports.back() == 0);
     CHECK(std::ranges::is_sorted(reports, std::ranges::greater{}));
