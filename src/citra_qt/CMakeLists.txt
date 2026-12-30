@@ -245,8 +245,13 @@ file(GLOB_RECURSE ICONS ${PROJECT_SOURCE_DIR}/dist/icons/*)
 file(GLOB_RECURSE THEMES ${PROJECT_SOURCE_DIR}/dist/qt_themes/*)
 
 if (ENABLE_QT_UPDATE_CHECKER)
-    target_link_libraries(citra_qt PRIVATE httplib json-headers)
-    target_sources(citra_qt PRIVATE update_checker.cpp)
+    target_link_libraries(citra_qt PUBLIC fusion_update)
+    target_sources(citra_qt PRIVATE
+        update_dialog.cpp
+        update_dialog.h
+        update_work.cpp
+        update_work.h
+    )
     target_compile_definitions(citra_qt PUBLIC ENABLE_QT_UPDATE_CHECKER)
 endif()
 
@@ -409,7 +414,9 @@ if (ENABLE_LAUNCHER_PREVIEW)
                                                       Threads::Threads)
 
     add_executable(fusion_start_preview ${LOOK_PREVIEW}/driver.cpp ${LOOK_PREVIEW}/driver.h
-                                        ${PROJECT_SOURCE_DIR}/tools/start-preview/main.cpp)
+                                        ${PROJECT_SOURCE_DIR}/tools/start-preview/main.cpp
+                                        ${PROJECT_SOURCE_DIR}/tools/start-preview/steps.h
+                                        ${PROJECT_SOURCE_DIR}/tools/start-preview/updates.cpp)
     target_include_directories(fusion_start_preview PRIVATE ${LOOK_PREVIEW})
     target_link_libraries(fusion_start_preview PRIVATE citra_qt fusion_launcher citra_common
                                                        citra_core Qt6::Widgets ${PLATFORM_LIBRARIES}

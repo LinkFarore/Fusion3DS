@@ -4,14 +4,15 @@
 
 // Starts Fusion3DS again and again, each time as another kind of player:
 // somebody new, somebody who had a beta, somebody who starts a game. Checks
-// what opens by itself, what is remembered of it, and that every button of the
-// page "What's new" leads to its place.
+// what opens by itself, what is remembered of it, that every button of the page
+// "What's new" leads to its place, and what the page for a new version does.
 //   fusion_start_preview <new folder> [--programs one.cxi,two.cxi,none.3dsx]
 //   [--cases new,beta]
 //                        [--api 2] [--pictures]
 // The programs are those of look-preview/make_programs.py. Without them, the
 // cases with a game are left out. With --pictures, it only saves pictures of
-// the page in all themes and three sizes.
+// the page "What's new" in all themes and three sizes. The case update-pictures
+// does so with the page for a new version.
 
 #include <algorithm>
 #include <chrono>
@@ -51,6 +52,7 @@
 #include "fusion/launcher/theme.h"
 #include "fusion/news/entries.h"
 #include "fusion/news/news.h"
+#include "steps.h"
 
 using namespace std::chrono_literals;
 using namespace Driver;
@@ -106,6 +108,8 @@ QAction* Action(const char* name) {
     return Main()->findChild<QAction*>(QLatin1String(name));
 }
 
+} // Anonymous namespace
+
 // Steps that several cases share
 
 void AwaitMain() {
@@ -121,6 +125,16 @@ void AwaitMain() {
 void CloseProgram() {
     Start([] { Main()->close(); });
 }
+
+void AwaitGame() {
+    Until([] { return Main() && Main()->isVisible() && IsRunning(); }, "the program to run");
+}
+
+void SendFile() {
+    Start([] { QCoreApplication::postEvent(qApp, new QFileOpenEvent(options.programs.back())); });
+}
+
+namespace {
 
 void AwaitNews() {
     if (Until([] { return News() != nullptr; }, "the page about what is new")) {
@@ -198,11 +212,6 @@ std::function<void()> NewsOf(std::set<std::string> releases) {
         Do([] { Check(!IsAnythingOpen(), "nothing comes after it"); });
         CloseProgram();
     };
-}
-
-/// Waits until the program runs that was named at the start.
-void AwaitGame() {
-    Until([] { return Main() && Main()->isVisible() && IsRunning(); }, "the program to run");
 }
 
 // The cases
@@ -493,35 +502,34 @@ void ByController() {
     CloseProgram();
 }
 
-/// The question about a new version waits for a quiet moment.
+#ifdef ENABLE_QT_UPDATE_CHECKER
+/// The offer of a new version waits for a quiet moment.
 void UpdateQuestion() {
+    Updates::Announce();
     AwaitMain();
     AwaitNews();
     const auto offer = [] {
-        Start([] {
-            QMetaObject::invokeMethod(Main(), "OfferUpdate", Q_ARG(QString, QStringLiteral("9.9")));
-        });
+        Start([] { QMetaObject::invokeMethod(Main(), "CheckForUpdateAtStart"); });
     };
-    const auto asks = [] { return IsOver("Update 9.9"); };
+    const auto asks = [] { return IsOver("Fusion3DS 9.9 is here"); };
     const auto stays_away = [&](const std::string& what) {
         bool came = false;
         for (int i = 0; i < 12; ++i) {
             std::this_thread::sleep_for(250ms);
             Do([&] { came |= asks(); });
         }
-        Check(!came, "the question does not open over " + what);
+        Check(!came, "the offer does not open over " + what);
     };
     const auto comes = [&](const std::string& what) {
         const auto start = std::chrono::steady_clock::now();
-        if (Until(asks, "the question about a new version")) {
+        if (Until(asks, "the offer of a new version")) {
             Check(std::chrono::steady_clock::now() - start < 3s, "it comes soon after " + what);
         }
         Rest();
-        Press([] { return Front(); }, QStringLiteral("Ignore"));
+        Press([] { return Front(); }, QStringLiteral("Later"));
         Until([&] { return !asks(); }, "it to close");
         Rest();
     };
-    offer();
     stays_away("the page");
     PressOk();
     comes("the page");
@@ -544,6 +552,7 @@ void UpdateQuestion() {
     comes("the settings");
     CloseProgram();
 }
+#endif
 
 /// The X of the main window while the page is open
 void ClosedMeanwhile() {
@@ -588,11 +597,6 @@ void AfterWarning() {
     AwaitNews();
     PressOk();
     CloseProgram();
-}
-
-/// A Mac names the game to start with in an event.
-void SendFile() {
-    Start([] { QCoreApplication::postEvent(qApp, new QFileOpenEvent(options.programs.back())); });
 }
 
 void FileDuringPage() {
@@ -684,6 +688,8 @@ struct Run {
     const char* setup = "true";
     const char* news = "0.3";
     bool with_game = false;
+    /// What the made-up GitHub had to do. Not looked at if there is nothing here
+    const char* update = nullptr;
 };
 
 struct Case {
@@ -706,6 +712,12 @@ std::function<void()> Seen(bool setup, const char* news) {
 QString MissingFolder() {
     return Folder() + QStringLiteral("/not there");
 }
+
+#ifdef ENABLE_QT_UPDATE_CHECKER
+Run Updated(std::function<void()> steps, const char* update = nullptr) {
+    return {std::move(steps), "nothing to show", "true", "0.3", false, update};
+}
+#endif
 
 const std::vector<Case>& Cases() {
     const Run nothing{CheckNothingOpens, "nothing to show"};
@@ -741,7 +753,45 @@ const std::vector<Case>& Cases() {
          {{ClosedMeanwhile, "news", "false", "0.2"}, // Writes all settings
           {OnlyTheTwoKeys, "news"},
           nothing}},
+#ifdef ENABLE_QT_UPDATE_CHECKER
         {"update", Seen(true, "0.2"), {{UpdateQuestion, "news"}, nothing}},
+        {"update-menu",
+         Seen(true, "0.3"),
+         {Updated(Updates::Menu, "check check check check download stopped check download "
+                                 "stopped ")}},
+        {"update-problems",
+         Seen(true, "0.3"),
+         {Updated(Updates::Problems,
+                  "check check check check download download download download install download "
+                  "install download install download install start ")}},
+        {"update-by-hand",
+         Seen(true, "0.3"),
+         {Updated(Updates::ByHand, "check check check check check ")}},
+        {"update-installed",
+         Seen(true, "0.3"),
+         {Updated(Updates::Installed, "check download install start "), nothing}},
+        {"update-window",
+         [] {
+             Seen(true, "0.3")();
+             WriteSettings({{"UI/GameList/home_screen", false}});
+         },
+         {Updated(Updates::AsWindow, "check download install start ")}},
+        {"update-pad",
+         Seen(true, "0.3"),
+         {Updated(Updates::ByController, "check check check download stopped check download ")}},
+        {"update-closed",
+         Seen(true, "0.3"),
+         {Updated(Updates::ClosedDuringCheck, "check "),
+          Updated(Updates::ClosedDuringDownload, "check download stopped "),
+          Updated(Updates::ClosedDuringInstall, "check download install ")}},
+        {"update-game",
+         Seen(true, "0.3"),
+         {{Updates::AfterGame, "", "true", "0.3", true, "check download install start "},
+          {Updates::DuringGame, "", "true", "0.3", true, "check check "},
+          Updated(Updates::FileMeanwhile, "check download stopped check download install start ")},
+         true},
+        {"update-pictures", Seen(true, "0.3"), {Updated(Updates::Pictures)}},
+#endif
         {"closed",
          Seen(false, "0.2"),
          {{ClosedMeanwhile, "news", "false", "0.2"}, {NewsOf({"0.3"}), "news"}}},
@@ -881,8 +931,16 @@ int main(int argc, char** argv) {
         const Run& run = found->runs.at(static_cast<std::size_t>(number));
         Common::DetachedTasks detached_tasks;
         SetFolder(folder);
+#ifdef ENABLE_QT_UPDATE_CHECKER
+        Updates::MakeUp();
+#endif
         const int result =
             Launch(argv[0], run.steps, run.with_game ? options.programs.back() : QString{});
+#ifdef ENABLE_QT_UPDATE_CHECKER
+        if (run.update) {
+            Check(Updates::Done() == run.update, "done for it: " + Updates::Done());
+        }
+#endif
         detached_tasks.WaitForAllTasks();
         return result != 0 || Failures() != 0;
     }
@@ -893,9 +951,10 @@ int main(int argc, char** argv) {
     const QCoreApplication application(argc, argv);
     for (const Case& what : Cases()) {
         const QString its_name = QLatin1String(what.name);
-        const bool wanted = options.pictures          ? its_name == QStringLiteral("pictures")
-                            : options.cases.isEmpty() ? its_name != QStringLiteral("pictures")
-                                                      : options.cases.contains(its_name);
+        const bool wanted = options.pictures ? its_name == QStringLiteral("pictures")
+                            : options.cases.isEmpty()
+                                ? !its_name.endsWith(QStringLiteral("pictures"))
+                                : options.cases.contains(its_name);
         if (!wanted) {
             continue;
         }

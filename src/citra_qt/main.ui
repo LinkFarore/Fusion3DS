@@ -248,6 +248,7 @@
     </property>
     <addaction name="action_First_Steps"/>
     <addaction name="action_Whats_New"/>
+    <addaction name="action_Check_For_Updates"/>
     <addaction name="separator"/>
     <addaction name="action_Report_Compatibility"/>
     <addaction name="separator"/>
@@ -378,6 +379,11 @@
   <action name="action_Whats_New">
    <property name="text">
     <string>What's new...</string>
+   </property>
+  </action>
+  <action name="action_Check_For_Updates">
+   <property name="text">
+    <string>Check for updates...</string>
    </property>
   </action>
   <action name="action_FAQ">
