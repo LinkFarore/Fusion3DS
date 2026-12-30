@@ -27,9 +27,9 @@ import com.google.android.material.color.MaterialColors
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.transition.MaterialFadeThrough
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import org.citra.citra_emu.BuildConfig
 import org.citra.citra_emu.CitraApplication
 import org.citra.citra_emu.NativeLibrary
@@ -38,7 +38,8 @@ import org.citra.citra_emu.adapters.GameAdapter
 import org.citra.citra_emu.databinding.FragmentGamesBinding
 import org.citra.citra_emu.features.settings.model.BooleanSetting
 import org.citra.citra_emu.features.settings.model.CitraSettings
-import org.citra.citra_emu.features.updatechecker.UpdateChecker
+import org.citra.citra_emu.features.updatechecker.UpdateState
+import org.citra.citra_emu.features.updatechecker.Updates
 import org.citra.citra_emu.fusion.HomeScreen
 import org.citra.citra_emu.fusion.HomeTheme
 import org.citra.citra_emu.fusion.News
@@ -263,24 +264,33 @@ class GamesFragment : Fragment() {
             return
         }
 
-        // Perform update check
+        offerUpdate()
+    }
+
+    /** Fusion3DS: once, when the list is in front and nothing else waits for an answer. */
+    private fun offerUpdate() {
         @Suppress("SimplifyBooleanWithConstants", "RedundantSuppression")
-        if (!BuildConfig.DEBUG &&
-            !BuildUtil.isGooglePlayBuild &&
-            CitraSettings.activeSettings.get(BooleanSetting.CHECK_FOR_UPDATES) &&
-            !homeViewModel.updatePromptShown
+        if (BuildConfig.DEBUG ||
+            BuildUtil.isGooglePlayBuild ||
+            !CitraSettings.activeSettings.get(BooleanSetting.CHECK_FOR_UPDATES) ||
+            homeViewModel.updatePromptShown
         ) {
-            viewLifecycleOwner.lifecycleScope.launch {
-                val version = withContext(Dispatchers.IO) {
-                    UpdateChecker.getNewerRelease(BuildConfig.GIT_VERSION)
-                }
-                val manager = activity?.supportFragmentManager
-                if (version != null && manager != null && !manager.isStateSaved) {
-                    UpdateAvailableNotificationFragment.newInstance(version)
-                        .show(manager, UpdateAvailableNotificationFragment.TAG)
-                }
-            }
+            return
+        }
+        if (Updates.updater.state.value != UpdateState.Idle) {
+            // Android made this page anew, and the one about an update with it
             homeViewModel.updatePromptShown = true
+            return
+        }
+        viewLifecycleOwner.lifecycleScope.launch {
+            val release = homeViewModel.newRelease.await() ?: return@launch
+            while (!isResumed || !requireActivity().hasWindowFocus()) {
+                delay(1000)
+            }
+            if (!homeViewModel.updatePromptShown) {
+                homeViewModel.updatePromptShown = true
+                UpdateFragment.offer(requireActivity().supportFragmentManager, release)
+            }
         }
     }
 

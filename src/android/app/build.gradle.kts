@@ -62,6 +62,11 @@ android {
         abortOnError = false
     }
 
+    testOptions {
+        // Classes of Android are only shells there, and it is enough that they do nothing
+        unitTests.isReturnDefaultValues = true
+    }
+
     defaultConfig {
         applicationId = "app.fusion3ds"
         minSdk = 29
@@ -160,6 +165,13 @@ android {
             }
         }
 
+        // Fusion3DS: a release that gets its updates from a computer, to try them out before there is
+        // one. Never publish it. See src/updateTest and tools/checks/update_server.py.
+        register("updateTest") {
+            initWith(getByName("release"))
+            signingConfig = signingConfigs.getByName("debug")
+        }
+
         // Signed by debug key disallowing distribution on Play Store.
         // Attaches 'debug' suffix to version and package name, allowing installation alongside the release build.
         debug {
@@ -221,6 +233,7 @@ dependencies {
     implementation("io.coil-kt:coil:2.7.0")
     implementation("org.ini4j:ini4j:0.5.4")
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.7.2")
+    testImplementation("junit:junit:4.13.2")
 }
 
 // Download Vulkan Validation Layers from the KhronosGroup GitHub.
@@ -247,8 +260,10 @@ val unzipVulkanValidationLayers = tasks.register<Copy>("unzipVulkanValidationLay
 
 // Fusion3DS: the validation layers are for finding faults, and they are large.
 androidComponents {
-    onVariants(selector().withBuildType("release")) {
-        it.packaging.jniLibs.excludes.add("**/libVkLayer_khronos_validation.so")
+    for (type in listOf("release", "updateTest")) {
+        onVariants(selector().withBuildType(type)) {
+            it.packaging.jniLibs.excludes.add("**/libVkLayer_khronos_validation.so")
+        }
     }
 }
 

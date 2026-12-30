@@ -11,13 +11,16 @@ import androidx.lifecycle.LiveData
 import androidx.lifecycle.MutableLiveData
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.viewModelScope
 import androidx.preference.PreferenceManager
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import org.citra.citra_emu.CitraApplication
 import org.citra.citra_emu.R
 import org.citra.citra_emu.features.settings.model.CitraSettings
 import org.citra.citra_emu.features.settings.utils.SettingsFile
+import org.citra.citra_emu.features.updatechecker.Updates
 import org.citra.citra_emu.fragments.CitraDirectoryDialogFragment
 import org.citra.citra_emu.fusion.PictureChoice
 import org.citra.citra_emu.utils.GameHelper
@@ -90,6 +93,11 @@ class HomeViewModel : ViewModel() {
         }
 
     var updatePromptShown = false
+
+    /** Fusion3DS: asks GitHub once, as soon as somebody wants to know. */
+    val newRelease by lazy {
+        viewModelScope.async { Updates.updater.findAtStart(Updates.withPrereleases) }
+    }
 
     fun setNavigationVisibility(visible: Boolean, animated: Boolean) {
         if (_navigationVisible.value.first == visible) {

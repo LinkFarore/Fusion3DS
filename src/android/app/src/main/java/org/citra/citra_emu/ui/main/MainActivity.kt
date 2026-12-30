@@ -51,6 +51,7 @@ import org.citra.citra_emu.features.input.GamepadHelper
 import org.citra.citra_emu.features.settings.model.CitraSettings
 import org.citra.citra_emu.features.settings.ui.SettingsActivity
 import org.citra.citra_emu.features.settings.utils.SettingsFile
+import org.citra.citra_emu.features.updatechecker.Updates
 import org.citra.citra_emu.fragments.GrantMissingFilesystemPermissionFragment
 import org.citra.citra_emu.fragments.GrantMissingLanPermissionFragment
 import org.citra.citra_emu.fragments.SelectUserDirectoryDialogFragment
@@ -106,6 +107,9 @@ class MainActivity :
         ThemeUtil.setTheme(this)
         super.onCreate(savedInstanceState)
         NativeLibrary.initMultiplayer()
+        if (savedInstanceState == null && !BuildUtil.isGooglePlayBuild) {
+            Updates.cleanUp()
+        }
 
         binding = ActivityMainBinding.inflate(layoutInflater)
         setContentView(binding.root)
