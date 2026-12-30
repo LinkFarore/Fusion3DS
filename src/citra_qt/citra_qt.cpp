@@ -134,6 +134,7 @@
 #include "fusion/import/import_folder.h"
 #include "fusion/launcher/mii_faces.h"
 #include "fusion/launcher/style.h"
+#include "fusion/profile/game_profile.h"
 #include "fusion/setup/console_setup.h"
 #include "input_common/main.h"
 #include "ui_main.h"
@@ -1306,6 +1307,8 @@ void GMainWindow::ConnectWidgetEvents() {
 
     connect(game_list, &GameList::OpenPerGameGeneralRequested, this,
             &GMainWindow::OnGameListOpenPerGameProperties);
+    connect(game_list, &GameList::GameProfileRequested, this,
+            [this](const QString& file) { OnGameProfile(file); });
 
     connect(this, &GMainWindow::EmulationStarting, render_window,
             &GRenderWindow::OnEmulationStarting);
@@ -1370,6 +1373,7 @@ void GMainWindow::ConnectMenuEvents() {
                  []() { QDesktopServices::openUrl(QUrl(QStringLiteral(FUSION3DS_LINK_REPORT))); });
     connect_menu(ui->action_Configure, &GMainWindow::OnConfigure, QAction::PreferencesRole);
     connect_menu(ui->action_Configure_Current_Game, &GMainWindow::OnConfigurePerGame);
+    connect(ui->action_Game_Profile, &QAction::triggered, this, [this] { OnGameProfile(); });
 
     // View
     connect_menu(ui->action_Single_Window_Mode, &GMainWindow::ToggleWindowMode);
@@ -1488,6 +1492,7 @@ void GMainWindow::UpdateMenuState() {
         ui->action_Stop,
         ui->action_Restart,
         ui->action_Configure_Current_Game,
+        ui->action_Game_Profile,
         ui->action_Report_Compatibility,
         ui->action_Load_Amiibo,
         ui->action_Remove_Amiibo,
@@ -2815,6 +2820,11 @@ void GMainWindow::OnHomeMenu(const QPoint& position) {
     Popups::ShowMenu(this, menu, position);
 }
 
+/// A file with the settings of a game, see src/fusion/profile
+static bool IsGameProfile(const QString& path) {
+    return QFileInfo(path).suffix().toStdString() == Fusion::Profile::Extension;
+}
+
 void GMainWindow::OnHomeFilesDropped(const QStringList& paths) {
     static const QStringList archives{QStringLiteral("cia"), QStringLiteral("zcia"),
                                       QStringLiteral("bcia")};
@@ -2831,6 +2841,8 @@ void GMainWindow::OnHomeFilesDropped(const QStringList& paths) {
         QFileInfo(paths.front()).suffix().compare(QStringLiteral("bin"), Qt::CaseInsensitive) ==
             0) {
         LoadAmiibo(paths.front());
+    } else if (paths.size() == 1 && IsGameProfile(paths.front())) {
+        OnGameProfileFile(paths.front());
     } else if (!to_install.isEmpty()) {
         if (to_install.size() < paths.size()) {
             game_list->ShowOnHomeScreen(
@@ -5224,9 +5236,9 @@ static bool IsSingleFileDropEvent(const QMimeData* mime) {
     return mime->hasUrls() && mime->urls().length() == 1;
 }
 
-static const std::array<std::string, 13> AcceptedExtensions = {
-    "3ds", "3dsx", "app", "axf",  "bcci", "bcxi", "bin",
-    "cci", "cxi",  "elf", "zcci", "zcxi", "z3dsx"};
+static const std::array<std::string, 14> AcceptedExtensions = {
+    "3ds", "3dsx", "app", "axf",  "bcci", "bcxi",  "bin",
+    "cci", "cxi",  "elf", "zcci", "zcxi", "z3dsx", "fusionprofile"};
 
 static bool IsCorrectFileExtension(const QMimeData* mime) {
     const QString& filename = mime->urls().at(0).toLocalFile();
@@ -5257,6 +5269,9 @@ bool GMainWindow::DropAction(QDropEvent* event) {
     if (emulation_running && QFileInfo(filename).suffix() == QStringLiteral("bin")) {
         // Amiibo
         LoadAmiibo(filename);
+    } else if (IsGameProfile(filename)) {
+        // Not inside of the event, because this waits for the player
+        QTimer::singleShot(0, this, [this, filename] { OnGameProfileFile(filename); });
     } else {
         // Game
         if (ConfirmChangeGame()) {

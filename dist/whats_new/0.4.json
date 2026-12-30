@@ -33,6 +33,16 @@
       }
     },
     {
+      "id": "game_profile",
+      "title": "Share how you set up a game",
+      "computer": {
+        "text": "Right-click a game and choose Game Profile, or open it from the Emulation menu while you play. Save its screens, look, effects and settings as one small file and send it to a friend. When you open a profile, you see every change first and untick what you do not want. One click brings your old settings back."
+      },
+      "android": {
+        "text": "Tap and hold a game and choose Game Profile. You can send its screens, look, effects and settings as a short text, or save them as a file. When you open or paste a profile, you see every change first and untick what you do not want. One tap brings your old settings back."
+      }
+    },
+    {
       "id": "mii_faces",
       "title": "Miis have faces",
       "computer": {

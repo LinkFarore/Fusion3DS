@@ -192,6 +192,13 @@
                     android:text="@string/application_settings" />
 
                 <com.google.android.material.button.MaterialButton
+                    android:id="@+id/game_profile"
+                    style="@style/Widget.Material3.Button.TonalButton"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="@string/game_profile" />
+
+                <com.google.android.material.button.MaterialButton
                     android:id="@+id/cheats"
                     style="@style/Widget.Material3.Button.TonalButton"
                     android:layout_width="wrap_content"

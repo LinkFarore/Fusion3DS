@@ -19,6 +19,7 @@ add_library(citra-android SHARED
     default_ini.h
     emu_window/emu_window.cpp
     emu_window/emu_window.h
+    fusion_profile.cpp
     fusion_recompiler.cpp
     fusion_screen_look.cpp
     fusion_settings.cpp

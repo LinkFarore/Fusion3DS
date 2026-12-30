@@ -21,6 +21,7 @@ add_executable(tests
     fusion/console_setup.cpp
     fusion/exact_check.cpp
     fusion/exact_position.cpp
+    fusion/game_profile.cpp
     fusion/game_runs.cpp
     fusion/import_folder.cpp
     fusion/interpreted_share.cpp

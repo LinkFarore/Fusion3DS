@@ -131,6 +131,7 @@
     <addaction name="separator"/>
     <addaction name="action_Configure"/>
     <addaction name="action_Configure_Current_Game"/>
+    <addaction name="action_Game_Profile"/>
    </widget>
    <widget class="QMenu" name="menu_View">
     <property name="title">
@@ -879,6 +880,17 @@
   <action name="action_Open_SDMC_Folder">
    <property name="text">
     <string>SDMC Folder</string>
+   </property>
+  </action>
+  <action name="action_Game_Profile">
+   <property name="enabled">
+    <bool>false</bool>
+   </property>
+   <property name="text">
+    <string>Game Profile...</string>
+   </property>
+   <property name="menuRole">
+    <enum>QAction::NoRole</enum>
    </property>
   </action>
   <action name="action_Configure_Current_Game">

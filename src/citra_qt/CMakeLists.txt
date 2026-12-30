@@ -185,6 +185,8 @@ add_library(citra_qt STATIC EXCLUDE_FROM_ALL
     qt_image_interface.h
     recompile_dialog.cpp
     recompile_dialog.h
+    game_profile.cpp
+    game_profile.h
     screen_look.cpp
     screen_look.h
     sun_window.cpp

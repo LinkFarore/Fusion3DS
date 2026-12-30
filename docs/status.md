@@ -1046,6 +1046,24 @@ A game's own settings end with the game. `src/tests/common/settings.cpp` checks 
   all: the size and the place of the small screen, the gap between the screens, the custom layout, and most of
   the page Debug.
 
+### Game profiles
+
+A profile is one small text file, `.fusionprofile`, with the settings of a game: its screens, look, effects
+and what helps it to run. `src/fusion/profile/game_profile.{h,cpp}` has the list of the settings, reads and
+writes the text and checks every value. It is the same for the computer and Android, and says words instead
+of the numbers in our settings files, which differ between them.
+
+- **Computer:** right-click a game > Game Profile, or Emulation > Game Profile while it runs. A file can also
+  be dropped on the window. **Android:** the page of a game > Game Profile.
+- The player sees what would change and can leave parts out. The resolution is left out at first, because it
+  depends on the device.
+- The settings from before are kept in `config/custom/<title id>.before-profile`, until they are brought back
+  or the next profile is used.
+- A profile for another game is refused. One for the same title from another region is not.
+- Not in it: a custom layout, whose places are kept for all games, and everything of the device, such as the
+  graphics card, sound, folders and buttons.
+- Known limit: while the game runs, some settings only work after its next start.
+
 ## Encrypted files
 
 A game or a CIA file that is still encrypted cannot be played or installed. The message says so, asks to dump

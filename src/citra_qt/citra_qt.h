@@ -332,6 +332,11 @@ private slots:
     void UpdateHomeChrome();
     void OnGameListOpenPerGameProperties(const QString& file);
     void OnConfigurePerGame();
+    /// Opens the page for the profile of a game (game_profile.h): the one that runs, or that in
+    /// `file`. `profile` is a file with a profile that it shows at once.
+    void OnGameProfile(const QString& file = {}, const QString& profile = {});
+    /// The same for a file whose game has to be found first
+    void OnGameProfileFile(const QString& profile);
     void OnScreenLook();
     void OnNextScreenLook();
     void OnSunShadows();

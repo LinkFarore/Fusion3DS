@@ -47,6 +47,12 @@ object WhatsNewEntries {
                     null
                 ),
                 NewsEntry(
+                    R.string.news_0_4_game_profile_title,
+                    R.string.news_0_4_game_profile_text,
+                    null,
+                    null
+                ),
+                NewsEntry(
                     R.string.news_0_4_mii_faces_title,
                     R.string.news_0_4_mii_faces_text,
                     null,

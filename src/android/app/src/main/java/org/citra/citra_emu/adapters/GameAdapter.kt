@@ -60,6 +60,7 @@ import org.citra.citra_emu.features.settings.ui.SettingsActivity
 import org.citra.citra_emu.features.settings.utils.SettingsFile
 import org.citra.citra_emu.fragments.IndeterminateProgressDialogFragment
 import org.citra.citra_emu.fusion.GamePage
+import org.citra.citra_emu.fusion.GameProfilePage
 import org.citra.citra_emu.fusion.HomeScreen
 import org.citra.citra_emu.fusion.HomeSound
 import org.citra.citra_emu.fusion.HomeTheme
@@ -711,6 +712,14 @@ class GameAdapter(
                 holder.game.title
             )
             bottomSheetDialog.dismiss()
+        }
+
+        bottomSheetView.findViewById<MaterialButton>(R.id.game_profile).apply {
+            visibility = if (game.titleId == 0L) View.GONE else View.VISIBLE
+            setOnClickListener {
+                GameProfilePage.open(activity, game)
+                bottomSheetDialog.dismiss()
+            }
         }
 
         val compressDecompressButton = bottomSheetView.findViewById<MaterialButton>(

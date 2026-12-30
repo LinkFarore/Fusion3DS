@@ -7,6 +7,8 @@
     <string name="news_0_4_small_screen_text">In the menu of a running game, choose Landscape Screen Layout > Overlay. The lower screen then lies on top of the upper one. With Overlay Options > Edit Layout, you can drag it anywhere and pull its corners to change its size. At the left or right edge, it goes beside the picture. Every game remembers its own place.</string>
     <string name="news_0_4_lower_screen_large_title">See the lower screen large</string>
     <string name="news_0_4_lower_screen_large_text">A new button shows the whole lower screen large for as long as you hold it. Tap what you need with another finger, then let go. Switch it on in the menu of a running game, under Overlay Options > Toggle Controls > Lower Screen Large. Buttons of a controller can do it too.</string>
+    <string name="news_0_4_game_profile_title">Share how you set up a game</string>
+    <string name="news_0_4_game_profile_text">Tap and hold a game and choose Game Profile. You can send its screens, look, effects and settings as a short text, or save them as a file. When you open or paste a profile, you see every change first and untick what you do not want. One tap brings your old settings back.</string>
     <string name="news_0_4_mii_faces_title">Miis have faces</string>
     <string name="news_0_4_mii_faces_text">Without the system files of a 3DS, every Mii had a \"no entry\" sign for a face. Now Miis have faces, which we drew ourselves. When a game asks for a Mii, you see all of them and pick one. Do you have the file CFL_Res.dat from your own 3DS? Then you can use the original faces, under Options > System Files.</string>
     <string name="news_0_4_compressed_games_title">Recompile compressed games directly</string>

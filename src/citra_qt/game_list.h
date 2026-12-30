@@ -18,6 +18,10 @@ namespace Service::FS {
 enum class MediaType : u32;
 }
 
+namespace Fusion::Profile {
+struct Profile;
+}
+
 namespace Fusion::Launcher {
 class HomeScreen;
 struct Game;
@@ -94,6 +98,9 @@ public:
     QStandardItemModel* GetModel() const;
 
     QString FindGameByProgramID(u64 program_id, int role);
+    /// Fusion3DS: the path of the game that a profile is for, or of the same one from another
+    /// region. Empty if there is none.
+    QString FindGameOf(const Fusion::Profile::Profile& profile) const;
 
     void RefreshGameDirectory();
 
@@ -131,6 +138,7 @@ signals:
                         GameListShortcutTarget target);
     void RemovePlayTimeRequested(u64 program_id);
     void OpenPerGameGeneralRequested(const QString file);
+    void GameProfileRequested(const QString& file);
     void DumpRomFSRequested(QString game_path, u64 program_id);
     void RecompileRequested(const QString& game_path, const QString& name, u64 program_id);
     void DeleteRecompiledRequested(const QString& name, u64 program_id);
