@@ -546,6 +546,13 @@ void UpdateQuestion() {
             Check(std::chrono::steady_clock::now() - start < 3s, "it comes soon after " + what);
         }
         Rest();
+        Do([] {
+            const auto* const chosen = qobject_cast<QPushButton*>(QApplication::focusWidget());
+            Check(chosen && chosen->text() == QStringLiteral("Later") &&
+                      chosen->window()->testAttribute(Qt::WA_KeyboardFocusChange),
+                  "\"Later\" is chosen, and a ring shows it");
+        });
+        Save(QStringLiteral("offer"), [] { return Main()->grab(); });
         Press([] { return Front(); }, QStringLiteral("Later"));
         Until([&] { return !asks(); }, "it to close");
         Rest();

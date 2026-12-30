@@ -418,6 +418,16 @@ void UpdateDialog::SetButtons(const QString& close_text, const QString& page_tex
         QVariant::fromValue(QPointer<QWidget>(main_text.isEmpty() ? close_button : main_button)));
 }
 
+void UpdateDialog::setVisible(bool visible) {
+    QDialog::setVisible(visible);
+    if (visible && came_by_itself && state == State::Offer) {
+        // QDialog can give the focus to the button with the color. The ring shows at once what a
+        // controller presses.
+        close_button->setFocus(Qt::OtherFocusReason);
+        window()->setAttribute(Qt::WA_KeyboardFocusChange);
+    }
+}
+
 bool UpdateDialog::eventFilter(QObject* watched, QEvent* event) {
     // The key that has begun the download must not cancel it when it is held a little longer
     if (event->type() == QEvent::KeyPress || event->type() == QEvent::KeyRelease) {

@@ -1358,7 +1358,7 @@ folder needs `src/citra_qt/citra_qt_autogen/timestamp` removed after a change of
 - "Update now" is off while a game runs, is recompiled, installed or converted, and a sentence says why. This is
   asked again after the download.
 - An offer that came by itself starts with "Later" chosen, so that a key pressed for something else does not start
-  an update.
+  an update. The ring around it shows at once, because "Update now" has the color.
 - "Cancel" ends the page at once. Nothing stops the replacing, which takes a moment. If the whole program is closed
   meanwhile, it ends after that and does not start again.
 - A game that was opened from outside meanwhile waits behind the page. After an update it does not start by itself,
@@ -1379,8 +1379,20 @@ folder needs `src/citra_qt/citra_qt_autogen/timestamp` removed after a change of
   behind. With a server that says nothing, the program ended 11 seconds after its window. Without the AppImage it
   offered the downloads. "Update now" in two windows at the same moment: one was updated, the other said that the
   files are in use, and "Try again" worked there afterwards.
+- A download packed like a release, but called 0.1.9, in a container with Ubuntu 26.04 and a folder with a space in its
+  name: "Update now" fetched the public 0.2.0, and 0.2.0 opened by itself. The file was the public one byte for byte,
+  and a note, the log and a changed setting were still there.
 
-**Not tried:** the window on Windows and on a Mac, a real controller, and an update while a real game is recompiled.
+- On a PC with Windows 11, a download packed like a release but called 0.1.9: "Update now" closed the window after about
+  5 seconds, 0.2.0 opened by itself, and all 143 files, a save and a setting were right. Also "Cancel" at five moments,
+  the X at three, the same copy open twice, a game before and during it, a game that is recompiled, a folder without
+  the right to write, no internet, 640x480 and 150 %. If Windows does not start the new version, the page says so and
+  0.1.9 comes back complete. Neither Defender nor SmartScreen said anything.
+
+In a folder with a path of more than about 215 letters, Fusion3DS does not start on Windows at all, 0.2.0 neither. The
+update itself works there.
+
+**Not tried:** the window on a Mac, a real controller, and a drive with exFAT.
 
 ## Mac
 
@@ -1580,6 +1592,8 @@ neighbors test them without a device (`:app:testVanillaReleaseUnitTest`).
   permission, a refused installation, a game that is being recompiled, and text of 1.6 times the size. Refused
   as they must be: the real 0.2.0 (another key), an APK with a foreign key, the same version again, one changed
   byte, and an address that leads elsewhere.
+  After the repairs of an independent look, once more: from the offer to the new version, with "Cancel" in view on a
+  screen held sideways with text of 1.6 times the size, and after "No" to Android's question. Only the log changed.
 - Tried with the real GitHub, without the app: the test `forReal` fetched the APK of 0.2.0 whole and from the
   middle, and its SHA-256 was right.
 - Not tried: any other version of Android, a phone, BlueStacks, a television, the question while a game runs,

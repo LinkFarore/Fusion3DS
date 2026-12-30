@@ -43,6 +43,7 @@ public:
 
     /// Ends a download too. While files are being replaced, the page stays.
     void reject() override;
+    void setVisible(bool visible) override;
 
 protected:
     bool eventFilter(QObject* watched, QEvent* event) override;
