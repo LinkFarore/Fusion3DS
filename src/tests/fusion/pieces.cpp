@@ -14,6 +14,7 @@
 #include "core/frontend/framebuffer_layout.h"
 #include "core/frontend/input.h"
 #include "fusion/screens/pieces.h"
+#include "fusion/screens/ready_pieces.h"
 
 using namespace Fusion::Pieces;
 using Settings::values;
@@ -392,6 +393,89 @@ TEST_CASE("Fingers on the pieces", "[fusion]") {
     show("lower=0:0:50:50 opacity=0");
     CHECK(window.TouchPressed(20, 40));
     window.TouchReleased();
+}
+
+TEST_CASE("A tap on a piece leads to another page", "[fusion]") {
+    const KeptLayout kept;
+    Window window;
+    const auto touch = Input::CreateDevice<Input::TouchDevice>("engine:emu_window");
+    const auto is_pressed = [&touch] { return std::get<2>(touch->GetStatus()); };
+    values.screen_pieces =
+        std::string{"page=A small=hidden | lower=0:0:50:50 at=top-left goes=2 | "
+                    "page=B small=hidden | upper=0:0:50:50 at=top-left goes=1 | "
+                    "lower=50:0:50:50 at=top-right goes=3 | lower=0:0:50:50 at=bottom-left goes=7 |"
+                    "page=C big=lower | upper=0:0:50:50"};
+    ShowPage(0);
+    window.UpdateCurrentFramebufferLayout(800, 480);
+    CHECK(window.TouchPressed(20, 40));
+    CHECK(is_pressed());
+    CHECK(CurrentPage() == 0); // The game has to see the tap first.
+    window.TouchReleased();
+    CHECK(!is_pressed());
+    CHECK(CurrentPage() == 1);
+    CHECK(window.GetFramebufferLayout().pieces.count == 3);
+    // Neither to a page for swapped screens nor to one that is not there
+    for (const unsigned x : {780u, 20u}) {
+        CHECK(window.TouchPressed(x, x == 20 ? 460 : 40));
+        CHECK(is_pressed());
+        window.TouchReleased();
+        CHECK(CurrentPage() == 1);
+    }
+    // One that the game does not feel
+    CHECK(window.TouchPressed(20, 40));
+    CHECK(!is_pressed());
+    window.TouchReleased();
+    CHECK(CurrentPage() == 0);
+    // Letting go once more changes nothing.
+    window.TouchReleased();
+    CHECK(CurrentPage() == 0);
+    // A finger that slides from the small screen onto a piece stays on the small screen.
+    values.screen_pieces = std::string{"page=A | lower=0:0:50:50 at=top-left goes=2 | page=B"};
+    window.UpdateCurrentFramebufferLayout(800, 480);
+    const auto small = window.GetFramebufferLayout().bottom_screen;
+    CHECK(window.TouchPressed(small.left + 5, small.top + 5));
+    window.TouchMoved(20, 40);
+    window.TouchReleased();
+    CHECK(CurrentPage() == 0);
+}
+
+TEST_CASE("The ready-made pieces", "[fusion]") {
+    CHECK(ReadyFor(0x0004000000033500).empty());
+    for (const u64 game : {0x0004000000030800, 0x000400000F700100, 0x00040000000EC300}) {
+        const Pages pages = ReadyFor(game);
+        INFO(fmt::format("{:016X}", game));
+        REQUIRE(!pages.empty());
+        CHECK(Parse(ToText(pages)) == pages);
+        for (const auto& [width, height] :
+             {std::pair{1280u, 720u}, {1920u, 1200u}, {2560u, 1080u}, {1024u, 768u}}) {
+            const u32 picture_height = std::min(height, width * 3 / 5);
+            const u32 picture_width = picture_height * 5 / 3;
+            const u32 left = (width - picture_width) / 2;
+            const u32 top = (height - picture_height) / 2;
+            const Space space{.window = {0, 0, width, height},
+                              .picture = {left, top, left + picture_width, top + picture_height}};
+            for (const Page& page : pages) {
+                CHECK(!page.name.empty());
+                CHECK(!page.is_lower_big);
+                CHECK(page.hides_small_screen);
+                for (std::size_t i = 0; i < page.pieces.size(); ++i) {
+                    const Piece& piece = page.pieces[i];
+                    CHECK(piece.next_page <= pages.size());
+                    const Rect rect = Arrange(space, piece).rect;
+                    for (std::size_t other = 0; other < i; ++other) {
+                        if (piece.opacity == 0) {
+                            continue; // A place to tap lies on what it belongs to.
+                        }
+                        const Rect with = Arrange(space, page.pieces[other]).rect;
+                        INFO(width << " x " << height << ", " << page.name << " " << other << " "
+                                   << i);
+                        CHECK((rect.right <= with.left || with.right <= rect.left ||
+                               rect.bottom <= with.top || with.bottom <= rect.top));
+                    }
+                }
+            }
+        }
+    }
 }
 
 TEST_CASE("When the pieces are shown", "[fusion]") {

@@ -154,6 +154,9 @@ std::optional<Pages> Parse(std::string_view text) {
                     words.size = std::clamp(*number, LeastSize, MostSize);
                 } else if (name == "opacity") {
                     words.opacity = std::clamp(*number, 0, 100);
+                } else if (name == "goes") {
+                    words.next_page =
+                        static_cast<u32>(std::clamp(*number, 0, static_cast<s32>(MostPages)));
                 }
             }
         }
@@ -212,6 +215,9 @@ std::string ToText(const Pages& pages) {
             if (!piece.takes_taps && !piece.is_upper) {
                 text += " taps=off";
             }
+            if (piece.next_page != 0) {
+                text += fmt::format(" goes={}", piece.next_page);
+            }
         }
     }
     return text;
@@ -220,9 +226,9 @@ std::string ToText(const Pages& pages) {
 const Shown* ShownPieces::At(float x, float y) const {
     for (u32 i = count; i > 0; --i) {
         const Shown& piece = pieces[i - 1];
-        if (piece.takes_taps && x >= static_cast<float>(piece.rect.left) &&
-            x < static_cast<float>(piece.rect.right) && y >= static_cast<float>(piece.rect.top) &&
-            y < static_cast<float>(piece.rect.bottom)) {
+        if ((piece.takes_taps || piece.next_page != 0) &&
+            x >= static_cast<float>(piece.rect.left) && x < static_cast<float>(piece.rect.right) &&
+            y >= static_cast<float>(piece.rect.top) && y < static_cast<float>(piece.rect.bottom)) {
             return &piece;
         }
     }
@@ -279,6 +285,7 @@ Shown Arrange(const Space& space, const Piece& piece) {
         .opacity = static_cast<float>(piece.opacity) / 100.0f,
         .is_upper = piece.is_upper,
         .takes_taps = piece.takes_taps && !piece.is_upper,
+        .next_page = piece.next_page,
     };
 }
 

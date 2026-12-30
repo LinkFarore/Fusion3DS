@@ -646,6 +646,8 @@ Dialog::Dialog(Scene scene_, QWidget* parent) : QDialog(parent), scene(std::move
     place_line->addStretch();
     page_list = new QComboBox(this);
     page_list->setAccessibleName(tr("Page"));
+    page_list->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+    page_list->setMinimumContentsLength(9);
     new_page = new QPushButton(tr("New Page"), this);
     copy_page = new QPushButton(tr("Copy"), this);
     rename_page = new QPushButton(tr("Rename"), this);
@@ -687,14 +689,28 @@ Dialog::Dialog(Scene scene_, QWidget* parent) : QDialog(parent), scene(std::move
     page_line->addWidget(small_screen);
     page_line->addStretch();
     views->addLayout(page_line, 2, 1);
+    auto* const tap_line = new QHBoxLayout;
+    next_page_name = new QLabel(tr("After a tap:"), this);
+    next_page = new QComboBox(this);
+    next_page->setAccessibleName(tr("After a tap"));
+    next_page->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+    next_page->setMinimumContentsLength(18);
+    tap_line->addWidget(next_page_name);
+    tap_line->addWidget(next_page);
+    tap_line->addStretch();
+    views->addLayout(tap_line, 3, 0);
 
     auto* const buttons = new QHBoxLayout;
     undo = new QPushButton(tr("Undo"), this);
     redo = new QPushButton(tr("Redo"), this);
+    ready = new QPushButton(tr("Ready-Made Pieces"), this);
+    ready->setToolTip(tr("Start with the pieces that we made for this game"));
+    ready->setVisible(!scene.ready.empty());
     use = new QPushButton(tr("Use in This Game"), this);
     auto* const cancel = new QPushButton(tr("Cancel"), this);
     buttons->addWidget(undo);
     buttons->addWidget(redo);
+    buttons->addWidget(ready);
     buttons->addStretch();
     buttons->addWidget(cancel);
     buttons->addWidget(use);
@@ -737,6 +753,18 @@ Dialog::Dialog(Scene scene_, QWidget* parent) : QDialog(parent), scene(std::move
             now->takes_taps = is_on;
             Keep();
         }
+    });
+    connect(next_page, &QComboBox::activated, this, [this](int index) {
+        if (auto* const now = Piece()) {
+            now->next_page = static_cast<u32>(next_page->itemData(index).toInt());
+            Keep();
+        }
+    });
+    connect(ready, &QPushButton::clicked, this, [this] {
+        scene.pages = scene.ready;
+        scene.page = 0;
+        piece = -1;
+        Keep(); // So "Undo" brings the player's own back.
     });
     connect(remove_piece, &QPushButton::clicked, this, &Dialog::RemovePiece);
     connect(big_screen, &QComboBox::activated, this, [this](int index) {
@@ -870,8 +898,18 @@ void Dialog::AddPage(bool is_copy) {
     }
     scene.pages.insert(scene.pages.begin() + scene.page + 1, std::move(added));
     ++scene.page;
+    LeadElsewhere(
+        [new_one = scene.page + 1](u32 page) { return page >= new_one ? page + 1 : page; });
     piece = -1;
     Keep();
+}
+
+void Dialog::LeadElsewhere(const std::function<u32(u32)>& change) {
+    for (auto& page : scene.pages) {
+        for (auto& each : page.pieces) {
+            each.next_page = change(each.next_page);
+        }
+    }
 }
 
 void Dialog::RenamePage() {
@@ -886,6 +924,9 @@ void Dialog::RenamePage() {
 void Dialog::RemovePage() {
     if (scene.pages.size() > 1) {
         scene.pages.erase(scene.pages.begin() + scene.page);
+        LeadElsewhere([gone = scene.page + 1](u32 page) {
+            return page == gone ? 0 : page > gone ? page - 1 : page;
+        });
         scene.page = std::min(scene.page, static_cast<u32>(scene.pages.size() - 1));
         piece = -1;
         Keep();
@@ -948,6 +989,18 @@ void Dialog::Update() {
     taps->setChecked(now && now->takes_taps && !now->is_upper);
     taps->setEnabled(now && !now->is_upper); // The upper screen feels nothing
     remove_piece->setEnabled(now);
+    next_page->clear();
+    next_page->addItem(tr("Stay on this page"), 0);
+    for (u32 i = 0; i < scene.pages.size(); ++i) {
+        // With the other screen as the big one, a page cannot be reached this way.
+        if (i != scene.page && scene.pages[i].is_lower_big == Page().is_lower_big) {
+            next_page->addItem(tr("Go to %1").arg(NameOf(i)), i + 1);
+        }
+    }
+    const int leads_to = now ? next_page->findData(now->next_page) : 0;
+    next_page->setCurrentIndex(std::max(leads_to, 0));
+    next_page->setEnabled(now && next_page->count() > 1);
+    next_page_name->setEnabled(next_page->isEnabled());
     undo->setEnabled(step > 0);
     redo->setEnabled(step + 1 < steps.size());
     is_updating = false;

@@ -52,6 +52,9 @@ struct Piece {
     s32 opacity = 100;
     /// Whether taps on it reach the game. Only pieces of the lower screen can do that.
     bool takes_taps = true;
+    /// After a tap, the player is on this page, counted from 1. With 0 nothing changes. So a button
+    /// that opens a menu of the game can bring the whole lower screen along.
+    u32 next_page = 0;
 
     bool operator==(const Piece&) const = default;
 };
@@ -89,6 +92,7 @@ struct Shown {
     float opacity = 1.0f;
     bool is_upper = false;
     bool takes_taps = false;
+    u32 next_page = 0;
 
     bool operator==(const Shown&) const = default;
 };
@@ -109,7 +113,7 @@ struct ShownPieces {
     [[nodiscard]] const Shown* end() const {
         return pieces.data() + count;
     }
-    /// The uppermost one that takes taps there
+    /// The uppermost one there that does something when it is tapped
     [[nodiscard]] const Shown* At(float x, float y) const;
     [[nodiscard]] bool Has(bool is_upper) const;
 

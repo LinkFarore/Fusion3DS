@@ -132,6 +132,7 @@ add_library(citra_qt STATIC EXCLUDE_FROM_ALL
     debugger/wait_tree.h
     discord.h
     auto_recompile.cpp
+    one_screen.cpp
     first_steps.cpp
     game_list.cpp
     game_list.h

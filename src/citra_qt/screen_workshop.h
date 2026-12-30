@@ -4,6 +4,7 @@
 
 #pragma once
 
+#include <functional>
 #include <optional>
 #include <vector>
 #include <QDialog>
@@ -27,7 +28,8 @@ struct Scene {
     u32 width;
     u32 height;
     Fusion::Pieces::Pages pages;
-    u32 page; ///< The one that is shown
+    u32 page;                    ///< The one that is shown
+    Fusion::Pieces::Pages ready; ///< Those that come with Fusion3DS for this game
 };
 
 /// One screen, on which the player draws a box around what a piece shall be
@@ -153,6 +155,8 @@ private:
     void Select(int piece);
     void AddPage(bool is_copy);
     void RenamePage();
+    /// The numbers of the pages have changed, so the taps that lead to one have to as well.
+    void LeadElsewhere(const std::function<u32(u32)>& change);
     void RemovePage();
     void ShowPage(int page);
     void Keep(); ///< After each change: the next step to undo
@@ -179,6 +183,9 @@ private:
     QSlider* opacity;
     QLabel* opacity_name;
     QCheckBox* taps;
+    QLabel* next_page_name;
+    QComboBox* next_page;
+    QPushButton* ready;
     QPushButton* remove_piece;
     QPushButton* undo;
     QPushButton* redo;

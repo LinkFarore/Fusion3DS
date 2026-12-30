@@ -4,6 +4,7 @@
 
 #include <cmath>
 #include <mutex>
+#include <utility>
 #include "common/settings.h"
 #include "core/3ds.h"
 #include "core/frontend/emu_window.h"
@@ -134,12 +135,20 @@ void EmuWindow::CreateTouchState() {
 bool EmuWindow::TouchPressed(unsigned framebuffer_x, unsigned framebuffer_y) {
     const auto [x, y] = framebuffer_layout.FromWindow(static_cast<float>(framebuffer_x),
                                                       static_cast<float>(framebuffer_y));
+    touched_screen.reset();
+    page_after_touch = 0;
     if (const auto* const piece = framebuffer_layout.pieces.At(x, y)) {
-        touched_screen = piece->screen;
-        TouchPiece(x, y);
+        page_after_touch = piece->next_page;
+        if (piece->takes_taps) {
+            touched_screen = piece->screen;
+            TouchPiece(x, y);
+        }
         return true;
     }
-    touched_screen.reset();
+    return TouchLowerScreen(framebuffer_x, framebuffer_y);
+}
+
+bool EmuWindow::TouchLowerScreen(unsigned framebuffer_x, unsigned framebuffer_y) {
     if (!framebuffer_layout.IsWithinTouchscreen(framebuffer_x, framebuffer_y))
         return false;
     Settings::StereoRenderOption render_3d_mode = get3DMode();
@@ -201,14 +210,25 @@ void EmuWindow::TouchPiece(float x, float y) {
 
 void EmuWindow::TouchReleased() {
     touched_screen.reset();
-    std::scoped_lock guard{touch_state->mutex};
-    if (touch_state->touch_pressed) {
-        touch_state->last_press_x = touch_state->touch_x;
-        touch_state->last_press_y = touch_state->touch_y;
+    {
+        std::scoped_lock guard{touch_state->mutex};
+        if (touch_state->touch_pressed) {
+            touch_state->last_press_x = touch_state->touch_x;
+            touch_state->last_press_y = touch_state->touch_y;
+        }
+        touch_state->touch_pressed = false;
+        touch_state->touch_x = 0;
+        touch_state->touch_y = 0;
     }
-    touch_state->touch_pressed = false;
-    touch_state->touch_x = 0;
-    touch_state->touch_y = 0;
+    if (const u32 page = std::exchange(page_after_touch, 0); page != 0) {
+        const auto pages = Fusion::Pieces::Parse(Settings::values.screen_pieces.GetValue());
+        // Not to a page that needs the screens to be swapped
+        if (pages && page <= pages->size() &&
+            (*pages)[page - 1].is_lower_big == Settings::values.swap_screen.GetValue()) {
+            Fusion::Pieces::ShowPage(page - 1);
+            UpdateLayoutAgain();
+        }
+    }
 }
 
 void EmuWindow::TouchMoved(unsigned framebuffer_x, unsigned framebuffer_y) {
@@ -224,7 +244,7 @@ void EmuWindow::TouchMoved(unsigned framebuffer_x, unsigned framebuffer_y) {
     if (!framebuffer_layout.IsWithinTouchscreen(framebuffer_x, framebuffer_y))
         std::tie(framebuffer_x, framebuffer_y) = ClipToTouchScreen(framebuffer_x, framebuffer_y);
 
-    TouchPressed(framebuffer_x, framebuffer_y);
+    TouchLowerScreen(framebuffer_x, framebuffer_y);
 }
 
 void EmuWindow::UpdateCurrentFramebufferLayout(u32 width, u32 height, bool is_portrait_mode) {

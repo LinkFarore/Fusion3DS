@@ -37,6 +37,7 @@
 #include "fusion/news/entries.h"
 #include "fusion/presets/presets.h"
 #include "fusion/presets/slow_game.h"
+#include "fusion/screens/pieces.h"
 #include "fusion/screens/small_screen.h"
 #include "video_core/rasterizer_interface.h"
 
@@ -343,6 +344,11 @@ private slots:
     void OnNextScreenPage();
     void OnScreenWorkshop();
     void OpenScreenWorkshop(const QImage& screens);
+    /// For the game with this name of its settings only
+    void KeepPieces(const std::string& game, const Fusion::Pieces::Pages& pages, u32 page);
+    void OnReadyPieces();
+    /// Asks once for each game that has ready-made pieces
+    void OfferReadyPieces(u64 title_id);
     void OnSunShadows();
     void OnSmallScreenMoved(const Fusion::SmallScreen::Place& place);
     void OnSmallScreenMenu(const QPoint& position);

@@ -156,6 +156,7 @@
      <addaction name="action_Screen_Layout_Hybrid_Screen"/>
      <addaction name="action_Screen_Layout_Overlay"/>
      <addaction name="action_Screen_Layout_Custom_Layout"/>
+     <addaction name="action_Screen_Layout_Ready"/>
      <addaction name="separator"/>
      <addaction name="action_Screen_Layout_Upright_Screens"/>
      <addaction name="action_Screen_Layout_Swap_Screens"/>
@@ -365,6 +366,14 @@
    </property>
    <property name="text">
     <string>Show Lower Screen Large</string>
+   </property>
+  </action>
+  <action name="action_Screen_Layout_Ready">
+   <property name="visible">
+    <bool>false</bool>
+   </property>
+   <property name="text">
+    <string>Made for This Game</string>
    </property>
   </action>
   <action name="action_Screen_Workshop">
