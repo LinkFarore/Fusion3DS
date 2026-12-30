@@ -7,6 +7,7 @@
 #include <cerrno>
 #include <chrono>
 #include <cstring>
+#include <limits>
 #include <system_error>
 #include <utility>
 #ifdef _WIN32
@@ -404,6 +405,14 @@ File::File(const fs::path& path, bool write) {
 
 File::~File() {
     Close();
+}
+
+bool File::Seek(u64 position) {
+    if (position > static_cast<u64>(std::numeric_limits<long>::max()) ||
+        std::fseek(file, static_cast<long>(position), SEEK_SET) != 0) {
+        error = EINVAL;
+    }
+    return error == 0;
 }
 
 std::size_t File::Read(std::vector<u8>& buffer) {
