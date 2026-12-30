@@ -37,6 +37,7 @@
 #include "fusion/news/entries.h"
 #include "fusion/presets/presets.h"
 #include "fusion/presets/slow_game.h"
+#include "fusion/standalone/standalone.h"
 #include "video_core/rasterizer_interface.h"
 
 // Needs to be included at the end due to https://bugreports.qt.io/browse/QTBUG-73263
@@ -156,7 +157,9 @@ public:
 #endif
     void UpdateUITheme();
 
-    explicit GMainWindow(Core::System& system);
+    /// With `only_game`, it is the only one: the window starts it and closes with it.
+    explicit GMainWindow(Core::System& system,
+                         std::optional<Fusion::Standalone::Game> only_game = {});
     ~GMainWindow();
 
 #ifdef ENABLE_QT_UPDATE_CHECKER
@@ -442,6 +445,11 @@ private:
     void HoldGames(const std::function<void()>& show);
     /// Starts it as soon as nothing is open.
     void StartHeldGame();
+    void StartOnlyGame();
+    /// Asks the player for the file of the game. Empty if they don't have it.
+    QString FindOnlyGame();
+    void EndWithOnlyGame();
+    void ShowPauseMenu();
     /// Whether something waits for the player, or is going to. Then nothing else may open.
     bool IsAsking() const;
     /// What opens by itself when the program starts without a game
@@ -536,6 +544,8 @@ private:
     QString game_title;
     // The path to the game currently running
     QString game_path;
+    /// Set if this program is one game that runs by itself. Then there is no home screen.
+    std::optional<Fusion::Standalone::Game> only_game;
     /// While `HoldGames` shows something, or is going to at the start
     bool holds_games = false;
     /// How many HoldGames() are open. On a Mac, the menu bar can open one over another.

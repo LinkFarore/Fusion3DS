@@ -42,6 +42,7 @@ add_executable(tests
     fusion/screen_look.cpp
     fusion/screen_look_drawing.cpp
     fusion/slow_game.cpp
+    fusion/standalone.cpp
     fusion/sun.cpp
     fusion/picture_compare.h
     fusion/test_scene.cpp
@@ -120,7 +121,7 @@ if (BSD STREQUAL "NetBSD")
 endif()
 
 target_link_libraries(tests PRIVATE citra_common citra_core video_core audio_core fusion_import
-                                    fusion_update)
+                                    fusion_standalone fusion_update)
 target_link_libraries(tests PRIVATE ${PLATFORM_LIBRARIES} catch2 cryptopp json-headers lodepng nihstro-headers Threads::Threads)
 target_include_directories(tests PRIVATE $<TARGET_PROPERTY:video_core,BINARY_DIR>/host_shaders/include)
 # The parts of the Android app that know nothing about Android

@@ -135,6 +135,7 @@
 #include "fusion/launcher/mii_faces.h"
 #include "fusion/launcher/style.h"
 #include "fusion/setup/console_setup.h"
+#include "fusion/standalone/standalone.h"
 #include "input_common/main.h"
 #include "ui_main.h"
 #include "video_core/gpu.h"
@@ -288,16 +289,17 @@ static Fusion::Import::Folders OurFolders() {
             path(UserPath::NANDDir)};
 }
 
-GMainWindow::GMainWindow(Core::System& system_)
+GMainWindow::GMainWindow(Core::System& system_, std::optional<Fusion::Standalone::Game> only_game_)
     : ui{std::make_unique<Ui::MainWindow>()}, system{system_}, movie{system.Movie()},
       is_new_user{Fusion::Import::IsNewUser(OurFolders())}, config{std::make_unique<QtConfig>()},
-      emu_thread{nullptr} {
+      emu_thread{nullptr}, only_game{std::move(only_game_)} {
     Common::Log::Initialize();
     Common::Log::Start();
 
     // If it was interrupted, it has to end before anybody looks for a save
     Fusion::Import::Recover(OurFolders().user);
-    if (is_new_user && !Fusion::Import::FindSources(Fusion::Import::SystemPlaces()).empty()) {
+    if (is_new_user && !only_game &&
+        !Fusion::Import::FindSources(Fusion::Import::SystemPlaces()).empty()) {
         // Stays until the player has decided
         UISettings::values.azahar_import_pending = true;
         config->Save();
@@ -457,7 +459,7 @@ GMainWindow::GMainWindow(Core::System& system_)
     } else {
         Pica::g_debug_context.reset();
     }
-    setAcceptDrops(true);
+    setAcceptDrops(!only_game);
     ui->setupUi(this);
     statusBar()->hide();
 
@@ -554,7 +556,7 @@ GMainWindow::GMainWindow(Core::System& system_)
 #endif
 
 #ifdef ENABLE_QT_UPDATE_CHECKER
-    if (UISettings::values.check_for_update_on_start) {
+    if (UISettings::values.check_for_update_on_start && !only_game) {
         CheckForUpdateAtStart();
     }
 #endif
@@ -571,7 +573,10 @@ GMainWindow::GMainWindow(Core::System& system_)
     physical_devices = QtConcurrent::run(GetVulkanPhysicalDevices);
 #endif
 
-    if (holds_games || game_path.isEmpty()) {
+    if (only_game) {
+        ui->action_Load_File->setEnabled(false); // Its keys would start another game
+        holds_games = true;                      // Until Begin()
+    } else if (holds_games || game_path.isEmpty()) {
         // Until Begin(). A game waits for it, because its save can come over. On a Mac, the game to
         // start with is named only later (OnFileOpen).
         holds_games = true;
@@ -582,6 +587,10 @@ GMainWindow::GMainWindow(Core::System& system_)
 }
 
 void GMainWindow::Begin() {
+    if (only_game) {
+        QTimer::singleShot(0, this, &GMainWindow::StartOnlyGame);
+        return;
+    }
     if (holds_games) {
         QTimer::singleShot(0, this, [this] { HoldGames([this] { ShowStartPages(); }); });
     }
@@ -615,6 +624,7 @@ void GMainWindow::InitializeWidgets() {
 #endif
     game_list = new GameList(*play_time_manager, this);
     ui->horizontalLayout->addWidget(game_list);
+    game_list->setVisible(!only_game);
 
     game_list_placeholder = new GameListPlaceholder(this);
     ui->horizontalLayout->addWidget(game_list_placeholder);
@@ -983,6 +993,10 @@ void GMainWindow::InitializeHotkeys() {
         }
     });
     connect_shortcut(QStringLiteral("Exit Fullscreen"), [&] {
+        if (only_game) {
+            ShowPauseMenu(); // There is no menu bar
+            return;
+        }
         if (emulation_running) {
             if (secondary_window->isActiveWindow()) {
                 secondary_window->showNormal();
@@ -1780,7 +1794,9 @@ void GMainWindow::BootGame(const QString& filename) {
 
     LOG_INFO(Frontend, "Fusion3DS starting...");
     if (!is_artic) {
-        StoreRecentFile(filename); // Put the filename on top of the list
+        if (!only_game) {
+            StoreRecentFile(filename); // Put the filename on top of the list
+        }
     }
 
     Settings::SetRepeatable(movie_record_on_start || movie_playback_on_start);
@@ -2033,7 +2049,9 @@ void GMainWindow::ShutdownGame() {
     loading_screen->hide();
     loading_screen->Clear();
 
-    if (!game_list->HasHomeScreen() && game_list->IsEmpty()) {
+    if (only_game) {
+        EndWithOnlyGame();
+    } else if (!game_list->HasHomeScreen() && game_list->IsEmpty()) {
         game_list_placeholder->show();
     } else {
         game_list->show();
@@ -2145,6 +2163,126 @@ void GMainWindow::StartLaunchStressTest(const QString& game_path) {
     });
 }
 #endif
+
+/// The folder of the program, which holds the game if it runs by itself
+static std::filesystem::path OurFolder() {
+    return PathFromUTF8(QCoreApplication::applicationDirPath().toStdString());
+}
+
+static bool IsGame(const QString& path, u64 title_id) {
+    const auto loader = Loader::GetLoader(path.toStdString());
+    u64 found{};
+    return loader && loader->ReadProgramId(found) == Loader::ResultStatus::Success &&
+           found == title_id;
+}
+
+void GMainWindow::StartOnlyGame() {
+    holds_games = false;
+    const auto place = Fusion::Standalone::FileOf(OurFolder(), *only_game);
+    QString file = QString::fromStdU16String(place.u16string());
+    if (file.isEmpty() || !IsGame(file, only_game->title_id)) {
+        file = FindOnlyGame();
+        if (file.isEmpty()) {
+            close();
+            return;
+        }
+    }
+    std::vector<u8> icon;
+    if (Loader::GetLoader(file.toStdString())->ReadIcon(icon, true) ==
+        Loader::ResultStatus::Success) {
+        const QIcon picture(GetQPixmapFromSMDH(icon));
+        setWindowIcon(picture);
+        render_window->setWindowIcon(picture);
+        secondary_window->setWindowIcon(picture);
+    }
+    BootGame(file);
+    if (!emulation_running) {
+        EndWithOnlyGame();
+    }
+}
+
+QString GMainWindow::FindOnlyGame() {
+    const QString name = QString::fromStdString(only_game->name);
+    QString text = tr("Where is your own copy of this game? Choose its file once, and it is "
+                      "remembered. If you move the file, you are asked again.");
+    while (Popups::Ask(this, Popups::Kind::Question, name, text, {tr("Choose File"), tr("Quit")}, 0,
+                       1) == 0) {
+        const QString file = QFileDialog::getOpenFileName(
+            this, name, {},
+            tr("3DS Executable") +
+                QStringLiteral(" (*.3ds *.cci *.cxi *.app *.zcci *.zcxi *.bcci *.bcxi);;") +
+                tr("All Files (*.*)"));
+        if (file.isEmpty()) {
+            continue;
+        }
+        if (IsGame(file, only_game->title_id)) {
+            const std::filesystem::path folder = OurFolder();
+            only_game->file =
+                Fusion::Standalone::PlaceOf(folder, std::filesystem::path(file.toStdU16String()));
+            Fusion::Standalone::Write(folder, *only_game);
+            return file;
+        }
+        text =
+            tr("That file does not fit. It has to be the same game from the same region, and not "
+               "encrypted.");
+    }
+    return {};
+}
+
+void GMainWindow::EndWithOnlyGame() {
+    // Later, because the same game may be starting again, or something is still being said about it
+    QTimer::singleShot(0, this, [this] {
+        if (emu_thread || !next_game_path.isEmpty() || !held_game.isEmpty() || !isVisible()) {
+            return;
+        }
+        if (IsAsking()) {
+            QTimer::singleShot(200, this, &GMainWindow::EndWithOnlyGame);
+            return;
+        }
+        close();
+    });
+}
+
+void GMainWindow::ShowPauseMenu() {
+    if (!emulation_running || IsAsking() || QApplication::activePopupWidget()) {
+        return;
+    }
+    const bool was_running = emu_thread->IsRunning() && !system.frame_limiter.IsFrameAdvancing();
+    if (was_running) {
+        OnPauseGame();
+    }
+    QMenu menu(this);
+    QAction* const go_on = menu.addAction(tr("Continue"));
+    menu.setActiveAction(go_on);
+    menu.addSeparator();
+    QAction* const fullscreen = menu.addAction(tr("Fullscreen"));
+    fullscreen->setCheckable(true);
+    fullscreen->setChecked(ui->action_Fullscreen->isChecked());
+    QAction* const settings = menu.addAction(tr("Settings"));
+    QAction* const restart = menu.addAction(tr("Restart"));
+    menu.addSeparator();
+    QAction* const quit = menu.addAction(tr("Quit"));
+    const QSize size = menu.sizeHint();
+    QAction* const chosen = Popups::ShowMenu(
+        this, menu, mapToGlobal(rect().center()) - QPoint(size.width() / 2, size.height() / 2));
+
+    if (chosen == restart) {
+        OnRestartGame();
+        return;
+    }
+    if (chosen == fullscreen) {
+        ui->action_Fullscreen->setChecked(fullscreen->isChecked());
+        ToggleFullscreen();
+    } else if (chosen == settings) {
+        OnConfigure();
+    }
+    if (was_running && emulation_running) {
+        OnResumeGame(false);
+    }
+    if (chosen == quit) {
+        close(); // Asks first
+    }
+}
 
 void GMainWindow::StoreRecentFile(const QString& filename) {
     UISettings::values.recent_files.prepend(filename);
@@ -2745,8 +2883,8 @@ void GMainWindow::AddGamesFolder(const QString& dir_path) {
 void GMainWindow::OnGameListShowList(bool show) {
     if (emulation_running && ui->action_Single_Window_Mode->isChecked())
         return;
-    game_list->setVisible(show);
-    game_list_placeholder->setVisible(!show);
+    game_list->setVisible(show && !only_game);
+    game_list_placeholder->setVisible(!show && !only_game);
 };
 
 void GMainWindow::OnToggleHomeScreen(bool enabled) {
@@ -2767,7 +2905,7 @@ void GMainWindow::UpdateHomeChrome() {
     if (emulation_running && isFullScreen() && ui->action_Fullscreen->isChecked()) {
         return; // ShowFullscreen has hidden the bars, and HideFullscreen brings them back
     }
-    const bool bare = game_list->HasHomeScreen() && !emulation_running;
+    const bool bare = only_game || (game_list->HasHomeScreen() && !emulation_running);
     ui->menubar->setVisible(!bare || ui->menubar->isNativeMenuBar());
     // The progress of an installation is in the status bar
     statusBar()->setVisible(!progress_bar->isHidden() ||
@@ -3544,8 +3682,8 @@ void GMainWindow::ShowFullscreen() {
 
 void GMainWindow::HideFullscreen() {
     if (ui->action_Single_Window_Mode->isChecked()) {
-        statusBar()->setVisible(ui->action_Show_Status_Bar->isChecked());
-        ui->menubar->show();
+        statusBar()->setVisible(ui->action_Show_Status_Bar->isChecked() && !only_game);
+        ui->menubar->setVisible(!only_game);
 #ifdef NEEDS_ROUND_CORNERS_FIX
         WindowCornerManager::instance().blockRoundedCorners(this, false);
 #endif
@@ -3579,7 +3717,7 @@ void GMainWindow::ToggleWindowMode() {
         if (emulation_running) {
             render_window->setVisible(true);
             render_window->restoreGeometry(UISettings::values.renderwindow_geometry);
-            game_list->show();
+            game_list->setVisible(!only_game);
         }
     }
 }
@@ -5089,9 +5227,9 @@ bool GMainWindow::ConfirmClose() {
         return true;
     }
 
-    QMessageBox::StandardButton answer =
-        Popups::Question(this, QStringLiteral("Fusion3DS"), tr("Would you like to exit now?"),
-                         QMessageBox::Yes | QMessageBox::No, QMessageBox::No);
+    QMessageBox::StandardButton answer = Popups::Question(
+        this, only_game ? QString::fromStdString(only_game->name) : QStringLiteral("Fusion3DS"),
+        tr("Would you like to exit now?"), QMessageBox::Yes | QMessageBox::No, QMessageBox::No);
     return answer != QMessageBox::No;
 }
 
@@ -5618,7 +5756,12 @@ void GMainWindow::OnSwitchDiskResources(VideoCore::LoadCallbackStage stage, std:
 void GMainWindow::UpdateWindowTitle() {
     const QString full_name = QString::fromUtf8(Common::g_build_fullname);
 
-    if (game_title.isEmpty()) {
+    if (only_game) {
+        const QString name = QString::fromStdString(only_game->name);
+        setWindowTitle(name);
+        render_window->setWindowTitle(name);
+        secondary_window->setWindowTitle(name);
+    } else if (game_title.isEmpty()) {
         setWindowTitle(QStringLiteral("Fusion3DS %1").arg(full_name));
     } else {
         setWindowTitle(QStringLiteral("Fusion3DS %1 | %2").arg(full_name, game_title));
@@ -5886,7 +6029,14 @@ int LaunchQtFrontend(int argc, char* argv[]) {
     // Register Qt image interface
     system.RegisterImageInterface(std::make_shared<QtImageInterface>());
 
-    GMainWindow main_window(system);
+    // Before anybody asks for the folders of the player
+    std::optional<Fusion::Standalone::Game> only_game = Fusion::Standalone::Read(OurFolder());
+    if (only_game) {
+        FileUtil::SetUserPath(QCoreApplication::applicationDirPath().toStdString() +
+                              "/" USERDATA_DIR "/");
+    }
+
+    GMainWindow main_window(system, only_game);
 
     // Register frontend applets
     Frontend::RegisterDefaultApplets(system);

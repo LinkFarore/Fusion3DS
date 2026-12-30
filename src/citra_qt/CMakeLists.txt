@@ -329,7 +329,7 @@ endif()
 
 create_target_directory_groups(citra_qt)
 
-target_link_libraries(citra_qt PRIVATE audio_core citra_common citra_core fusion_import fusion_launcher input_common network video_core)
+target_link_libraries(citra_qt PRIVATE audio_core citra_common citra_core fusion_import fusion_launcher fusion_standalone input_common network video_core)
 target_link_libraries(citra_qt PUBLIC Boost::boost Qt6::Widgets)
 target_link_libraries(citra_qt PRIVATE nihstro-headers Qt6::Multimedia Qt6::Concurrent)
 target_link_libraries(citra_qt PRIVATE ${PLATFORM_LIBRARIES} Threads::Threads)
