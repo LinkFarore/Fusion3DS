@@ -1311,6 +1311,8 @@ Qt, and `update.h` is all that the window needs. Whatever goes wrong, the old ve
   programs, the Windows package too (143 files). `tests "[.update-self]"` did the whole way from the search for its
   own place to the start of the real 0.2.0, which opened its window.
 - A server with a certificate of its own got no request.
+- The exchange on a Mac ran on Linux with stand-ins for `ditto`, `codesign` and the exchange of macOS: a bad
+  signature, the wrong processor, a drive without the exchange, and a fault while going back.
 
 **Not tried:** Windows. That part is only checked for its types here, the renames themselves are the same code that
 the tests run on Linux. Mac: `mac.yml` does it on GitHub's Macs from the next run on. Also not tried: a real power cut,
