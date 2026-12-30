@@ -41,6 +41,8 @@ private:
 
 private:
     Core::System& system;
+    /// It belongs to the first window
+    const bool borrows_context;
     EGLConfig egl_config;
     EGLSurface egl_surface{};
     EGLContext egl_context{};

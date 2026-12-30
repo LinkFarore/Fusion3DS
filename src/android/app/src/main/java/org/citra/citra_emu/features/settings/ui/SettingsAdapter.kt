@@ -386,6 +386,9 @@ class SettingsAdapter(val fragmentView: SettingsFragmentView, val context: Conte
                         textInputLayout?.error = null
                         value = textValue
                     }
+                    // Fusion3DS: else OK takes the last number that fit, such as -9 for -99
+                    dialog?.getButton(DialogInterface.BUTTON_POSITIVE)?.isEnabled =
+                        textInputLayout?.error == null
                 }
 
                 override fun beforeTextChanged(p0: CharSequence?, p1: Int, p2: Int, p3: Int) {}
@@ -407,7 +410,7 @@ class SettingsAdapter(val fragmentView: SettingsFragmentView, val context: Conte
                     }
                 } else {
                     val currentText = textSliderValue?.text.toString()
-                    val currentTextValue = currentText.toFloat()
+                    val currentTextValue = currentText.toFloatOrNull()
                     if (currentTextValue != sliderProgress) {
                         textSliderValue?.setText(sliderString)
                         textSliderValue?.setSelection(textSliderValue?.length() ?: 0)

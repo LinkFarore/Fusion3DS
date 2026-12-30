@@ -75,7 +75,8 @@ private:
 
 EmuWindow_Android_OpenGL::EmuWindow_Android_OpenGL(Core::System& system_, ANativeWindow* surface,
                                                    bool is_secondary, EGLContext* sharedContext)
-    : EmuWindow_Android{surface, is_secondary}, system{system_} {
+    : EmuWindow_Android{surface, is_secondary}, system{system_},
+      borrows_context{sharedContext != nullptr} {
     if (egl_display = eglGetDisplay(EGL_DEFAULT_DISPLAY); egl_display == EGL_NO_DISPLAY) {
         LOG_CRITICAL(Frontend, "eglGetDisplay() failed");
         return;
@@ -142,8 +143,13 @@ EmuWindow_Android_OpenGL::EmuWindow_Android_OpenGL(Core::System& system_, ANativ
 
 EmuWindow_Android_OpenGL::~EmuWindow_Android_OpenGL() {
     // Fusion3DS: the destructor of the base class does not get here. A surface that is left keeps
-    // the next game from drawing on the same window. The context stays, as both windows share it.
+    // the next game from drawing on the same window. A context that is left keeps every texture of
+    // this game in the graphics memory, until the app ends. The second window only borrows it.
     DestroyWindowSurface();
+    core_context.reset();
+    if (!borrows_context) {
+        DestroyContext();
+    }
 }
 
 EGLContext* EmuWindow_Android_OpenGL::GetEGLContext() {
@@ -188,13 +194,10 @@ void EmuWindow_Android_OpenGL::DestroyContext() {
         eglMakeCurrent(egl_display, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT);
     }
     if (!eglDestroyContext(egl_display, egl_context)) {
-        LOG_CRITICAL(Frontend, "eglDestroySurface() failed");
+        LOG_CRITICAL(Frontend, "eglDestroyContext() failed");
     }
-    if (!eglTerminate(egl_display)) {
-        LOG_CRITICAL(Frontend, "eglTerminate() failed");
-    }
+    // Fusion3DS: the display stays, as the second window and the app itself draw with it
     egl_context = EGL_NO_CONTEXT;
-    egl_display = EGL_NO_DISPLAY;
 }
 
 std::unique_ptr<Frontend::GraphicsContext> EmuWindow_Android_OpenGL::CreateSharedContext() const {
