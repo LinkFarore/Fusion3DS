@@ -2,10 +2,12 @@
 // Licensed under GPLv3 or any later version
 // Refer to the LICENSE.txt file included.
 
+#include <QFileInfo>
 #include <QMessageBox>
 #include <QPointer>
 #include <QPushButton>
 #include <QTimer>
+#include "citra_qt/bootmanager.h"
 #include "citra_qt/citra_qt.h"
 #include "citra_qt/game_list.h"
 #include "citra_qt/popups.h"
@@ -71,9 +73,13 @@ void GMainWindow::RecompileNewGame() {
             !Fusion::Recomp::CanBeMadeByItself(title_id)) {
             return;
         }
+        const QString path = QString::fromStdString(loader.GetFilePath());
         std::string title;
         loader.ReadTitle(title, false);
-        GetRecompileDialog().StartByItself(QString::fromStdString(loader.GetFilePath()),
-                                           QString::fromStdString(title).simplified(), title_id);
+        QString name = QString::fromStdString(title).simplified();
+        if (name.isEmpty()) {
+            name = QFileInfo{path}.completeBaseName();
+        }
+        GetRecompileDialog().StartByItself(path, name, title_id);
     });
 }

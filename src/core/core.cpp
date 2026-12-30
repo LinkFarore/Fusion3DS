@@ -654,7 +654,7 @@ System::ResultStatus System::Init(Frontend::EmuWindow& emu_window,
 
     exclusive_monitor = MakeExclusiveMonitor(*memory, num_cores);
     // What was recompiled up to now is found by this start itself
-    newly_recompiled_title = 0;
+    newly_recompiled_title = NoTitle;
     cpu_cores.reserve(num_cores);
 #ifdef HAVE_FASTINTERP
     // Fusion3DS: run the title's recompiled code when there is any
@@ -1034,8 +1034,8 @@ bool System::CanChangeOver(u64 new_title_id) {
 
 void System::ChangeOverIfReady() {
 #ifdef HAVE_FASTINTERP
-    if (newly_recompiled_title != 0) {
-        if (const u64 new_title_id = newly_recompiled_title.exchange(0);
+    if (newly_recompiled_title != NoTitle) {
+        if (const u64 new_title_id = newly_recompiled_title.exchange(NoTitle);
             CanChangeOver(new_title_id)) {
             change_over = std::make_unique<Fusion::Recomp::ChangeOver>(new_title_id, m_filepath);
         }

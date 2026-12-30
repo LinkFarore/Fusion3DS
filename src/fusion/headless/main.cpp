@@ -31,6 +31,7 @@
 #include "core/frontend/image_interface.h"
 #include "core/hle/kernel/kernel.h"
 #include "core/hle/service/service.h"
+#include "core/loader/loader.h"
 #include "core/perf_stats.h"
 #include "fusion/cpu/recomp_store.h"
 #include "fusion/gfx/scene.h"

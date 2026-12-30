@@ -605,7 +605,8 @@ private:
     /// Fusion3DS: see UseNewRecompiledCode
     void ChangeOverIfReady();
     bool CanChangeOver(u64 new_title_id);
-    std::atomic<u64> newly_recompiled_title{};
+    static constexpr u64 NoTitle = ~0ULL; ///< Homebrew has the ID 0
+    std::atomic<u64> newly_recompiled_title{NoTitle};
     std::unique_ptr<Fusion::Recomp::ChangeOver> change_over;
 
     std::mutex signal_mutex;
