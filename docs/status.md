@@ -1322,10 +1322,18 @@ version comes back complete.
 - The exchange on a Mac ran on Linux with stand-ins for `ditto`, `codesign` and the exchange of macOS: a bad
   signature, the wrong processor, a drive without the exchange, and a fault while going back.
 
-**Not tried:** Windows. That part is only checked for its types here, the renames themselves are the same code that
-the tests run on Linux. Mac: `mac.yml` does it on GitHub's Macs from the next run on. Also not tried: a real power cut,
-a virus scanner that holds files, `Program Files`, and whether macOS asks before an app in `/Applications` may
-exchange itself.
+- On GitHub's Intel Mac (`mac.yml`, step "Update it"): the packed app of this version put the real 0.2.0 in its own
+  place, and 0.2.0 was running afterwards.
+- On a PC with Windows 11, with our download in a folder: 0.2.0 was fetched, checked, put in place and opened in 6 to
+  12 seconds. The save, the save state, the note and the setting in the folder were still there. Folders with é,
+  日本 and ü work. A folder without the right to write is refused and nothing changes. A Qt file that another program holds
+  open ends in "cannot replace", with all files as before.
+- There, the program was ended 40 times at a random moment of the exchange. 34 times the next start went back, byte for
+  byte, and the update then worked. 6 times all of it had been done. In one of the 40 a file of Qt was missing and the
+  program could not start by itself, which is the limit named above.
+
+**Not tried:** a real power cut, a virus scanner that holds files (Defender did not get in the way), `Program Files`,
+and whether macOS asks before an app in `/Applications` may exchange itself.
 
 **Before a release**, check that the version before it can take the new downloads:
 `FUSION3DS_UPDATE_FILE=Fusion3DS-0.4.0-windows-x64.zip tests "[.update]"`, with the tests of that older version. The
