@@ -1071,7 +1071,6 @@
     <string name="no_preference">不限遊戲</string>
 
     <string name="update_available">發現新版本</string>
-    <string name="update_available_description">已有新版本的 Fusion3DS 釋出（版本 %1$s）。\n是否前往下載？</string>
     <string name="check_for_updates">檢查軟體更新</string>
     <string name="check_for_updates_description">當 Fusion3DS 有可用之新版本時在應用程式內發出通知提示。</string>
     <string name="update_check_channel">更新檢查通道</string>

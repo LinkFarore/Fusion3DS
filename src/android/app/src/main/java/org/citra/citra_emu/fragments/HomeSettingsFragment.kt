@@ -41,6 +41,7 @@ import org.citra.citra_emu.fusion.ThemePicker
 import org.citra.citra_emu.model.Game
 import org.citra.citra_emu.model.HomeSetting
 import org.citra.citra_emu.ui.main.MainActivity
+import org.citra.citra_emu.utils.BuildUtil
 import org.citra.citra_emu.utils.GameHelper
 import org.citra.citra_emu.utils.GpuDriverHelper
 import org.citra.citra_emu.utils.Log
@@ -84,7 +85,7 @@ class HomeSettingsFragment : Fragment() {
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         mainActivity = requireActivity() as MainActivity
 
-        val optionsList = listOf(
+        val optionsList = listOfNotNull(
             HomeSetting(
                 R.string.grid_menu_core_settings,
                 R.string.settings_description,
@@ -212,6 +213,16 @@ class HomeSettingsFragment : Fragment() {
                         ?.navigate(R.id.action_homeSettingsFragment_to_whatsNewFragment)
                 }
             ),
+            if (BuildUtil.isGooglePlayBuild) {
+                null
+            } else {
+                HomeSetting(
+                    R.string.update_check,
+                    R.string.update_check_description,
+                    R.drawable.ic_refresh,
+                    { UpdateFragment.ask(mainActivity.supportFragmentManager) }
+                )
+            },
             HomeSetting(
                 R.string.about,
                 R.string.about_description,

@@ -1060,7 +1060,6 @@
     <string name="no_preference">No Preference</string>
 
     <string name="update_available">Update Available</string>
-    <string name="update_available_description">A newer version of Fusion3DS is available (version %1$s).\nWould you like to download it?</string>
     <string name="check_for_updates">Check For Updates</string>
     <string name="check_for_updates_description">Display an in-app notification when an update is available for Fusion3DS.</string>
     <string name="update_check_channel">Update Channel</string>

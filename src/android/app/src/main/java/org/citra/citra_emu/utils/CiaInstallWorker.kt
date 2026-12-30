@@ -116,6 +116,15 @@ class CiaInstallWorker(val context: Context, params: WorkerParameters) : Worker(
     }
 
     override fun doWork(): Result {
+        isRunning = true
+        try {
+            return installAll()
+        } finally {
+            isRunning = false
+        }
+    }
+
+    private fun installAll(): Result {
         val selectedFiles = inputData.getStringArray("CIA_FILES")!!
         val toastText: CharSequence = context.resources.getQuantityString(
             R.plurals.cia_install_toast,
@@ -170,4 +179,11 @@ class CiaInstallWorker(val context: Context, params: WorkerParameters) : Worker(
         ForegroundInfo(progressNotificationId, installProgressBuilder.build())
 
     private external fun installCIA(path: String): InstallStatus
+
+    companion object {
+        /** Fusion3DS: an update of the app would end it in the middle. */
+        @Volatile
+        var isRunning = false
+            private set
+    }
 }

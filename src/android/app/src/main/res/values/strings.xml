@@ -1119,7 +1119,6 @@
     <string name="stable_channel_update_link" translatable="false">https://fusion3ds.app/</string>
     <string name="prerelease_channel_update_link" translatable="false">https://github.com/LinkFarore/Fusion3DS/releases</string>
     <string name="update_available">Update Available</string>
-    <string name="update_available_description">A newer version of Fusion3DS is available (version %1$s).\nWould you like to download it?</string>
     <string name="check_for_updates">Check For Updates</string>
     <string name="check_for_updates_description">Display an in-app notification when an update is available for Fusion3DS.</string>
     <string name="update_check_channel">Update Channel</string>
@@ -1155,6 +1154,38 @@
     <string name="whats_new_in">New in %1$s</string>
     <string name="whats_new_show">Show Me</string>
     <string name="whats_new_all">All Changes</string>
+    <string name="update_check">Check for Updates</string>
+    <string name="update_check_description">Look for a newer version of Fusion3DS.</string>
+    <string name="update_asking">Asking GitHub for the newest version…</string>
+    <string name="update_newest">You have the newest version (%1$s).</string>
+    <string name="update_offer">Fusion3DS %1$s is ready. You have %2$s.</string>
+    <string name="update_offer_keeps">Your saves, settings and recompiled games stay. Save states do not load in a new version, so save inside your games first.</string>
+    <string name="update_only_page">This copy of Fusion3DS cannot update itself. You can get the new version from its page.</string>
+    <string name="update_now">Update Now</string>
+    <string name="update_later">Later</string>
+    <string name="update_downloads">Open Downloads</string>
+    <string name="update_try_again">Try Again</string>
+    <string name="update_close_game">Close the game first.</string>
+    <string name="update_wait_recompiling">Wait until recompiling is done.</string>
+    <string name="update_wait_installing">Wait until the game content is installed.</string>
+    <string name="update_downloading">Downloading %1$s</string>
+    <string name="update_downloading_text">After the download, Android asks you whether to install it.</string>
+    <string name="update_amount">%1$d of %2$d MB</string>
+    <string name="update_preparing">Preparing %1$s</string>
+    <string name="update_preparing_text">Checking the file…</string>
+    <string name="update_permission">Allow the Update</string>
+    <string name="update_permission_text">Fusion3DS may not install anything yet, not even its own new version. Allow it on the next page, then come back. Android asks for this only once.</string>
+    <string name="update_installing">Installing %1$s</string>
+    <string name="update_installing_text">Android asks you whether to update. Then it closes Fusion3DS and installs the new version. Open Fusion3DS again after that.</string>
+    <string name="update_failed">Not Updated</string>
+    <string name="update_no_answer">The connection to GitHub failed. Check the internet connection, then try again.</string>
+    <string name="update_bad_answer">GitHub did not answer as expected. Try again later.</string>
+    <string name="update_wrong_file">The download was damaged on its way, so it was not installed.</string>
+    <string name="update_no_space">There is not enough free storage for the update.</string>
+    <string name="update_bad_package">The file is not a newer version of this app, so it was not installed.</string>
+    <string name="update_not_installed">Android did not install the new version.</string>
+    <string name="update_done">Fusion3DS %1$s is installed</string>
+    <string name="update_done_open">Tap to open it.</string>
     <string name="home_theme">Home Screen Theme</string>
     <string name="home_theme_description">Choose the look and sound of the app. Two fingers change the size of the tiles.</string>
     <string name="home_themes_colors">Colors</string>
