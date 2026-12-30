@@ -3,6 +3,7 @@
 // Refer to the LICENSE.txt file included.
 
 #include <algorithm>
+#include <array>
 #include <cstdlib>
 #include <cstring>
 #include <filesystem>
@@ -22,12 +23,14 @@
 #include "core/core.h"
 #include "core/core_timing.h"
 #include "core/hle/kernel/process.h"
+#include "core/hle/kernel/thread.h"
 #include "core/loader/loader.h"
 #include "core/memory.h"
 #include "fusion/cpu/arm_recomp.h"
 #include "fusion/cpu/recomp_library.h"
 #include "fusion/cpu/recomp_store.h"
 #include "tests/core/arm/random_code.h"
+#include "tests/core/test_console.h"
 
 // Makes a "game" out of random instructions, recompiles it like a player would, and runs every
 // piece of it beside the JIT. Both have to end with the same registers, flags, memory and time.
@@ -722,4 +725,85 @@ TEST_CASE("A game that a mod changes much runs without recompiled code", "[.reco
     WriteGame((folder / "random.cxi").string(), other_code);
     CHECK_FALSE(runs());
     CHECK(WhyRefused(ProgramId) == Refusal::DoesNotFit);
+}
+
+TEST_CASE("The JIT takes over from an interpreter that has too much to do", "[.recompiled]") {
+    Recompiler();
+    const std::filesystem::path folder =
+        std::filesystem::temp_directory_path() / "fusion3ds-recompiled-plugin";
+    std::filesystem::remove_all(folder);
+    Generator generator(7);
+    std::vector<Piece> pieces = MakePieces(generator, 1, 20);
+    std::vector<u8> kinds;
+    const std::string library = Recompile(folder, MakeCode(pieces, kinds));
+    // The library of another game, so nothing that runs has recompiled code, as in a plugin
+    Fusion::Recomp::SetLibraryOverride(library);
+    SCOPE_EXIT({
+        Fusion::Recomp::SetLibraryOverride({});
+        std::filesystem::remove_all(folder);
+    });
+
+    constexpr u32 Rounds = 100'000;
+    // for (r4 = 0, r6 = 1;; r4++, sleep 1 ms) for (r5 = Rounds; r5; r5--) r6 = r6 * 5 + r5
+    constexpr std::array<u32, 14> program{
+        0xE3A04000, 0xE3A06001, 0xE59F5020, 0xE0866106, 0xE0866005, 0xE2555001, 0x1AFFFFFB,
+        0xE2844001, 0xE59F000C, 0xE3A01000, 0xEF00000A, 0xEAFFFFF5, Rounds,     1'000'000};
+    const bool has_jit = GENERATE(true, false);
+    CAPTURE(has_jit);
+    Tests::Console console{program, has_jit};
+    const auto* core = dynamic_cast<const Fusion::Recomp::ARM_Recomp*>(&console.system.GetCore(0));
+    REQUIRE(core);
+    REQUIRE(Fusion::Recomp::IsRunning(console.system));
+
+    const auto run_until_asleep = [&](u32 count) {
+        for (int i = 0; i < 2'000'000; ++i) {
+            REQUIRE(console.system.RunLoop() == Core::System::ResultStatus::Success);
+            for (const auto& thread : console.system.Kernel().GetThreadManager(0).GetThreadList()) {
+                const auto& registers = thread->context.cpu_registers;
+                if (thread->status == Kernel::ThreadStatus::WaitSleep && registers[4] >= count) {
+                    return registers;
+                }
+            }
+        }
+        FAIL("The program stands still");
+        return std::array<u32, 16>{};
+    };
+    const auto expected = [&](u32 count) {
+        u32 value = 1;
+        for (u32 i = 0; i < count; ++i) {
+            for (u32 round = Rounds; round != 0; --round) {
+                value = value * 5 + round;
+            }
+        }
+        return value;
+    };
+
+    // The first second is the interpreter's
+    auto registers = run_until_asleep(100);
+    CHECK_FALSE(core->IsOnJit());
+    CHECK(registers[6] == expected(registers[4]));
+    // More than enough for the windows of InterpretedShare
+    registers = run_until_asleep(4000);
+    CHECK(core->IsOnJit() == has_jit);
+    CHECK(Fusion::Recomp::IsRunning(console.system) != has_jit);
+    CHECK(Fusion::Recomp::HasJitTakenOver(console.system) == has_jit);
+    CHECK((core->GetStatistics().jit_ticks != 0) == has_jit);
+    CHECK(registers[6] == expected(registers[4]));
+
+    // The same program costs the same time whoever runs it
+    const auto& statistics = core->GetStatistics();
+    CHECK(statistics.recompiled_ticks == 0);
+    CAPTURE(statistics.interpreted_ticks, statistics.jit_ticks, registers[4]);
+    const u64 ticks = statistics.interpreted_ticks + statistics.jit_ticks;
+    CHECK(ticks / registers[4] / 1000 == 563);
+
+    // A state from then has everything, and goes on
+    if (has_jit) {
+        for (const auto signal : {Core::System::Signal::Save, Core::System::Signal::Load}) {
+            console.system.SendSignal(signal, 1);
+            REQUIRE(console.system.RunLoop() == Core::System::ResultStatus::Success);
+        }
+        registers = run_until_asleep(registers[4] + 10);
+        CHECK(registers[6] == expected(registers[4]));
+    }
 }

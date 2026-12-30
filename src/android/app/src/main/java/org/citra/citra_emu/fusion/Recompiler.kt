@@ -55,10 +55,13 @@ object Recompiler {
 
     /** Whether the open game runs as recompiled code, or null while it is being loaded. */
     fun isUsed(): Boolean? = when (use()) {
-        0 -> false
+        0, 2 -> false
         1 -> true
         else -> null
     }
+
+    /** Whether so much of the open game has no recompiled code that it is faster without any. */
+    fun hasJitTakenOver() = use() == 2
 
     private external fun use(): Int
     external fun deleteLibrary(titleId: Long): Boolean

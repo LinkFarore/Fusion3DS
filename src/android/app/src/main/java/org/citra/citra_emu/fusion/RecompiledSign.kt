@@ -36,6 +36,7 @@ object RecompiledSign {
         line.setText(
             when {
                 isRecompiled -> R.string.runs_recompiled
+                Recompiler.hasJitTakenOver() -> R.string.runs_faster_emulated
                 refusal == Recompiler.REFUSED_FOR_MOD -> R.string.recompiled_modded
                 refusal == Recompiler.REFUSED_DOES_NOT_FIT -> R.string.recompiled_refused
                 else -> R.string.runs_emulated

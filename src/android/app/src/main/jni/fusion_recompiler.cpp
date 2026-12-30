@@ -36,15 +36,15 @@ Java_org_citra_citra_1emu_fusion_Recompiler_isLibraryOld(JNIEnv*, jobject, jlong
     return Fusion::Recomp::IsLibraryOld(static_cast<u64>(title_id));
 }
 
-/// 1 when the open game runs as recompiled code, 0 when it does not, and -1 while none can be
-/// asked.
+/// 1 when the open game runs as recompiled code, 0 when it does not, 2 when the JIT took over from
+/// it, and -1 while none can be asked.
 JNIEXPORT jint JNICALL Java_org_citra_citra_1emu_fusion_Recompiler_use(JNIEnv*, jobject) {
     Core::System& system = Core::System::GetInstance();
     const auto powered_on = system.KeepPoweredOn();
     if (!powered_on) {
         return -1;
     }
-    return Fusion::Recomp::IsRunning(system) ? 1 : 0;
+    return Fusion::Recomp::HasJitTakenOver(system) ? 2 : Fusion::Recomp::IsRunning(system) ? 1 : 0;
 }
 
 JNIEXPORT jboolean JNICALL

@@ -20,12 +20,16 @@ import androidx.core.widget.doOnTextChanged
 import androidx.documentfile.provider.DocumentFile
 import androidx.fragment.app.Fragment
 import androidx.fragment.app.activityViewModels
+import androidx.lifecycle.lifecycleScope
 import androidx.navigation.findNavController
 import androidx.navigation.fragment.findNavController
 import androidx.preference.PreferenceManager
 import androidx.recyclerview.widget.GridLayoutManager
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.transition.MaterialSharedAxis
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.citra.citra_emu.CitraApplication
 import org.citra.citra_emu.HomeNavigationDirections
 import org.citra.citra_emu.R
@@ -36,6 +40,7 @@ import org.citra.citra_emu.features.settings.SettingKeys
 import org.citra.citra_emu.features.settings.ui.SettingsActivity
 import org.citra.citra_emu.features.settings.utils.SettingsFile
 import org.citra.citra_emu.fusion.CrashReport
+import org.citra.citra_emu.fusion.LogFiles
 import org.citra.citra_emu.fusion.PictureChoiceSheet
 import org.citra.citra_emu.fusion.ThemePicker
 import org.citra.citra_emu.model.Game
@@ -66,6 +71,22 @@ class HomeSettingsFragment : Fragment() {
     private val addThemes =
         registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { files ->
             ThemePicker.import(requireActivity() as MainActivity, files)
+        }
+
+    /** Fusion3DS: the log as a file, because the share sheet leads into no browser */
+    private val saveLog =
+        registerForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { to ->
+            to ?: return@registerForActivityResult
+            val context = requireContext().applicationContext
+            lifecycleScope.launch {
+                val result = withContext(Dispatchers.IO) { LogFiles.save(context, to) }
+                val text = when (result) {
+                    LogFiles.Result.SAVED -> R.string.save_log_done
+                    LogFiles.Result.NOTHING_THERE -> R.string.share_log_not_found
+                    LogFiles.Result.FAILED -> R.string.save_log_failed
+                }
+                Toast.makeText(context, text, Toast.LENGTH_LONG).show()
+            }
         }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -163,6 +184,21 @@ class HomeSettingsFragment : Fragment() {
                 R.string.share_log_description,
                 R.drawable.ic_share,
                 { shareLog() }
+            ),
+            HomeSetting(
+                R.string.save_log,
+                R.string.save_log_description,
+                R.drawable.ic_save,
+                {
+                    runCatching { saveLog.launch(LogFiles.NAME) }.onFailure {
+                        Log.warning("[HomeSettingsFragment] Saving the log: $it")
+                        Toast.makeText(
+                            requireContext(),
+                            R.string.save_log_failed,
+                            Toast.LENGTH_LONG
+                        ).show()
+                    }
+                }
             ),
             HomeSetting(
                 R.string.gpu_driver_manager,

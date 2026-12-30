@@ -9,6 +9,7 @@ add_executable(tests
     common/slot_vector.cpp
     core/arm/fastinterp_cache.cpp
     core/core_timing.cpp
+    core/file_sys/patch.cpp
     core/file_sys/path_parser.cpp
     core/file_sys/state_paths.cpp
     core/hle/kernel/hle_ipc.cpp
@@ -22,6 +23,7 @@ add_executable(tests
     fusion/exact_position.cpp
     fusion/game_runs.cpp
     fusion/import_folder.cpp
+    fusion/interpreted_share.cpp
     fusion/launcher_arrangement.cpp
     fusion/launcher_files.cpp
     fusion/mii.cpp

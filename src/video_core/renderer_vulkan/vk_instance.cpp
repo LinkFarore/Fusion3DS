@@ -684,9 +684,8 @@ void Instance::CreateAllocator() {
 }
 
 void Instance::CollectToolingInfo() {
-    if (!tooling_info) {
-        return;
-    }
+    // Fusion3DS: every log names the driver. Azahar did that only with VK_EXT_tooling_info, which
+    // many phones lack.
     const vk::StructureChain property_chain =
         physical_device
             .getProperties2<vk::PhysicalDeviceProperties2, vk::PhysicalDeviceDriverProperties>();
@@ -698,13 +697,16 @@ void Instance::CollectToolingInfo() {
 
     const std::string model_name{GetModelName()};
     const std::string driver_version = GetDriverVersionName();
-    const std::string driver_name = fmt::format("{} {}", vendor_name, driver_version);
+    const std::string driver_name =
+        fmt::format("{} {} ({})", vendor_name, driver_version, driver.driverInfo.data());
     const std::string api_version = GetReadableVersion(properties.apiVersion);
-    const std::string extensions = fmt::format("{}", fmt::join(available_extensions, ", "));
 
     LOG_INFO(Render_Vulkan, "VK_DRIVER: {}", driver_name);
     LOG_INFO(Render_Vulkan, "VK_DEVICE: {}", model_name);
     LOG_INFO(Render_Vulkan, "VK_VERSION: {}", api_version);
+    if (!tooling_info) {
+        return;
+    }
     const auto tools = physical_device.getToolPropertiesEXT();
     for (const vk::PhysicalDeviceToolProperties& tool : tools) {
         const std::string_view name = tool.name;

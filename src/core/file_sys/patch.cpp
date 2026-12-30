@@ -2,10 +2,10 @@
 // Licensed under GPLv2 or any later version
 // Refer to the misc/licenses/gplv2.txt file included.
 
+#include <algorithm>
 #include <array>
 #include <cstring>
 #include <optional>
-#include <string>
 #include <string_view>
 #include <type_traits>
 #include <boost/crc.hpp>
@@ -15,44 +15,49 @@
 namespace FileSys::Patch {
 
 Loader::ResultStatus ApplyIpsPatch(const std::vector<u8>& ips, std::vector<u8>& buffer) {
-    std::size_t cursor = 5;
-    std::size_t patch_length = ips.size() - 3;
-    std::string ips_header(ips.begin(), ips.begin() + 5);
+    constexpr std::string_view Header = "PATCH";
+    constexpr std::string_view Footer = "EOF";
+    const std::string_view text{reinterpret_cast<const char*>(ips.data()), ips.size()};
 
-    if (ips_header != "PATCH") {
-        LOG_INFO(Service_FS, "Attempted to load invalid IPS");
+    if (!text.starts_with(Header)) {
+        LOG_ERROR(Service_FS, "Attempted to load invalid IPS");
         return Loader::ResultStatus::ErrorPatches;
     }
 
-    while (cursor < patch_length) {
-        std::string eof_check(ips.begin() + cursor, ips.begin() + cursor + 3);
+    // Fusion3DS: a file that was cut off is an error. Azahar reads on behind its end.
+    std::size_t cursor = Header.size();
+    const auto is_left = [&](std::size_t size) { return ips.size() - cursor >= size; };
 
-        if (eof_check == "EOF")
-            break;
-
-        std::size_t offset = ips[cursor] << 16 | ips[cursor + 1] << 8 | ips[cursor + 2];
+    while (cursor != ips.size() && text.substr(cursor, Footer.size()) != Footer) {
+        if (!is_left(5)) {
+            LOG_ERROR(Service_FS, "The IPS file is cut off");
+            return Loader::ResultStatus::ErrorPatches;
+        }
+        const std::size_t offset = ips[cursor] << 16 | ips[cursor + 1] << 8 | ips[cursor + 2];
         std::size_t length = ips[cursor + 3] << 8 | ips[cursor + 4];
+        cursor += 5;
 
-        // check for an rle record
-        if (length == 0) {
-            length = ips[cursor + 5] << 8 | ips[cursor + 6];
-
-            if (buffer.size() < offset + length)
-                return Loader::ResultStatus::ErrorPatches;
-
-            for (u32 i = 0; i < length; ++i)
-                buffer[offset + i] = ips[cursor + 7];
-
-            cursor += 8;
-
-            continue;
+        // A record without a length repeats one byte
+        const bool is_repeated = length == 0;
+        if (!is_left(is_repeated ? 3 : length)) {
+            LOG_ERROR(Service_FS, "The IPS file is cut off");
+            return Loader::ResultStatus::ErrorPatches;
+        }
+        if (is_repeated) {
+            length = ips[cursor] << 8 | ips[cursor + 1];
+        }
+        if (buffer.size() < offset + length) {
+            LOG_ERROR(Service_FS, "The IPS file changes what lies behind the code");
+            return Loader::ResultStatus::ErrorPatches;
         }
 
-        if (buffer.size() < offset + length)
-            return Loader::ResultStatus::ErrorPatches;
-
-        std::memcpy(&buffer[offset], &ips[cursor + 5], length);
-        cursor += length + 5;
+        if (is_repeated) {
+            std::fill_n(buffer.begin() + offset, length, ips[cursor + 2]);
+            cursor += 3;
+        } else {
+            std::copy_n(ips.begin() + cursor, length, buffer.begin() + offset);
+            cursor += length;
+        }
     }
     return Loader::ResultStatus::Success;
 }
@@ -150,6 +155,11 @@ public:
         : m_source{source}, m_target{target}, m_patch{patch} {}
 
     Loader::ResultStatus Apply() {
+        if (m_patch.size() < MagicSize + FooterSize) {
+            LOG_ERROR(Service_FS, "The BPS file is cut off");
+            return Loader::ResultStatus::ErrorPatches;
+        }
+
         const auto magic = *m_patch.Read<std::array<char, MagicSize>>();
         if (std::string_view(magic.data(), magic.size()) != "BPS1") {
             LOG_ERROR(Service_FS, "Invalid BPS magic");
@@ -166,6 +176,10 @@ public:
 
         const std::size_t command_start_offset = m_patch.Tell();
         const std::size_t command_end_offset = m_patch.size() - FooterSize;
+        if (command_start_offset > command_end_offset) {
+            LOG_ERROR(Service_FS, "The BPS file is cut off");
+            return Loader::ResultStatus::ErrorPatches;
+        }
         m_patch.Seek(command_end_offset);
         const u32 source_crc32 = *m_patch.Read<u32>();
         const u32 target_crc32 = *m_patch.Read<u32>();
@@ -239,7 +253,9 @@ private:
         m_target_relative_offset += (data & 1 ? -1 : +1) * int(data >> 1);
         if (m_target.Tell() + length > m_target.size())
             return false;
-        if (m_target_relative_offset + length > m_target.size())
+        // An offset from before the beginning is a very large number
+        if (m_target_relative_offset > m_target.size() ||
+            m_target_relative_offset + length > m_target.size())
             return false;
         // Byte by byte copy.
         for (std::size_t i = 0; i < length; ++i)
@@ -260,13 +276,23 @@ private:
 Loader::ResultStatus ApplyBpsPatch(const std::vector<u8>& patch, std::vector<u8>& buffer) {
     Bps::Stream patch_stream{patch.data(), patch.size()};
 
+    /// More than all memory of a New 3DS. A damaged file can ask for 4 GiB.
+    constexpr Bps::Number MaxTargetSize = 256 * 1024 * 1024;
+
     // Move the offset past the file format marker (i.e. "BPS1")
     patch_stream.Seek(Bps::MagicSize);
 
-    const Bps::Number source_size = patch_stream.ReadNumber();
+    patch_stream.ReadNumber(); // The size of the source
     const Bps::Number target_size = patch_stream.ReadNumber();
 
-    if (target_size > source_size) {
+    // Fusion3DS: the buffer already ends with the game's empty memory, so there is mostly room for
+    // code that got longer. Azahar cut the buffer to the size of the code then, and the game got
+    // whatever lay behind it.
+    if (target_size > MaxTargetSize) {
+        LOG_ERROR(Service_FS, "A target of {} bytes is too large", target_size);
+        return Loader::ResultStatus::ErrorPatches;
+    }
+    if (target_size > buffer.size()) {
         LOG_INFO(Service_FS, "Resizing target to {}", target_size);
         buffer.resize(target_size);
     }

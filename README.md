@@ -56,7 +56,7 @@ inside your games before you update.
 ## Reporting a problem
 
 [Open a report](https://github.com/LinkFarore/Fusion3DS/issues/new/choose) and fill in the form. Please
-attach the log: Help > Open Log Folder on a computer, or Options > Share Log on Android.
+attach the log: Help > Open Log Folder on a computer, or Options > Save Log on Android.
 Please do not attach games, keys or system files.
 
 ## What works

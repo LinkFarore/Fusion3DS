@@ -5,8 +5,13 @@
 #include <algorithm>
 #include <cstring>
 #include <limits>
+#include "common/arch.h"
 #include "common/logging/log.h"
+#if CITRA_ARCH(x86_64) || CITRA_ARCH(arm64)
+#include "core/arm/dynarmic/arm_dynarmic.h"
+#endif
 #include "core/arm/dyncom/arm_dyncom.h"
+#include "core/arm/exclusive_monitor.h"
 #include "core/arm/fastinterp/fastinterp.h"
 #include "core/core.h"
 #include "core/core_timing.h"
@@ -216,8 +221,10 @@ struct ARM_Recomp::Callbacks {
 };
 
 ARM_Recomp::ARM_Recomp(Core::System& system_, Memory::MemorySystem& memory_, u32 id_,
-                       std::shared_ptr<Core::Timing::Timer> timer_)
+                       std::shared_ptr<Core::Timing::Timer> timer_,
+                       Core::ExclusiveMonitor* exclusive_monitor_)
     : ARM_Interface(id_, timer_), system(system_), memory(memory_),
+      exclusive_monitor(exclusive_monitor_),
       interpreter(
           std::make_unique<Core::FastInterp::ARM_FastInterp>(system_, memory_, id_, timer_)),
       single_step(std::make_unique<Core::ARM_DynCom>(system_, memory_, USER32MODE, id_, nullptr)),
@@ -287,15 +294,19 @@ void ARM_Recomp::Run() {
     halted = false;
     // Another core may have written to the reserved address since this one last ran.
     context.exclusive = 0;
+    if (on_jit) {
+        RunJit();
+        return;
+    }
     SelectLibrary();
     if (!library) {
         ThreadContext state;
         SaveContext(state);
         interpreter->LoadContext(state);
-        in_interpreter = true;
+        inner = interpreter.get();
         interpreter->Run();
         interpreter->SaveContext(state);
-        in_interpreter = false;
+        inner = nullptr;
         LoadContext(state);
         return;
     }
@@ -307,6 +318,41 @@ void ARM_Recomp::Run() {
             RunInterpreter();
         }
     }
+    ChooseProcessor();
+}
+
+void ARM_Recomp::ChooseProcessor() {
+#if CITRA_ARCH(x86_64) || CITRA_ARCH(arm64)
+    if (!exclusive_monitor ||
+        !interpreted_share.IsTooMuch(statistics.recompiled_ticks, statistics.interpreted_ticks)) {
+        return;
+    }
+    LOG_INFO(
+        Core_ARM11,
+        "Core {}: too much of what runs has no recompiled code, {} % so far. The JIT takes over",
+        GetID(),
+        statistics.interpreted_ticks * 100 /
+            (statistics.recompiled_ticks + statistics.interpreted_ticks));
+    jit = std::make_unique<Core::ARM_Dynarmic>(system, memory, GetID(), timer, *exclusive_monitor);
+    jit->SetPageTable(page_table);
+    on_jit = true;
+#endif
+}
+
+void ARM_Recomp::RunJit() {
+    ThreadContext state;
+    SaveContext(state);
+    jit->LoadContext(state);
+    jit->SetCP15Register(CP15_THREAD_URO, context.tls);
+    jit->SetCP15Register(CP15_THREAD_UPRW, thread_uprw);
+    const s64 before = timer->GetDowncount();
+    inner = jit.get();
+    jit->Run();
+    inner = nullptr;
+    statistics.jit_ticks += static_cast<u64>(std::max<s64>(before - timer->GetDowncount(), 0));
+    thread_uprw = jit->GetCP15Register(CP15_THREAD_UPRW);
+    jit->SaveContext(state);
+    LoadContext(state);
 }
 
 void ARM_Recomp::RunRecompiled(Code code) {
@@ -352,7 +398,7 @@ void ARM_Recomp::RunInterpreter() {
     ThreadContext state;
     SaveContext(state);
     interpreter->LoadContext(state);
-    in_interpreter = true;
+    inner = interpreter.get();
     bool running = true;
     while (running) {
         const s64 before = timer->GetDowncount();
@@ -365,7 +411,7 @@ void ARM_Recomp::RunInterpreter() {
     }
     missed_ticks[start] += statistics.interpreted_ticks - ticks_before;
     interpreter->SaveContext(state);
-    in_interpreter = false;
+    inner = nullptr;
     LoadContext(state);
 }
 
@@ -373,15 +419,18 @@ void ARM_Recomp::Step() {
     ThreadContext state;
     SaveContext(state);
     interpreter->LoadContext(state);
-    in_interpreter = true;
+    inner = interpreter.get();
     interpreter->Step();
     interpreter->SaveContext(state);
-    in_interpreter = false;
+    inner = nullptr;
     LoadContext(state);
 }
 
 void ARM_Recomp::ClearInstructionCache() {
     interpreter->ClearInstructionCache();
+    if (jit) {
+        jit->ClearInstructionCache();
+    }
     if (library) {
         library->RequestCheck();
     }
@@ -391,6 +440,9 @@ void ARM_Recomp::ClearInstructionCache() {
 
 void ARM_Recomp::InvalidateCacheRange(u32 start_address, std::size_t length) {
     interpreter->InvalidateCacheRange(start_address, length);
+    if (jit) {
+        jit->InvalidateCacheRange(start_address, length);
+    }
     ++context_epoch;
     // Every core is told, but they share the library.
     if (library && GetID() == 0) {
@@ -401,6 +453,9 @@ void ARM_Recomp::InvalidateCacheRange(u32 start_address, std::size_t length) {
 void ARM_Recomp::ClearExclusiveState() {
     context.exclusive = 0;
     interpreter->ClearExclusiveState();
+    if (jit) {
+        jit->ClearExclusiveState();
+    }
 }
 
 void ARM_Recomp::SetPageTable(const std::shared_ptr<Memory::PageTable>& page_table_) {
@@ -413,6 +468,10 @@ void ARM_Recomp::SetPageTable(const std::shared_ptr<Memory::PageTable>& page_tab
     // went on counting with the old one would never come to the end of a slice.
     interpreter->SetTimer(timer);
     interpreter->SetPageTable(page_table);
+    if (jit) {
+        jit->SetTimer(timer);
+        jit->SetPageTable(page_table);
+    }
     context.read_pages = context.write_pages =
         page_table ? page_table->GetPointerArray().data() : nullptr;
     library_selected = false;
@@ -425,8 +484,8 @@ std::shared_ptr<Memory::PageTable> ARM_Recomp::GetPageTable() const {
 
 void ARM_Recomp::SetPC(u32 addr) {
     ++context_epoch;
-    if (in_interpreter) {
-        interpreter->SetPC(addr);
+    if (inner) {
+        inner->SetPC(addr);
         return;
     }
     context.thumb = addr & 1;
@@ -434,16 +493,16 @@ void ARM_Recomp::SetPC(u32 addr) {
 }
 
 u32 ARM_Recomp::GetPC() const {
-    return in_interpreter ? interpreter->GetPC() : context.r[15];
+    return inner ? inner->GetPC() : context.r[15];
 }
 
 u32 ARM_Recomp::GetReg(int index) const {
-    return in_interpreter ? interpreter->GetReg(index) : context.r[index];
+    return inner ? inner->GetReg(index) : context.r[index];
 }
 
 void ARM_Recomp::SetReg(int index, u32 value) {
-    if (in_interpreter) {
-        interpreter->SetReg(index, value);
+    if (inner) {
+        inner->SetReg(index, value);
     } else {
         context.r[index] = value;
     }
@@ -451,20 +510,20 @@ void ARM_Recomp::SetReg(int index, u32 value) {
 
 // The ARM11 has 32 single registers. The interface has room for 64.
 u32 ARM_Recomp::GetVFPReg(int index) const {
-    return in_interpreter ? interpreter->GetVFPReg(index) : vfp[index];
+    return inner ? inner->GetVFPReg(index) : vfp[index];
 }
 
 void ARM_Recomp::SetVFPReg(int index, u32 value) {
-    if (in_interpreter) {
-        interpreter->SetVFPReg(index, value);
+    if (inner) {
+        inner->SetVFPReg(index, value);
     } else {
         vfp[index] = value;
     }
 }
 
 u32 ARM_Recomp::GetVFPSystemReg(VFPSystemRegister reg) const {
-    if (in_interpreter) {
-        return interpreter->GetVFPSystemReg(reg);
+    if (inner) {
+        return inner->GetVFPSystemReg(reg);
     }
     switch (reg) {
     case VFP_FPSCR:
@@ -477,8 +536,8 @@ u32 ARM_Recomp::GetVFPSystemReg(VFPSystemRegister reg) const {
 }
 
 void ARM_Recomp::SetVFPSystemReg(VFPSystemRegister reg, u32 value) {
-    if (in_interpreter) {
-        interpreter->SetVFPSystemReg(reg, value);
+    if (inner) {
+        inner->SetVFPSystemReg(reg, value);
         return;
     }
     switch (reg) {
@@ -494,12 +553,12 @@ void ARM_Recomp::SetVFPSystemReg(VFPSystemRegister reg, u32 value) {
 }
 
 u32 ARM_Recomp::GetCPSR() const {
-    return in_interpreter ? interpreter->GetCPSR() : PackCpsr(context, cpsr_other);
+    return inner ? inner->GetCPSR() : PackCpsr(context, cpsr_other);
 }
 
 void ARM_Recomp::SetCPSR(u32 cpsr) {
-    if (in_interpreter) {
-        interpreter->SetCPSR(cpsr);
+    if (inner) {
+        inner->SetCPSR(cpsr);
         return;
     }
     UnpackCpsr(context, cpsr_other, cpsr);
@@ -508,7 +567,7 @@ void ARM_Recomp::SetCPSR(u32 cpsr) {
 u32 ARM_Recomp::GetCP15Register(CP15Register reg) const {
     switch (reg) {
     case CP15_THREAD_UPRW:
-        return in_interpreter ? interpreter->GetCP15Register(reg) : thread_uprw;
+        return inner ? inner->GetCP15Register(reg) : thread_uprw;
     case CP15_THREAD_URO:
         return context.tls;
     default:
@@ -518,6 +577,9 @@ u32 ARM_Recomp::GetCP15Register(CP15Register reg) const {
 
 void ARM_Recomp::SetCP15Register(CP15Register reg, u32 value) {
     interpreter->SetCP15Register(reg, value);
+    if (jit) {
+        jit->SetCP15Register(reg, value);
+    }
     switch (reg) {
     case CP15_THREAD_UPRW:
         thread_uprw = value;
@@ -531,8 +593,8 @@ void ARM_Recomp::SetCP15Register(CP15Register reg, u32 value) {
 }
 
 void ARM_Recomp::SaveContext(ThreadContext& ctx) {
-    if (in_interpreter) {
-        interpreter->SaveContext(ctx);
+    if (inner) {
+        inner->SaveContext(ctx);
         return;
     }
     std::copy_n(context.r, 16, ctx.cpu_registers.begin());
@@ -544,8 +606,8 @@ void ARM_Recomp::SaveContext(ThreadContext& ctx) {
 
 void ARM_Recomp::LoadContext(const ThreadContext& ctx) {
     ++context_epoch;
-    if (in_interpreter) {
-        interpreter->LoadContext(ctx);
+    if (inner) {
+        inner->LoadContext(ctx);
         return;
     }
     std::copy_n(ctx.cpu_registers.begin(), 16, context.r);
@@ -558,10 +620,24 @@ void ARM_Recomp::LoadContext(const ThreadContext& ctx) {
 void ARM_Recomp::PrepareReschedule() {
     halted = true;
     interpreter->PrepareReschedule();
+    if (jit) {
+        jit->PrepareReschedule();
+    }
+}
+
+/// Most of a game runs on the first core. nullptr if the game does without recompiled code.
+static const ARM_Recomp* FirstCore(const Core::System& system) {
+    return system.IsPoweredOn() ? dynamic_cast<const ARM_Recomp*>(&system.GetCore(0)) : nullptr;
 }
 
 bool IsRunning(const Core::System& system) {
-    return system.IsPoweredOn() && dynamic_cast<const ARM_Recomp*>(&system.GetCore(0)) != nullptr;
+    const auto* core = FirstCore(system);
+    return core && !core->IsOnJit();
+}
+
+bool HasJitTakenOver(const Core::System& system) {
+    const auto* core = FirstCore(system);
+    return core && core->IsOnJit();
 }
 
 } // namespace Fusion::Recomp

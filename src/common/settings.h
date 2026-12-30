@@ -788,6 +788,10 @@ float Volume();
 
 void LogSettings();
 
+/// Fusion3DS: what is set in a way that costs speed, for the log. Empty with the settings that
+/// everybody starts with.
+std::vector<std::string> GetSlowSettings();
+
 /// Fusion3DS: a game that records or plays a movie has to go the same way each time. Set before it
 /// starts. What it asks for in the background then takes the time that the console would need, not
 /// that of this computer, whatever the settings say.

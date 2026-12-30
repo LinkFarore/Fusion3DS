@@ -60,5 +60,5 @@ body:
       label: Log and pictures
       description: >
         Drag the log into this field right after the problem, because each start replaces it.
-        On a computer it is under Help > Open Log Folder, on Android under Options > Share Log.
+        On a computer it is under Help > Open Log Folder, on Android under Options > Save Log.
         Reports are public and the log can hold folder names from your device, so look through it first.

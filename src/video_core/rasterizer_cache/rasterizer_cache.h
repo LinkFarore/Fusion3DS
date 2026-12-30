@@ -46,6 +46,9 @@ RasterizerCache<T>::RasterizerCache(Memory::MemorySystem& memory_,
       use_custom_textures{Settings::values.custom_textures.GetValue()} {
     using TextureConfig = Pica::TexturingRegs::TextureConfig;
 
+    // Fusion3DS: the setting can also say "like the window"
+    LOG_INFO(HW_GPU, "Pictures are drawn at {}x", resolution_scale_factor);
+
     // Create null handles for all cached resources
     void(slot_surfaces.insert(runtime, SurfaceParams{
                                            .width = 1,
@@ -123,6 +126,9 @@ bool RasterizerCache<T>::TickFrame() {
     const bool use_custom_texture_changed =
         Settings::values.custom_textures.GetValue() != use_custom_textures;
 
+    if (resolution_scale_changed) {
+        LOG_INFO(HW_GPU, "Pictures are drawn at {}x", scale_factor);
+    }
     if (resolution_scale_changed || use_custom_texture_changed || sample_count_changed) {
         resolution_scale_factor = scale_factor;
         sample_count = renderer.GetSampleCount();
