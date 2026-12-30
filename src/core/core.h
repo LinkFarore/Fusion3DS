@@ -73,6 +73,10 @@ namespace Loader {
 class AppLoader;
 }
 
+namespace Fusion::Recomp {
+class ChangeOver;
+}
+
 namespace Core {
 
 class ARM_Interface;
@@ -438,6 +442,11 @@ public:
 
     void RegisterAppLoaderEarly(std::unique_ptr<Loader::AppLoader>& loader);
 
+    /// Fusion3DS: This title was recompiled just now. If it is running it changes over to that code
+    /// as soon as it is loaded, and goes on without a stop. May be called from any thread.
+    /// @returns Whether it is running and can change over.
+    bool UseNewRecompiledCode(u64 new_title_id);
+
     void InsertCartridge(const std::string& path);
 
     void EjectCartridge();
@@ -592,6 +601,13 @@ private:
     std::string m_chainloadpath;
     std::optional<u8> m_mem_mode;
     u64 title_id;
+
+    /// Fusion3DS: see UseNewRecompiledCode
+    void ChangeOverIfReady();
+    bool CanChangeOver(u64 new_title_id);
+    static constexpr u64 NoTitle = ~0ULL; ///< Homebrew has the ID 0
+    std::atomic<u64> newly_recompiled_title{NoTitle};
+    std::unique_ptr<Fusion::Recomp::ChangeOver> change_over;
 
     std::mutex signal_mutex;
     Signal current_signal;

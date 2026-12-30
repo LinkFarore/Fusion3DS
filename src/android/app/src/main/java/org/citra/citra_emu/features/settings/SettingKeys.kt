@@ -62,6 +62,7 @@ object SettingKeys {
     external fun large_screen_proportion(): String
     external fun screen_gap(): String
     external fun small_screen_position(): String
+    external fun small_screen_place(): String
     external fun custom_top_x(): String
     external fun custom_top_y(): String
     external fun custom_top_width(): String
@@ -148,6 +149,7 @@ object SettingKeys {
     external fun network_token(): String
     external fun check_for_update_on_start(): String
     external fun update_check_channel(): String
+    external fun recompile_new_games(): String
 
     // Android
     external fun expand_to_cutout_area(): String

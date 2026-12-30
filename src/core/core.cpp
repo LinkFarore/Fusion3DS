@@ -26,6 +26,7 @@
 #ifdef HAVE_FASTINTERP
 #include "core/arm/fastinterp/fastinterp.h"
 #include "fusion/cpu/arm_recomp.h"
+#include "fusion/cpu/change_over.h"
 #include "fusion/cpu/recomp_store.h"
 #endif
 #include "core/cheats/cheats.h"
@@ -248,6 +249,8 @@ System::ResultStatus System::RunLoop(bool tight_loop) {
         status_details = "The game is still reading or writing files. Try again in a moment.";
         return ResultStatus::ErrorSavestate;
     }
+
+    ChangeOverIfReady();
 
     // All cores should have executed the same amount of ticks. If this is not the case an event was
     // scheduled with a cycles_into_future smaller then the current downcount.
@@ -650,6 +653,8 @@ System::ResultStatus System::Init(Frontend::EmuWindow& emu_window,
         movie.GetOverrideInitTime());
 
     exclusive_monitor = MakeExclusiveMonitor(*memory, num_cores);
+    // What was recompiled up to now is found by this start itself
+    newly_recompiled_title = NoTitle;
     cpu_cores.reserve(num_cores);
 #ifdef HAVE_FASTINTERP
     // Fusion3DS: run the title's recompiled code when there is any
@@ -866,6 +871,8 @@ void System::Shutdown(bool is_deserializing) {
         video_dumper->StopDumping();
     }
 
+    change_over.reset();
+
     gpu.reset();
     if (!is_deserializing) {
         lle_modules.clear();
@@ -1001,6 +1008,58 @@ void System::InsertCartridge(const std::string& path) {
 
 void System::EjectCartridge() {
     inserted_cartridge.clear();
+}
+
+bool System::UseNewRecompiledCode(u64 new_title_id) {
+    newly_recompiled_title = new_title_id;
+    const auto powered_on = KeepPoweredOn();
+    return powered_on && CanChangeOver(new_title_id);
+}
+
+bool System::CanChangeOver(u64 new_title_id) {
+#ifdef HAVE_FASTINTERP
+#ifdef ENABLE_GDBSTUB
+    if (GDBStub::IsServerEnabled()) {
+        return false;
+    }
+#endif
+    // A game that has recompiled code already keeps it until its next start. A movie needs the same
+    // clock from its beginning to its end.
+    return new_title_id == title_id && !Fusion::Recomp::IsRunning(*this) &&
+           !Fusion::Recomp::HasJitTakenOver(*this) && movie.GetPlayMode() == Movie::PlayMode::None;
+#else
+    return false;
+#endif
+}
+
+void System::ChangeOverIfReady() {
+#ifdef HAVE_FASTINTERP
+    if (newly_recompiled_title != NoTitle) {
+        if (const u64 new_title_id = newly_recompiled_title.exchange(NoTitle);
+            CanChangeOver(new_title_id)) {
+            change_over = std::make_unique<Fusion::Recomp::ChangeOver>(new_title_id, m_filepath);
+        }
+    }
+    const auto fits = change_over ? change_over->TakeResult() : std::nullopt;
+    if (!fits) {
+        return;
+    }
+    if (!*fits) {
+        // To make it again would bring the same
+        Fusion::Recomp::LeaveToPlayer(title_id);
+        return;
+    }
+    // The window may just be asking what runs the game
+    std::scoped_lock lock{power_mutex};
+    // The old ones are needed until the kernel has the new ones
+    const auto old_cores =
+        std::exchange(cpu_cores, Fusion::Recomp::MakeSuccessors(cpu_cores, *this, *memory, *timing,
+                                                                exclusive_monitor.get()));
+    kernel->SetCPUs(cpu_cores);
+    running_core = cpu_cores[running_core->GetID()].get();
+    kernel->SetRunningCPU(running_core);
+    LOG_INFO(Core_ARM11, "The game changed over to its recompiled code");
+#endif
 }
 
 bool System::IsInitialSetup() {

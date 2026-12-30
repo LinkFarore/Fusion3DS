@@ -18,6 +18,12 @@ namespace Fusion::News {
 namespace {
 
 constexpr Entry Entries_0_4[]{
+    {QT_TRANSLATE_NOOP("WhatsNew", "Play now, faster in a moment"),
+     QT_TRANSLATE_NOOP("WhatsNew", "Fusion3DS can recompile a new game while you play it. The game starts right away, and changes over to its own code for this computer as soon as that is ready, without a stop. Fusion3DS asks you once, with the next new game. Later you find it under Emulation > Configure... > General."),
+     nullptr, Target::None},
+    {QT_TRANSLATE_NOOP("WhatsNew", "Put the small screen anywhere"),
+     QT_TRANSLATE_NOOP("WhatsNew", "Choose View > Screen Layout > Overlay, and the lower screen lies on top of the upper one. Now you can drag it anywhere with the mouse and pull its corners to change its size. At the left or right edge of the window, it goes beside the picture. Right-click its bar for more. Every game remembers its own place."),
+     nullptr, Target::None},
     {QT_TRANSLATE_NOOP("WhatsNew", "Miis have faces"),
      QT_TRANSLATE_NOOP("WhatsNew", "Without the system files of a 3DS, every Mii had a \"no entry\" sign for a face. Now Miis have faces, which we drew ourselves. When a game asks for a Mii, you see all of them and pick one. Do you have the file CFL_Res.dat from your own 3DS? Then you can use the original faces, under File > Mii Faces..."),
      nullptr, Target::MiiFaces},

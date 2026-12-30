@@ -18,6 +18,10 @@ namespace Core {
 class System;
 }
 
+namespace Frontend {
+class EmuWindow;
+}
+
 /// Draws a made-up picture through the real renderers, without a game and without a window on a
 /// screen, and gives back what they drew. The console runs a few words of code of our own that
 /// only wait, or it plays a program that is given to it. Needs a driver for Vulkan or OpenGL, which
@@ -114,7 +118,9 @@ public:
 
     /// Gives the window this size and the layout that the settings ask for.
     void Resize(u32 width, u32 height);
-    [[nodiscard]] const Layout::FramebufferLayout& WindowLayout() const;
+    [[nodiscard]] Layout::FramebufferLayout WindowLayout() const;
+    /// For what players do with the mouse in the window
+    [[nodiscard]] Frontend::EmuWindow& EmuWindow();
     /// Shows a cross where the stylus points, or none.
     void SetCursor(bool visible, float x = 0.0f, float y = 0.0f);
 

@@ -37,6 +37,7 @@
 #include "fusion/news/entries.h"
 #include "fusion/presets/presets.h"
 #include "fusion/presets/slow_game.h"
+#include "fusion/screens/small_screen.h"
 #include "fusion/standalone/standalone.h"
 #include "video_core/rasterizer_interface.h"
 
@@ -176,6 +177,8 @@ public:
     GameList* game_list = nullptr;
     std::unique_ptr<PlayTime::PlayTimeManager> play_time_manager;
     RecompileDialog* recompile_dialog = nullptr;
+    QPushButton* recompile_button = nullptr;          ///< In the status bar while one works
+    bool starts_with_game = false;                    ///< The program was started with a game
     QPointer<ScreenLooks::Window> screen_look_window; ///< Only while a game runs
     QPointer<SunWindow::Window> sun_window;           ///< The same
 #ifdef ENABLE_DISCORD_RPC
@@ -338,6 +341,8 @@ private slots:
     void OnScreenLook();
     void OnNextScreenLook();
     void OnSunShadows();
+    void OnSmallScreenMoved(const Fusion::SmallScreen::Place& place);
+    void OnSmallScreenMenu(const QPoint& position);
     void OnMenuLoadFile();
     void OnMenuSetUpSystemFiles();
     void OnMenuBringOver();
@@ -443,6 +448,9 @@ private:
     /// Like game_config_name, but for the program that runs now. The one that the player has
     /// started can have started another one.
     std::string RunningConfigName() const;
+    /// Puts the small screen of the Overlay layout there, in this game or in all of them, and
+    /// writes it into the settings.
+    void KeepSmallScreenPlace(const Fusion::SmallScreen::Place& place, bool only_this_game);
     /// Shows something that has to be over before a game starts, and then starts the game that was
     /// chosen meanwhile.
     void HoldGames(const std::function<void()>& show);
@@ -455,6 +463,11 @@ private:
     void ShowPauseMenu();
     /// Whether something waits for the player, or is going to. Then nothing else may open.
     bool IsAsking() const;
+    RecompileDialog& GetRecompileDialog();
+    /// Once, before the first game that could be recompiled while it is played
+    void AskAboutRecompiling(u64 title_id);
+    /// Recompiles the game that has just started, if the player wants that and it is a new one.
+    void RecompileNewGame();
     /// What opens by itself when the program starts without a game
     void ShowStartPages();
     /// Tells that a folder for saves is not there, if it is so.

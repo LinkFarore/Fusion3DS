@@ -1305,6 +1305,15 @@
     <string name="recompile_stop">Stop</string>
     <string name="recompile_start">Start</string>
     <string name="recompile_done">%1$s has been recompiled.</string>
+    <string name="recompile_done_playing">%1$s has been recompiled. It now changes over to its new code, and you can go on playing.</string>
+    <string name="recompile_new_games">Recompile New Games</string>
+    <string name="recompile_new_games_description">A game that you play for the first time starts right away. Fusion3DS recompiles it in the background, and the game changes over to its new code as soon as that is ready.</string>
+    <string name="recompile_new_games_ask">Ask Once</string>
+    <string name="recompile_new_games_yes">Yes</string>
+    <string name="recompile_new_games_no">No</string>
+    <string name="recompile_new_games_title">Play Now, Faster in a Moment</string>
+    <string name="recompile_new_games_question">Fusion3DS can recompile a new game while you play it. The game starts right away, and changes over to its own code for this device as soon as that is ready. That happens only the first time. Until then, the game can be slower and the device uses more power.\n\nShould Fusion3DS do that for every new game? You can change this later in the settings, under General.</string>
+    <string name="recompile_new_games_not_saved">This choice could not be saved. Fusion3DS asks again the next time.</string>
     <string name="recompile_failed">%1$s could not be recompiled. %2$s</string>
     <string name="recompile_ended">Android ended the recompiler, memory may have run out (code %1$d). Close other apps and try again.</string>
     <string name="recompile_no_space">There is not enough free storage. Recompiling needs 2 GB for a while.</string>

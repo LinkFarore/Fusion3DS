@@ -52,7 +52,16 @@ Refusal WhyRefused(u64 title_id);
 /// Where a title's library is, whether there is one or not.
 std::string LibraryPath(u64 title_id);
 
-/// Deletes a title's library. Returns false when it is still there, because a game runs on it.
+/// Whether to recompile a title without being asked for this one, when the player wants that for
+/// new games: an application that has no library, or one that does not fit any more.
+bool CanBeMadeByItself(u64 title_id);
+
+/// From now on a title is only recompiled when the player asks for it, because that did not work or
+/// because the player stopped it. A new library ends that.
+void LeaveToPlayer(u64 title_id);
+
+/// Deletes a title's library, and leaves it to the player to make it again. Returns false when it
+/// is still there, because a game runs on it.
 bool DeleteLibrary(u64 title_id);
 
 /// Whether to run a title on its library: it is there, and it was made from the code that is about

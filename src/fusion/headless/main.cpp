@@ -31,6 +31,7 @@
 #include "core/frontend/image_interface.h"
 #include "core/hle/kernel/kernel.h"
 #include "core/hle/service/service.h"
+#include "core/loader/loader.h"
 #include "core/perf_stats.h"
 #include "fusion/cpu/recomp_store.h"
 #include "fusion/gfx/scene.h"
@@ -67,6 +68,7 @@ struct Options {
     u64 hash_every = 60;
     bool old_3ds = false;
     u64 state_at = 0;
+    u64 change_at = 0;
     bool no_drawing = false;
     std::set<u64> between;
 };
@@ -86,6 +88,7 @@ constexpr const char* Usage =
     "  --old-3ds                          emulate an original 3DS\n"
     "  --state-at <n>                     save a state then, and at the end load it and play the\n"
     "                                     same refreshes again\n"
+    "  --change-at <n>                    with --cpu jit, change over to recompiled code then\n"
     "  --between <n>[,<n>...]             write three pictures in a row from then on, and one made "
     "up\n"
     "                                     from the first and the last, to compare with the second\n"
@@ -129,6 +132,8 @@ bool ParseOptions(int argc, char** argv, Options& options) {
             }
         } else if (name == "--state-at") {
             options.state_at = std::strtoull(value.c_str(), nullptr, 10);
+        } else if (name == "--change-at") {
+            options.change_at = std::strtoull(value.c_str(), nullptr, 10);
         } else if (name == "--hash-every") {
             options.hash_every = std::strtoull(value.c_str(), nullptr, 10);
         } else if (name == "--picture-at") {
@@ -431,6 +436,12 @@ int main(int argc, char** argv) {
                 !(between && between->NeedsDrawing(frame));
         }
         Fusion::Headless::ScriptedInput::SetFrame(frame);
+        if (options.change_at != 0 && frame == options.change_at) {
+            Fusion::Recomp::SetEnabled(true);
+            u64 title_id{};
+            system.GetAppLoader().ReadProgramId(title_id);
+            system.UseNewRecompiledCode(title_id);
+        }
         if (options.between.contains(frame)) {
             between->Start(frame);
         }

@@ -690,5 +690,15 @@
         <item>0</item>
         <item>1</item>
     </integer-array>
+    <string-array name="recompileNewGames">
+        <item>@string/recompile_new_games_ask</item>
+        <item>@string/recompile_new_games_yes</item>
+        <item>@string/recompile_new_games_no</item>
+    </string-array>
+    <integer-array name="recompileNewGamesValues">
+        <item>0</item>
+        <item>1</item>
+        <item>2</item>
+    </integer-array>
 
 </resources>

@@ -25,7 +25,7 @@ namespace Core {
 class ARM_Interface : NonCopyable {
 public:
     explicit ARM_Interface(u32 id, std::shared_ptr<Core::Timing::Timer> timer)
-        : timer(timer), id(id) {};
+        : timer(timer), id(id){};
     virtual ~ARM_Interface() {}
 
     struct ThreadContext {
@@ -204,6 +204,17 @@ public:
     /// Fusion3DS: for a core that runs a part of another core's work.
     void SetTimer(std::shared_ptr<Core::Timing::Timer> timer_) {
         timer = std::move(timer_);
+    }
+
+    /// Fusion3DS: goes on exactly where another core stopped, as from a save state.
+    void ContinueFrom(ARM_Interface& other) {
+        SetPageTable(other.GetPageTable());
+        ThreadContext context;
+        other.SaveContext(context);
+        LoadContext(context);
+        for (const CP15Register reg : {CP15_THREAD_UPRW, CP15_THREAD_URO}) {
+            SetCP15Register(reg, other.GetCP15Register(reg));
+        }
     }
 
     u32 GetID() const {

@@ -91,6 +91,9 @@ void ConfigureGeneral::SetConfiguration() {
         ui->toggle_background_mute->setChecked(
             UISettings::values.mute_when_in_background.GetValue());
         ui->toggle_hide_mouse->setChecked(UISettings::values.hide_mouse.GetValue());
+        ui->toggle_recompile_new_games->setChecked(
+            UISettings::values.recompile_new_games.GetValue() ==
+            UISettings::RecompileNewGames::Yes);
 #ifdef ENABLE_QT_UPDATE_CHECKER
         ui->toggle_update_checker->setChecked(
             UISettings::values.check_for_update_on_start.GetValue());
@@ -179,6 +182,13 @@ void ConfigureGeneral::ApplyConfiguration() {
         UISettings::values.pause_when_in_background = ui->toggle_background_pause->isChecked();
         UISettings::values.mute_when_in_background = ui->toggle_background_mute->isChecked();
         UISettings::values.hide_mouse = ui->toggle_hide_mouse->isChecked();
+        // Whoever has not been asked yet and leaves this off still is
+        if (ui->toggle_recompile_new_games->isChecked()) {
+            UISettings::values.recompile_new_games = UISettings::RecompileNewGames::Yes;
+        } else if (UISettings::values.recompile_new_games.GetValue() ==
+                   UISettings::RecompileNewGames::Yes) {
+            UISettings::values.recompile_new_games = UISettings::RecompileNewGames::No;
+        }
 #ifdef ENABLE_QT_UPDATE_CHECKER
         UISettings::values.check_for_update_on_start = ui->toggle_update_checker->isChecked();
         UISettings::values.update_check_channel = ui->update_channel_combobox->currentIndex();

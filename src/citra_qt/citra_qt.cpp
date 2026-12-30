@@ -577,6 +577,7 @@ GMainWindow::GMainWindow(Core::System& system_, std::optional<Fusion::Standalone
     physical_devices = QtConcurrent::run(GetVulkanPhysicalDevices);
 #endif
 
+    starts_with_game = !game_path.isEmpty();
     if (only_game) {
         ui->action_Load_File->setEnabled(false); // Its keys would start another game
         holds_games = true;                      // Until Begin()
@@ -703,6 +704,15 @@ void GMainWindow::InitializeWidgets() {
 
     statusBar()->insertPermanentWidget(0, graphics_api_button);
 
+    recompile_button = new QPushButton();
+    recompile_button->setObjectName(QStringLiteral("GraphicsAPIStatusBarButton"));
+    recompile_button->setFocusPolicy(Qt::NoFocus);
+    recompile_button->setToolTip(tr("A game is being recompiled. Click to see more, or to stop."));
+    recompile_button->setVisible(false);
+    connect(recompile_button, &QPushButton::clicked, this,
+            [this] { Popups::Show(recompile_dialog); });
+    statusBar()->insertPermanentWidget(1, recompile_button);
+
     volume_popup = new QWidget(this);
     volume_popup->setWindowFlags(Qt::FramelessWindowHint | Qt::NoDropShadowWindowHint | Qt::Popup);
     volume_popup->setLayout(new QVBoxLayout());
@@ -776,6 +786,7 @@ void GMainWindow::InitializeWidgets() {
     actionGroup_SmallPositions->addAction(ui->action_Small_Screen_BottomLeft);
     actionGroup_SmallPositions->addAction(ui->action_Small_Screen_Above);
     actionGroup_SmallPositions->addAction(ui->action_Small_Screen_Below);
+    actionGroup_SmallPositions->addAction(ui->action_Small_Screen_Dragged);
 }
 
 void GMainWindow::InitializeDebugWidgets() {
@@ -993,7 +1004,8 @@ void GMainWindow::InitializeHotkeys() {
     connect_shortcut(QStringLiteral("Toggle Overlay Screen"), [&] {
         if (Settings::values.layout_option.GetValue() == Settings::LayoutOption::Overlay) {
             Settings::values.hide_overlay = !Settings::values.hide_overlay.GetValue();
-            system.ApplySettings();
+            // Only the picture changes, so that nothing has to be made anew
+            render_window->OnFramebufferSizeChanged();
         }
     });
     connect_shortcut(QStringLiteral("Exit Fullscreen"), [&] {
@@ -1316,6 +1328,10 @@ void GMainWindow::ConnectWidgetEvents() {
             &GRenderWindow::OnEmulationStarting);
     connect(this, &GMainWindow::EmulationStopping, render_window,
             &GRenderWindow::OnEmulationStopping);
+    connect(render_window, &GRenderWindow::SmallScreenMoved, this,
+            &GMainWindow::OnSmallScreenMoved);
+    connect(render_window, &GRenderWindow::SmallScreenMenuRequested, this,
+            &GMainWindow::OnSmallScreenMenu);
     connect(this, &GMainWindow::EmulationStarting, secondary_window,
             &GRenderWindow::OnEmulationStarting);
     connect(this, &GMainWindow::EmulationStopping, secondary_window,
@@ -1821,6 +1837,7 @@ void GMainWindow::BootGame(const QString& filename) {
     // of the game before would stay
     game_config_name.clear();
     Settings::values.screen_look.SetGlobal(true);
+    Settings::values.small_screen_place.SetGlobal(true);
     Settings::values.sun_shadows.SetGlobal(true);
     Settings::values.sun_direction.SetGlobal(true);
     Settings::values.sun_height.SetGlobal(true);
@@ -1838,6 +1855,9 @@ void GMainWindow::BootGame(const QString& filename) {
         LOG_INFO(Frontend, "Loading per application config file for title {}", config_file_name);
         QtConfig per_game_config(config_file_name, QtConfig::ConfigType::PerGameConfig);
         game_config_name = config_file_name;
+        if (!is_artic) {
+            AskAboutRecompiling(title_id);
+        }
     }
 
     // Artic Server cannot accept a client multiple times, so multiple loaders are not
@@ -1958,6 +1978,10 @@ void GMainWindow::BootGame(const QString& filename) {
 
     slow_game = Fusion::Presets::SlowGame{};
     emulation_running = true;
+    if (recompile_dialog) {
+        recompile_dialog->SetGameRunning(true);
+    }
+    RecompileNewGame();
     Popups::SetGameRunning(true);
     game_list->SetHomeRunning(true);
     UpdateHomeChrome();
@@ -2082,6 +2106,9 @@ void GMainWindow::ShutdownGame() {
     notification_led->setColor(QColor(0, 0, 0));
 
     emulation_running = false;
+    if (recompile_dialog) {
+        recompile_dialog->SetGameRunning(false);
+    }
     // Not every end of a game goes through OnStopGame, and the next one starts at normal speed
     filter->ReleaseHeldHotkeys();
     SetTurboEnabled(false);
@@ -2824,12 +2851,7 @@ void GMainWindow::OnGameListDumpRomFS(QString game_path, u64 program_id) {
 
 void GMainWindow::OnGameListRecompile(const QString& game_path, const QString& name,
                                       u64 program_id) {
-    if (!recompile_dialog) {
-        recompile_dialog = new RecompileDialog(this);
-        connect(recompile_dialog, &RecompileDialog::Recompiled, game_list,
-                &GameList::RefreshHomeScreen);
-    }
-    recompile_dialog->Start(game_path, name, program_id);
+    GetRecompileDialog().Start(game_path, name, program_id);
 }
 
 #ifdef ENABLE_FUSION_EXPORT
@@ -3855,6 +3877,13 @@ void GMainWindow::ChangeSmallScreenPosition() {
     }
 
     Settings::values.small_screen_position = new_position;
+    if (Settings::values.layout_option.GetValue() == Settings::LayoutOption::Overlay) {
+        auto place = Layout::SmallScreenPlace();
+        if (place.kind != Fusion::SmallScreen::Place::Kind::Usual) {
+            place.kind = Fusion::SmallScreen::Place::Kind::Usual;
+            KeepSmallScreenPlace(place, !Settings::values.small_screen_place.UsingGlobal());
+        }
+    }
     SyncMenuUISettings();
     system.ApplySettings();
     UpdateSecondaryWindowVisibility();
@@ -5685,6 +5714,81 @@ void GMainWindow::OnSunShadows() {
     Popups::ShowBeside(sun_window);
 }
 
+void GMainWindow::KeepSmallScreenPlace(const Fusion::SmallScreen::Place& place,
+                                       bool only_this_game) {
+    auto& setting = Settings::values.small_screen_place;
+    const std::string text = Fusion::SmallScreen::ToText(place);
+    const std::string game = emulation_running ? RunningConfigName() : std::string{};
+    const bool had_own = !setting.UsingGlobal();
+    // A game without settings of its own keeps it until it ends
+    setting.SetGlobal(!only_this_game || text == setting.GetValue(true));
+    setting.SetValue(text);
+    render_window->OnFramebufferSizeChanged();
+    SyncMenuUISettings();
+
+    const bool writes_game = !game.empty() && (only_this_game || had_own);
+    const bool game_is_written = !writes_game || QtConfig::SaveSmallScreenPlaceOfGame(game);
+    const bool is_written = only_this_game || config->SaveSmallScreenPlace();
+    if (!game_is_written || !is_written) {
+        QTimer::singleShot(0, this, [this] {
+            Popups::Warning(this, tr("Small screen"),
+                            tr("The place of the small screen could not be written to the "
+                               "settings. Look for a full disk or a folder that cannot be written "
+                               "to."));
+        });
+    }
+}
+
+void GMainWindow::OnSmallScreenMoved(const Fusion::SmallScreen::Place& place) {
+    KeepSmallScreenPlace(place, true);
+}
+
+void GMainWindow::OnSmallScreenMenu(const QPoint& position) {
+    using Fusion::SmallScreen::Place;
+    const Place now = Layout::SmallScreenPlace();
+    QMenu menu(this);
+
+    const auto add_place = [&](const QString& name, Place::Kind kind) {
+        QAction* const action = menu.addAction(name);
+        action->setCheckable(true);
+        action->setChecked(now.kind == kind);
+        connect(action, &QAction::triggered, this, [this, kind] {
+            KeepSmallScreenPlace(render_window->SmallScreenPlaceFor(kind), true);
+        });
+    };
+    if (Settings::values.upright_screen.GetValue()) {
+        add_place(tr("Above the Picture"), Place::Kind::Right);
+        add_place(tr("Below the Picture"), Place::Kind::Left);
+    } else {
+        add_place(tr("Left of the Picture"), Place::Kind::Left);
+        add_place(tr("Right of the Picture"), Place::Kind::Right);
+    }
+    add_place(tr("On Top of the Picture"), Place::Kind::Free);
+    add_place(tr("Where the Settings Put It"), Place::Kind::Usual);
+    menu.addSeparator();
+
+    QMenu* const opacities = menu.addMenu(tr("See-Through"));
+    opacities->setEnabled(!now.IsBeside());
+    for (const int opacity : {100, 80, 60, 40}) {
+        QAction* const action =
+            opacities->addAction(opacity == 100 ? tr("Off") : tr("%1%").arg(100 - opacity));
+        action->setCheckable(true);
+        action->setChecked(now.opacity == opacity);
+        connect(action, &QAction::triggered, this, [this, opacity] {
+            Place place = Layout::SmallScreenPlace();
+            place.opacity = opacity;
+            KeepSmallScreenPlace(place, true);
+        });
+    }
+    menu.addAction(ui->action_Screen_Layout_Swap_Screens);
+    menu.addSeparator();
+    QAction* const for_all = menu.addAction(tr("Use This Place in All Games"));
+    for_all->setEnabled(!Settings::values.small_screen_place.UsingGlobal());
+    connect(for_all, &QAction::triggered, this,
+            [this] { KeepSmallScreenPlace(Layout::SmallScreenPlace(), false); });
+    Popups::ShowMenu(render_window, menu, position);
+}
+
 void GMainWindow::OnNextScreenLook() {
     if (!emulation_running) {
         return;
@@ -5887,6 +5991,10 @@ void GMainWindow::SyncMenuUISettings() {
         Settings::values.layout_option.GetValue() == Settings::LayoutOption::LargeScreen ||
         Settings::values.layout_option.GetValue() == Settings::LayoutOption::Overlay);
 
+    const bool is_dragged =
+        Settings::values.layout_option.GetValue() == Settings::LayoutOption::Overlay &&
+        Layout::SmallScreenPlace().kind != Fusion::SmallScreen::Place::Kind::Usual;
+    ui->action_Small_Screen_Dragged->setEnabled(is_dragged);
     ui->action_Small_Screen_TopRight->setChecked(
         Settings::values.small_screen_position.GetValue() ==
         Settings::SmallScreenPosition::TopRight);
@@ -5908,6 +6016,9 @@ void GMainWindow::SyncMenuUISettings() {
                                               Settings::SmallScreenPosition::AboveLarge);
     ui->action_Small_Screen_Below->setChecked(Settings::values.small_screen_position.GetValue() ==
                                               Settings::SmallScreenPosition::BelowLarge);
+    if (is_dragged) {
+        ui->action_Small_Screen_Dragged->setChecked(true);
+    }
 }
 
 void GMainWindow::RetranslateStatusBar() {

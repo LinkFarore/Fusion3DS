@@ -9,6 +9,7 @@
 #include <memory>
 #include <mutex>
 #include <QThread>
+#include <QTimer>
 #include <QWidget>
 #include "core/core.h"
 #include "core/frontend/emu_window.h"
@@ -166,6 +167,10 @@ public:
 
     std::pair<u32, u32> ScaleTouch(const QPointF pos) const;
 
+    /// Fusion3DS: the small screen of the Overlay layout goes back if the player just drags it, and
+    /// its handles are hidden.
+    void HideSmallScreenHandles();
+
 public slots:
 
     void OnEmulationStarting(EmuThread* emu_thread);
@@ -181,6 +186,12 @@ signals:
      */
     void FirstFrameDisplayed();
 
+    /// Fusion3DS: the player has dragged the small screen of the Overlay layout there. The layout
+    /// has to be updated then.
+    void SmallScreenMoved(const Fusion::SmallScreen::Place& place);
+    /// Fusion3DS: a click on it with the right button
+    void SmallScreenMenuRequested(const QPoint& global_position);
+
     /// Emitted on mouse activity. Used to signal that the mouse should be shown if it's hidden
     void MouseActivity();
 
@@ -188,6 +199,16 @@ private:
     void TouchBeginEvent(const QTouchEvent* event);
     void TouchUpdateEvent(const QTouchEvent* event);
     void TouchEndEvent();
+
+    /// Fusion3DS: these three return true if the small screen took the event. Then the game must
+    /// not get it.
+    bool PressSmallScreen(const QPointF& position);
+    bool DragSmallScreenTo(const QPointF& position);
+    bool LetGoOfSmallScreen();
+    /// Shows its handles or hides them, depending on where the mouse is.
+    void HoverSmallScreen(const QPointF& position);
+    void SetSmallScreenCursor(const QPointF& position);
+    std::pair<s32, s32> ToPixels(const QPointF& position) const;
 
     void OnMinimalClientAreaChangeRequest(std::pair<u32, u32> minimal_size) override;
 
@@ -216,6 +237,8 @@ private:
     QByteArray geometry;
     bool first_frame = false;
     bool has_focus = false;
+
+    QTimer handles_timer; ///< Hides the handles of the small screen
 
 protected:
     void showEvent(QShowEvent* event) override;

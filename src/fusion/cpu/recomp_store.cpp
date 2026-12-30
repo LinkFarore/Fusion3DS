@@ -113,6 +113,11 @@ std::string RefusedPath(u64 title_id) {
     return LibraryDirectory() + fmt::format("{:016X}.refused", title_id);
 }
 
+/// Where it is noted that only the player starts a title's recompile.
+std::string LeftToPlayerPath(u64 title_id) {
+    return LibraryDirectory() + fmt::format("{:016X}.byhand", title_id);
+}
+
 /// Notes for the page of the game whether a start could use the library that the title has.
 void NoteStart(u64 title_id, Refusal refusal) {
     {
@@ -199,6 +204,22 @@ std::string LibraryPath(u64 title_id) {
     return PathFor(title_id);
 }
 
+bool CanBeMadeByItself(u64 title_id) {
+    constexpr u64 ApplicationHigh = 0x00040000;
+    if (!enabled || (title_id >> 32) != ApplicationHigh ||
+        (HasLibrary(title_id) && WhyRefused(title_id) != Refusal::DoesNotFit)) {
+        return false;
+    }
+    const std::string path = LeftToPlayerPath(title_id);
+    return !FileUtil::Exists(Direct(path)) || IsNewer(LibraryPath(title_id), path);
+}
+
+void LeaveToPlayer(u64 title_id) {
+    const std::string path = LeftToPlayerPath(title_id);
+    FileUtil::CreateFullPath(Direct(path));
+    FileUtil::WriteStringToFile(true, Direct(path), "");
+}
+
 bool DeleteLibrary(u64 title_id) {
     std::scoped_lock lock{store_mutex};
     const std::string path = PathFor(title_id);
@@ -208,6 +229,7 @@ bool DeleteLibrary(u64 title_id) {
     }
     DeleteUnused(MadePath(title_id));
     DeleteUnused(RefusedPath(title_id));
+    LeaveToPlayer(title_id);
     return true;
 }
 

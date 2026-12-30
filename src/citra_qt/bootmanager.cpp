@@ -527,6 +527,14 @@ GRenderWindow::GRenderWindow(QWidget* parent_, EmuThread* emu_thread_, Core::Sys
 
     GMainWindow* parent = GetMainWindow();
     connect(this, &GRenderWindow::FirstFrameDisplayed, parent, &GMainWindow::OnLoadComplete);
+
+    handles_timer.setSingleShot(true);
+    handles_timer.setInterval(2000);
+    connect(&handles_timer, &QTimer::timeout, this, [this] {
+        if (!HoldsSmallScreen()) {
+            HideSmallScreenHandles();
+        }
+    });
 }
 
 GRenderWindow::~GRenderWindow() = default;
@@ -557,6 +565,7 @@ void GRenderWindow::OnFramebufferSizeChanged() {
     const qreal pixel_ratio = windowPixelRatio();
     const u32 width = static_cast<u32>(this->width() * pixel_ratio);
     const u32 height = static_cast<u32>(this->height() * pixel_ratio);
+    SetSmallScreenScale(static_cast<float>(pixel_ratio));
     UpdateCurrentFramebufferLayout(width, height);
 }
 
@@ -595,6 +604,77 @@ std::pair<u32, u32> GRenderWindow::ScaleTouch(const QPointF pos) const {
             static_cast<u32>(std::max(std::round(pos.y() * pixel_ratio), qreal{0.0}))};
 }
 
+std::pair<s32, s32> GRenderWindow::ToPixels(const QPointF& position) const {
+    const QPointF pixels = position * windowPixelRatio();
+    return {static_cast<s32>(std::floor(pixels.x())), static_cast<s32>(std::floor(pixels.y()))};
+}
+
+void GRenderWindow::SetSmallScreenCursor(const QPointF& position) {
+    using Fusion::SmallScreen::Grip;
+    const auto [x, y] = ToPixels(position);
+    const bool is_upright = Settings::values.upright_screen.GetValue();
+    switch (SmallScreenGripAt(x, y)) {
+    case Grip::Move:
+        setCursor(HoldsSmallScreen() ? Qt::ClosedHandCursor : Qt::OpenHandCursor);
+        break;
+    case Grip::TopLeft:
+    case Grip::BottomRight:
+        setCursor(is_upright ? Qt::SizeBDiagCursor : Qt::SizeFDiagCursor);
+        break;
+    case Grip::TopRight:
+    case Grip::BottomLeft:
+        setCursor(is_upright ? Qt::SizeFDiagCursor : Qt::SizeBDiagCursor);
+        break;
+    case Grip::Edge:
+        setCursor(is_upright ? Qt::SizeVerCursor : Qt::SizeHorCursor);
+        break;
+    case Grip::None:
+        break;
+    }
+}
+
+bool GRenderWindow::PressSmallScreen(const QPointF& position) {
+    const auto [x, y] = ToPixels(position);
+    return HoldSmallScreen(x, y);
+}
+
+bool GRenderWindow::DragSmallScreenTo(const QPointF& position) {
+    if (!HoldsSmallScreen()) {
+        return false;
+    }
+    const auto [x, y] = ToPixels(position);
+    DragSmallScreen(x, y);
+    handles_timer.start();
+    return true;
+}
+
+bool GRenderWindow::LetGoOfSmallScreen() {
+    if (!HoldsSmallScreen()) {
+        return false;
+    }
+    if (const auto place = ReleaseSmallScreen()) {
+        emit SmallScreenMoved(*place);
+    }
+    handles_timer.start();
+    return true;
+}
+
+void GRenderWindow::HoverSmallScreen(const QPointF& position) {
+    const auto [x, y] = ToPixels(position);
+    if (IsNearSmallScreen(x, y)) {
+        ShowSmallScreenHandles(true);
+        handles_timer.start();
+    } else {
+        HideSmallScreenHandles();
+    }
+}
+
+void GRenderWindow::HideSmallScreenHandles() {
+    handles_timer.stop();
+    DropSmallScreen();
+    ShowSmallScreenHandles(false);
+}
+
 void GRenderWindow::closeEvent(QCloseEvent* event) {
     emit Closed();
     QWidget::closeEvent(event);
@@ -619,6 +699,19 @@ void GRenderWindow::mousePressEvent(QMouseEvent* event) {
     }
 
     auto pos = event->pos();
+    if (event->button() == Qt::LeftButton && PressSmallScreen(event->position())) {
+        emit MouseActivity();
+        SetSmallScreenCursor(event->position());
+        return;
+    }
+    if (event->button() == Qt::RightButton && !HoldsSmallScreen()) {
+        const auto [x, y] = ToPixels(event->position());
+        if (SmallScreenGripAt(x, y) != Fusion::SmallScreen::Grip::None) {
+            emit MouseActivity();
+            emit SmallScreenMenuRequested(event->globalPosition().toPoint());
+            return;
+        }
+    }
     auto* motion_emu = InputCommon::GetMotionEmu();
     if (event->button() == Qt::LeftButton) {
         const auto [x, y] = ScaleTouch(pos);
@@ -636,6 +729,15 @@ void GRenderWindow::mouseMoveEvent(QMouseEvent* event) {
         return; // touch input is handled in TouchUpdateEvent
     }
 
+    if (DragSmallScreenTo(event->position())) {
+        emit MouseActivity(); // It sets the usual cursor
+        SetSmallScreenCursor(event->position());
+        return;
+    }
+    if (event->buttons() == Qt::NoButton) {
+        HoverSmallScreen(event->position());
+    }
+
     auto pos = event->pos();
     const auto [x, y] = ScaleTouch(pos);
     this->TouchMoved(x, y);
@@ -644,11 +746,17 @@ void GRenderWindow::mouseMoveEvent(QMouseEvent* event) {
         motion_emu->Look(pos.x(), pos.y());
     }
     emit MouseActivity();
+    SetSmallScreenCursor(event->position());
 }
 
 void GRenderWindow::mouseReleaseEvent(QMouseEvent* event) {
     if (event->source() == Qt::MouseEventSynthesizedBySystem) {
         return; // touch input is handled in TouchEndEvent
+    }
+    if (event->button() == Qt::LeftButton && LetGoOfSmallScreen()) {
+        emit MouseActivity();
+        SetSmallScreenCursor(event->position());
+        return;
     }
 
     auto* motion_emu = InputCommon::GetMotionEmu();
@@ -663,8 +771,14 @@ void GRenderWindow::mouseReleaseEvent(QMouseEvent* event) {
 
 void GRenderWindow::TouchBeginEvent(const QTouchEvent* event) {
     // TouchBegin always has exactly one touch point, so take the .first()
-    const auto [x, y] = ScaleTouch(event->points().first().position());
+    const QPointF position = event->points().first().position();
+    if (PressSmallScreen(position)) {
+        return;
+    }
+    const auto [x, y] = ScaleTouch(position);
     this->TouchPressed(x, y);
+    // A finger cannot hover, so the first tap shows the handles
+    HoverSmallScreen(position);
 }
 
 void GRenderWindow::TouchUpdateEvent(const QTouchEvent* event) {
@@ -679,13 +793,22 @@ void GRenderWindow::TouchUpdateEvent(const QTouchEvent* event) {
         }
     }
 
+    if (active_points == 0) {
+        return;
+    }
     pos /= active_points;
 
+    if (DragSmallScreenTo(pos)) {
+        return;
+    }
     const auto [x, y] = ScaleTouch(pos);
     this->TouchMoved(x, y);
 }
 
 void GRenderWindow::TouchEndEvent() {
+    if (LetGoOfSmallScreen()) {
+        return;
+    }
     this->TouchReleased();
 }
 
@@ -713,6 +836,7 @@ void GRenderWindow::focusOutEvent(QFocusEvent* event) {
     if (auto* keyboard = InputCommon::GetKeyboard(); keyboard) {
         keyboard->ReleaseAllKeys();
     }
+    DropSmallScreen();
     has_focus = false;
 }
 
@@ -934,6 +1058,7 @@ void GRenderWindow::OnEmulationStarting(EmuThread* emu_thread) {
 }
 
 void GRenderWindow::OnEmulationStopping() {
+    HideSmallScreenHandles();
 #ifdef ENABLE_OPENGL
     // The renderer is destroyed when the emulation thread ends, so presenting must stop first
     if (auto* gl_widget = dynamic_cast<OpenGLRenderWidget*>(child_widget)) {

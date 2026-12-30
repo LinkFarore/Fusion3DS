@@ -113,6 +113,52 @@ TEST_CASE("The page of a game knows that its recompiled code was not used", "[fu
     REQUIRE_FALSE(FileUtil::Exists(refused));
 }
 
+TEST_CASE("New games are recompiled by themselves until the player decides", "[fusion][cpu]") {
+    const std::string folder = MakeFolder("fusion3ds-recomp-itself");
+    SCOPE_EXIT({
+        SetLibraryDirectory({});
+        FileUtil::DeleteDirRecursively(folder);
+    });
+    const std::string refused = folder + "0004000000ABCD00.refused";
+    const std::string by_hand = folder + "0004000000ABCD00.byhand";
+    const auto make_library = [](const std::string& after) {
+        FileUtil::WriteStringToFile(true, LibraryPath(Title), "not a real library");
+        std::filesystem::last_write_time(
+            LibraryPath(Title), std::filesystem::last_write_time(after) + std::chrono::seconds{2});
+    };
+
+    REQUIRE(CanBeMadeByItself(Title));
+    REQUIRE_FALSE(CanBeMadeByItself(0));                  // Homebrew without an ID
+    REQUIRE_FALSE(CanBeMadeByItself(0x0004001000022000)); // A program of the console itself
+
+    // It did not work, or the player stopped it
+    LeaveToPlayer(Title);
+    REQUIRE_FALSE(CanBeMadeByItself(Title));
+
+    // Then the player made it, and an update came
+    make_library(by_hand);
+    REQUIRE_FALSE(CanBeMadeByItself(Title));
+    FileUtil::WriteStringToFile(true, refused, "1\n");
+    std::filesystem::last_write_time(refused, std::filesystem::last_write_time(LibraryPath(Title)) +
+                                                  std::chrono::seconds{2});
+    REQUIRE(WhyRefused(Title) == Refusal::DoesNotFit);
+    REQUIRE(CanBeMadeByItself(Title));
+
+    // To make it again does not help against a mod
+    const auto when = std::filesystem::last_write_time(refused);
+    FileUtil::WriteStringToFile(true, refused, "2\n");
+    std::filesystem::last_write_time(refused, when);
+    REQUIRE(WhyRefused(Title) == Refusal::Mod);
+    REQUIRE_FALSE(CanBeMadeByItself(Title));
+
+    // Whoever deletes it does not want it back the next time
+    REQUIRE(DeleteLibrary(Title));
+    REQUIRE_FALSE(CanBeMadeByItself(Title));
+    make_library(by_hand);
+    REQUIRE(FileUtil::Delete(LibraryPath(Title)));
+    REQUIRE_FALSE(CanBeMadeByItself(Title));
+}
+
 #ifndef _WIN32
 TEST_CASE("Hints reach a file that an older version made read-only", "[fusion][cpu]") {
     const std::string folder = MakeFolder("fusion3ds-recomp-hints");

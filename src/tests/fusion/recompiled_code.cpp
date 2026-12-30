@@ -10,6 +10,7 @@
 #include <iterator>
 #include <map>
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 #include <catch2/catch_test_macros.hpp>
@@ -806,4 +807,95 @@ TEST_CASE("The JIT takes over from an interpreter that has too much to do", "[.r
         registers = run_until_asleep(registers[4] + 10);
         CHECK(registers[6] == expected(registers[4]));
     }
+}
+
+TEST_CASE("A running game changes over to its recompiled code", "[.recompiled]") {
+    Recompiler();
+    const std::filesystem::path folder =
+        std::filesystem::temp_directory_path() / "fusion3ds-recompiled-change";
+    std::filesystem::remove_all(folder);
+    constexpr u32 Rounds = 100'000;
+    // The same as above, but in a function of its own that is called
+    constexpr std::array<u32, 17> program{
+        0xE3A04000, 0xE3A06001, 0xEB000004, 0xE2844001, 0xE59F0024, 0xE3A01000,
+        0xEF00000A, 0xEAFFFFF9, 0xE59F5010, 0xE0866106, 0xE0866005, 0xE2555001,
+        0x1AFFFFFB, 0xE12FFF1E, Rounds,     1'000'000,  0};
+    std::vector<u8> code(sizeof(program));
+    std::memcpy(code.data(), program.data(), code.size());
+    code.resize(0x1000);
+    Fusion::Recomp::SetLibraryOverride(Recompile(folder, code));
+    SCOPE_EXIT({
+        Fusion::Recomp::SetEnabled(true);
+        Fusion::Recomp::SetLibraryOverride({});
+        std::filesystem::remove_all(folder);
+    });
+
+    struct Result {
+        u32 value;
+        s64 ticks;
+    };
+    // Changes over in the middle of the program, or keeps what it has from the start
+    const auto run = [&](bool changes, bool recompiled = false) {
+        Fusion::Recomp::SetEnabled(recompiled);
+        Tests::Console console{program, true};
+        auto& system = console.system;
+        REQUIRE(Fusion::Recomp::IsRunning(system) == recompiled);
+        // The clock begins at a random time
+        const s64 start = system.CoreTiming().GetGlobalTicks();
+        const auto step = [&]() -> std::optional<std::array<u32, 16>> {
+            REQUIRE(system.RunLoop() == Core::System::ResultStatus::Success);
+            for (const auto& thread : system.Kernel().GetThreadManager(0).GetThreadList()) {
+                if (thread->status == Kernel::ThreadStatus::WaitSleep) {
+                    return thread->context.cpu_registers;
+                }
+            }
+            return std::nullopt;
+        };
+        const auto run_until = [&](u32 count) {
+            for (int i = 0; i < 2'000'000; ++i) {
+                if (const auto registers = step(); registers && (*registers)[4] >= count) {
+                    return *registers;
+                }
+            }
+            FAIL("The program stands still");
+            return std::array<u32, 16>{};
+        };
+        run_until(50);
+        if (changes) {
+            Fusion::Recomp::SetEnabled(true);
+            u64 title_id{};
+            system.GetAppLoader().ReadProgramId(title_id);
+            // Another title's code is not for this one
+            CHECK_FALSE(system.UseNewRecompiledCode(title_id + 0x100));
+            step();
+            CHECK(system.UseNewRecompiledCode(title_id));
+            for (int i = 0; i < 2'000'000 && !Fusion::Recomp::IsRunning(system); ++i) {
+                step();
+            }
+            REQUIRE(Fusion::Recomp::IsRunning(system));
+            // Once more changes nothing
+            CHECK_FALSE(system.UseNewRecompiledCode(title_id));
+        }
+        const auto registers = run_until(10'000);
+        CHECK(registers[4] == 10'000);
+        if (changes) {
+            const auto* core = dynamic_cast<const Fusion::Recomp::ARM_Recomp*>(&system.GetCore(0));
+            REQUIRE(core);
+            const auto& statistics = core->GetStatistics();
+            CHECK(statistics.recompiled_ticks > 1000 * statistics.interpreted_ticks);
+            CHECK(statistics.jit_ticks == 0);
+        }
+        return Result{registers[6], system.CoreTiming().GetGlobalTicks() - start};
+    };
+    const Result stayed = run(false);
+    const Result changed = run(true);
+    const Result recompiled = run(false, true);
+    CHECK(changed.value == stayed.value);
+    CHECK(changed.value == recompiled.value);
+    // A system call takes recompiled code a few ticks more than the JIT. The change itself takes
+    // none, so its run ends between the other two.
+    CAPTURE(stayed.ticks, changed.ticks, recompiled.ticks);
+    CHECK(changed.ticks >= stayed.ticks);
+    CHECK(changed.ticks <= recompiled.ticks);
+    CHECK(recompiled.ticks - stayed.ticks < 20 * 10'000);
 }

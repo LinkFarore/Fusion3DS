@@ -34,6 +34,9 @@ class RecompileWorker(private val context: Context, params: WorkerParameters) :
     private val title = inputData.getString(Recompiler.KEY_TITLE).orEmpty()
     private val titleId = inputData.getLong(Recompiler.KEY_TITLE_ID, 0)
 
+    /** The player did not ask for this game, see NewGames. */
+    private val isByItself = inputData.getBoolean(Recompiler.KEY_BY_ITSELF, false)
+
     @Volatile
     private var process: Process? = null
 
@@ -80,10 +83,15 @@ class RecompileWorker(private val context: Context, params: WorkerParameters) :
             workFolder.deleteRecursively()
             isRunning = false
         }
+        if (isByItself && (Recompiler.isStopped(context, id) || error.isNotEmpty() && !isStopped)) {
+            Recompiler.leaveToPlayer(titleId)
+        }
         if (isEnded()) {
             return result("")
         }
-        showEnd(error)
+        // One that is being played goes on with the new code
+        val changesOver = error.isEmpty() && Recompiler.useNewCode(titleId)
+        showEnd(error, changesOver)
         return result(error)
     }
 
@@ -222,11 +230,11 @@ class RecompileWorker(private val context: Context, params: WorkerParameters) :
         )
     }
 
-    private fun showEnd(error: String) {
-        val text = if (error.isEmpty()) {
-            context.getString(R.string.recompile_done, title)
-        } else {
-            context.getString(R.string.recompile_failed, title, error)
+    private fun showEnd(error: String, changesOver: Boolean) {
+        val text = when {
+            error.isNotEmpty() -> context.getString(R.string.recompile_failed, title, error)
+            changesOver -> context.getString(R.string.recompile_done_playing, title)
+            else -> context.getString(R.string.recompile_done, title)
         }
         context.getSystemService(NotificationManager::class.java).notify(
             Recompiler.tag(titleId),

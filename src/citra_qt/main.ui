@@ -173,6 +173,8 @@
       <addaction name="action_Small_Screen_BottomLeft"/>
       <addaction name="action_Small_Screen_Above"/>
       <addaction name="action_Small_Screen_Below"/>
+      <addaction name="separator"/>
+      <addaction name="action_Small_Screen_Dragged"/>
      </widget>
      <addaction name="menu_Small_Screen_Position"/>
     </widget>
@@ -797,6 +799,14 @@
    </property>
    <property name="text">
     <string>Below</string>
+   </property>
+  </action>
+  <action name="action_Small_Screen_Dragged">
+   <property name="checkable">
+    <bool>true</bool>
+   </property>
+   <property name="text">
+    <string>Where You Dragged It</string>
    </property>
   </action>
   <action name="action_Screen_Layout_Swap_Screens">

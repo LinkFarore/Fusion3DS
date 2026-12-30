@@ -122,6 +122,24 @@ Spirit Camera needs its paper book in front of the camera to go on after the tut
 
 Not tested yet: long play, mods, and most games with OpenGL and Vulkan.
 
+### A game changes over while it runs
+
+When the recompile of the running game ends, `System::UseNewRecompiledCode` has its library opened and
+compared with the game's code on a thread of its own, through a loader of its own. Between two slices the
+emulation thread then makes new processors with the state of the old ones (`src/fusion/cpu/change_over.cpp`).
+Nothing else changes, so the game does not stop and no save state is needed.
+
+- A game that already runs on a library keeps it until its next start. So does one whose movie is recorded or
+  played, as that needs one clock from start to end, and one in the debugger.
+- A test changes a small game over in the middle: same results, and the change itself takes none of the
+  console's time.
+
+On computers, a new game can be recompiled while it is played (`src/citra_qt/auto_recompile.cpp`). The player is
+asked once, before the first game that could be. It begins 10 seconds after the start, without a window; the
+status bar shows how far it is. With up to eight processor threads only one compiler runs beside a game. It does
+not begin on battery or with less than 4 GB free. A title that failed, was stopped, or whose code was deleted is
+left to the player (`TITLE_ID.byhand`). One whose library does not fit any more, after an update, is made again.
+
 ### The interpreter beside recompiled code
 
 FastInterp also runs a block whenever the next recompiled one would cost more than what is left of the

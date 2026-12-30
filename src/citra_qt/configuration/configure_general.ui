@@ -85,6 +85,16 @@
          </widget>
         </item>
         <item>
+         <widget class="QCheckBox" name="toggle_recompile_new_games">
+          <property name="toolTip">
+           <string>A game that you play for the first time starts right away. Fusion3DS recompiles it in the background, and the game changes over to its own code for this computer as soon as that is ready.</string>
+          </property>
+          <property name="text">
+           <string>Recompile new games while they are played</string>
+          </property>
+         </widget>
+        </item>
+        <item>
          <widget class="QCheckBox" name="toggle_gamemode">
           <property name="text">
            <string>Enable Gamemode</string>

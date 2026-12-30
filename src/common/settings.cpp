@@ -229,6 +229,7 @@ void LogSettings() {
     log_setting("Layout_ScreenGap", values.screen_gap.GetValue());
     log_setting("Layout_LargeScreenProportion", values.large_screen_proportion.GetValue());
     log_setting("Layout_SmallScreenPosition", values.small_screen_position.GetValue());
+    log_setting("Layout_SmallScreenPlace", values.small_screen_place.GetValue());
     // log_setting("Layout_LayoutsToCycle",values.layouts_to_cycle.GetValue());
     log_setting("Utility_DumpTextures", values.dump_textures.GetValue());
     log_setting("Utility_CustomTextures", values.custom_textures.GetValue());
@@ -367,6 +368,7 @@ void RestoreGlobalState(bool is_powered_on) {
     values.large_screen_proportion.SetGlobal(true);
     values.screen_gap.SetGlobal(true);
     values.small_screen_position.SetGlobal(true);
+    values.small_screen_place.SetGlobal(true);
     values.bg_red.SetGlobal(true);
     values.bg_green.SetGlobal(true);
     values.bg_blue.SetGlobal(true);

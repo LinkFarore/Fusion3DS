@@ -13,14 +13,20 @@
 #include <QPushButton>
 #include <QRegularExpression>
 #include <QStorageInfo>
+#include <QThread>
 #include <QVBoxLayout>
 #include "citra_qt/popups.h"
 #include "citra_qt/recompile_dialog.h"
 #include "common/file_util.h"
 #include "common/logging/log.h"
+#include "core/core.h"
 #include "core/hle/service/am/am.h"
 #include "core/hle/service/fs/archive.h"
 #include "fusion/cpu/recomp_store.h"
+
+#ifdef HAVE_SDL2
+#include <SDL.h>
+#endif
 
 namespace {
 
@@ -64,6 +70,14 @@ QString UpdatePath(u64 program_id) {
     const std::string path = Service::AM::GetTitleContentPath(
         Service::FS::MediaType::SDMC, 0x0004000E00000000ULL | (program_id & 0xFFFFFFFF));
     return FileUtil::Exists(path) ? QString::fromStdString(path) : QString{};
+}
+
+bool IsOnBattery() {
+#ifdef HAVE_SDL2
+    return SDL_GetPowerInfo(nullptr, nullptr) == SDL_POWERSTATE_ON_BATTERY;
+#else
+    return false;
+#endif
 }
 
 } // namespace
@@ -144,23 +158,19 @@ void RecompileDialog::Start(const QString& game_path, const QString& name, u64 p
                              .arg(QDir::toNativeSeparators(RecompilerPath())));
         return;
     }
-    const QString library_folder = QString::fromStdString(Fusion::Recomp::LibraryDirectory());
-    work_folder = QDir{library_folder}.filePath(
-        QStringLiteral("work/") +
-        QStringLiteral("%1").arg(program_id, 16, 16, QLatin1Char('0')).toUpper());
-    if (!QDir{}.mkpath(work_folder)) {
+    if (MakeWorkFolder(program_id).isEmpty()) {
         Popups::Critical(
             parentWidget(), windowTitle(),
             tr("This folder could not be made:\n%1").arg(QDir::toNativeSeparators(work_folder)));
         return;
     }
-    const QString update = UpdatePath(program_id);
     QString question =
         tr("Recompile '%1'?\n\nThis turns the game's processor code into a program for this "
            "computer, which leaves more speed to spare than the JIT. It is done once and usually "
-           "takes 3 to 25 minutes. You can play in the meantime.")
+           "takes 3 to 25 minutes. You can play in the meantime, and the game changes over to its "
+           "new code by itself.")
             .arg(name);
-    if (!update.isEmpty()) {
+    if (!UpdatePath(program_id).isEmpty()) {
         question += QStringLiteral("\n\n") + tr("The installed update is included.");
     }
     if (const qint64 free = QStorageInfo{work_folder}.bytesAvailable();
@@ -174,7 +184,40 @@ void RecompileDialog::Start(const QString& game_path, const QString& name, u64 p
         RemoveWorkFolder();
         return;
     }
+    by_itself = false;
+    Run(game_path, name, program_id);
+    Popups::Show(this);
+}
 
+void RecompileDialog::StartByItself(const QString& game_path, const QString& name, u64 program_id) {
+    if (IsWorking() || !IsAvailable() || IsOnBattery() || MakeWorkFolder(program_id).isEmpty()) {
+        return;
+    }
+    if (const qint64 free = QStorageInfo{work_folder}.bytesAvailable();
+        free >= 0 && free < SpaceNeeded) {
+        LOG_INFO(Frontend, "Too little space to recompile {}", name.toStdString());
+        RemoveWorkFolder();
+        return;
+    }
+    LOG_INFO(Frontend, "Recompiling {} while it is played", name.toStdString());
+    by_itself = true;
+    Run(game_path, name, program_id);
+}
+
+bool RecompileDialog::IsAvailable() {
+    return QFileInfo::exists(RecompilerPath());
+}
+
+QString RecompileDialog::MakeWorkFolder(u64 program_id) {
+    work_folder = QDir{QString::fromStdString(Fusion::Recomp::LibraryDirectory())}.filePath(
+        QStringLiteral("work/") +
+        QStringLiteral("%1").arg(program_id, 16, 16, QLatin1Char('0')).toUpper());
+    return QDir{}.mkpath(work_folder) ? work_folder : QString{};
+}
+
+void RecompileDialog::Run(const QString& game_path, const QString& name, u64 program_id) {
+    const QString library_folder = QString::fromStdString(Fusion::Recomp::LibraryDirectory());
+    const QString update = UpdatePath(program_id);
     QStringList arguments{QStringLiteral("build"),
                           QDir::toNativeSeparators(game_path),
                           QDir::toNativeSeparators(work_folder),
@@ -193,6 +236,7 @@ void RecompileDialog::Start(const QString& game_path, const QString& name, u64 p
     process.setProcessEnvironment(environment);
 
     game_name = name;
+    title_id = program_id;
     last_line.clear();
     stopping = false;
     details->clear();
@@ -203,8 +247,31 @@ void RecompileDialog::Start(const QString& game_path, const QString& name, u64 p
     stop_button->setVisible(true);
     close_button->setText(tr("Hide"));
     elapsed.start();
-    Popups::Show(this);
     process.start(RecompilerPath(), arguments);
+    HoldBack();
+    emit StatusChanged();
+}
+
+void RecompileDialog::SetGameRunning(bool running) {
+    game_running = running;
+    HoldBack();
+}
+
+void RecompileDialog::HoldBack() {
+    // One the player waits for uses what there is
+    if (IsWorking() && by_itself && QThread::idealThreadCount() <= 8) {
+        process.write(game_running ? "1" : "0");
+    }
+}
+
+QString RecompileDialog::ShortStatus() const {
+    if (!IsWorking()) {
+        return {};
+    }
+    if (progress->maximum() <= 0) {
+        return tr("Recompiling...");
+    }
+    return tr("Recompiling: %1%").arg(100 * progress->value() / progress->maximum());
 }
 
 bool RecompileDialog::ConfirmStop() {
@@ -254,6 +321,7 @@ void RecompileDialog::OnLine(const QString& line) {
         progress->setValue(done);
         status->setText(done == total ? tr("Putting '%1' together...").arg(game_name)
                                       : tr("Compiling '%1'...").arg(game_name));
+        emit StatusChanged();
     } else if (line.startsWith(QStringLiteral("wrote "))) {
         status->setText(tr("Compiling '%1'...").arg(game_name));
     }
@@ -264,16 +332,26 @@ void RecompileDialog::OnFinished(int exit_code, QProcess::ExitStatus exit_status
     OnLine(QString::fromUtf8(process.readAll()).trimmed());
     RemoveWorkFolder();
     if (stopping) {
+        if (by_itself) {
+            Fusion::Recomp::LeaveToPlayer(title_id);
+        }
         ShowEnd(tr("Stopped. '%1' was not recompiled.").arg(game_name));
     } else if (exit_status == QProcess::NormalExit && exit_code == 0) {
         LOG_INFO(Frontend, "Recompiled {} in {} seconds", game_name.toStdString(),
                  elapsed.elapsed() / 1000);
-        ShowEnd(
-            tr("'%1' is recompiled. It uses its new code the next time it starts.").arg(game_name));
+        // One that is being played goes on with the new code
+        ShowEnd((Core::System::GetInstance().UseNewRecompiledCode(title_id)
+                     ? tr("'%1' is recompiled. It now changes over to its new code, and you can go "
+                          "on playing.")
+                     : tr("'%1' is recompiled. It uses its new code the next time it starts."))
+                    .arg(game_name));
         emit Recompiled();
     } else {
         LOG_ERROR(Frontend, "Could not recompile {}: {}", game_name.toStdString(),
                   last_line.toStdString());
+        if (by_itself) {
+            Fusion::Recomp::LeaveToPlayer(title_id);
+        }
         ShowEnd(tr("'%1' could not be recompiled:\n%2").arg(game_name, last_line));
     }
 }
@@ -292,7 +370,10 @@ void RecompileDialog::ShowEnd(const QString& text) {
     stop_button->setVisible(false);
     close_button->setFocus();
     close_button->setText(tr("Close"));
-    Popups::ShowLater(this);
+    emit StatusChanged();
+    if (!by_itself) {
+        Popups::ShowLater(this);
+    }
 }
 
 void RecompileDialog::RemoveWorkFolder() {

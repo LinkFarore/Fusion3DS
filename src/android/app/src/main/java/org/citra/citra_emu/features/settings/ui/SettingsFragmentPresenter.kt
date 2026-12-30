@@ -296,6 +296,18 @@ class SettingsFragmentPresenter(
                 )
             )
             add(
+                SingleChoiceSetting(
+                    editingSettings,
+                    IntSetting.RECOMPILE_NEW_GAMES,
+                    R.string.recompile_new_games,
+                    R.string.recompile_new_games_description,
+                    R.array.recompileNewGames,
+                    R.array.recompileNewGamesValues,
+                    IntSetting.RECOMPILE_NEW_GAMES.key,
+                    IntSetting.RECOMPILE_NEW_GAMES.defaultValue
+                )
+            )
+            add(
                 SwitchSetting(
                     editingSettings,
                     BooleanSetting.CHECK_FOR_UPDATES,

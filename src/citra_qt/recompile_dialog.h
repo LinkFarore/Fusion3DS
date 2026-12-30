@@ -30,6 +30,19 @@ public:
     /// one.
     void Start(const QString& game_path, const QString& name, u64 program_id);
 
+    /// Recompiles the game that was just started, without a question or a window, if there is
+    /// nothing against it.
+    void StartByItself(const QString& game_path, const QString& name, u64 program_id);
+
+    /// Whether this download has a recompiler.
+    static bool IsAvailable();
+
+    /// While a game is played on a small processor, only one compiler runs.
+    void SetGameRunning(bool running);
+
+    /// What the status bar says meanwhile
+    QString ShortStatus() const;
+
     /// Called before the application closes. Returns false when the player wants to keep it open.
     bool ConfirmStop();
     bool IsWorking() const;
@@ -39,8 +52,12 @@ public:
 
 signals:
     void Recompiled();
+    void StatusChanged();
 
 private:
+    void Run(const QString& game_path, const QString& name, u64 program_id);
+    QString MakeWorkFolder(u64 program_id);
+    void HoldBack();
     void Stop();
     void OnOutput();
     void OnLine(const QString& line);
@@ -58,7 +75,10 @@ private:
     QProcess process;
     QElapsedTimer elapsed;
     QString game_name;
+    u64 title_id = 0;
     QString work_folder;
     QString last_line;
     bool stopping = false;
+    bool by_itself = false; ///< No window opens at the end either
+    bool game_running = false;
 };

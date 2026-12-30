@@ -2,6 +2,23 @@
   "release": "0.4",
   "entries": [
     {
+      "id": "play_now",
+      "title": "Play now, faster in a moment",
+      "computer": {
+        "text": "Fusion3DS can recompile a new game while you play it. The game starts right away, and changes over to its own code for this computer as soon as that is ready, without a stop. Fusion3DS asks you once, with the next new game. Later you find it under Emulation > Configure... > General."
+      },
+      "android": {
+        "text": "Fusion3DS can recompile a new game while you play it. The game starts right away, and changes over to its own code for this device as soon as that is ready, without a stop. Fusion3DS asks you once, with the next new game. Later you find it in the settings, under General."
+      }
+    },
+    {
+      "id": "small_screen",
+      "title": "Put the small screen anywhere",
+      "computer": {
+        "text": "Choose View > Screen Layout > Overlay, and the lower screen lies on top of the upper one. Now you can drag it anywhere with the mouse and pull its corners to change its size. At the left or right edge of the window, it goes beside the picture. Right-click its bar for more. Every game remembers its own place."
+      }
+    },
+    {
       "id": "mii_faces",
       "title": "Miis have faces",
       "computer": {

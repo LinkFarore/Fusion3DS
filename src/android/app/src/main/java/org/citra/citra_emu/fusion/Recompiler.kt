@@ -30,6 +30,7 @@ object Recompiler {
     const val KEY_PATH = "path"
     const val KEY_TITLE = "title"
     const val KEY_TITLE_ID = "titleId"
+    const val KEY_BY_ITSELF = "byItself"
     const val KEY_DONE = "done"
     const val KEY_TOTAL = "total"
     const val KEY_ERROR = "error"
@@ -64,6 +65,12 @@ object Recompiler {
     fun hasJitTakenOver() = use() == 2
 
     private external fun use(): Int
+
+    /**
+     * Changes the open game over to the library that was just made for it, without a stop. Returns
+     * whether this title is open and can do that.
+     */
+    external fun useNewCode(titleId: Long): Boolean
     external fun deleteLibrary(titleId: Long): Boolean
     external fun updatePath(titleId: Long): String
 
@@ -99,13 +106,20 @@ object Recompiler {
         return StatFs(cache.path).availableBytes >= SPACE_NEEDED
     }
 
-    fun start(context: Context, game: Game) {
+    /** Whether a new game may be recompiled without being asked for it, see NewGames. */
+    external fun canBeMadeByItself(titleId: Long): Boolean
+
+    /** From now on only the player starts this title's recompile. A new library ends that. */
+    external fun leaveToPlayer(titleId: Long)
+
+    fun start(context: Context, game: Game, isByItself: Boolean = false) {
         val work = OneTimeWorkRequestBuilder<RecompileWorker>()
             .setInputData(
                 workDataOf(
                     KEY_PATH to gameFile(game).path,
                     KEY_TITLE to game.title,
-                    KEY_TITLE_ID to game.titleId
+                    KEY_TITLE_ID to game.titleId,
+                    KEY_BY_ITSELF to isByItself
                 )
             )
             .addTag(tag(game.titleId))

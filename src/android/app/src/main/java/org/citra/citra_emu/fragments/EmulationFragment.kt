@@ -74,6 +74,7 @@ import org.citra.citra_emu.features.settings.model.IntSetting
 import org.citra.citra_emu.features.settings.ui.SettingsActivity
 import org.citra.citra_emu.features.settings.utils.SettingsFile
 import org.citra.citra_emu.fusion.Question
+import org.citra.citra_emu.fusion.NewGames
 import org.citra.citra_emu.fusion.RecompiledSign
 import org.citra.citra_emu.fusion.SlowGameWatch
 import org.citra.citra_emu.model.Game
@@ -540,6 +541,7 @@ class EmulationFragment :
                             ).isVisible =
                                 NativeLibrary.getRunningTitleId() != 0L
                             showRecompiledSign()
+                            NewGames.afterStart(requireContext(), game, run)
                             binding.drawerLayout.setDrawerLockMode(
                                 EmulationMenuSettings.drawerLockMode
                             )
