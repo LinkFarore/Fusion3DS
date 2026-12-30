@@ -42,6 +42,15 @@ Settings > Privacy & Security with *Open Anyway*.
 **Android:** open the APK on the phone and allow your browser or file manager to install apps. If you had
 a test version from before 0.1.0-beta3, remove it first. Your saves stay in the folder you chose.
 
+## Updates
+
+From 0.3.0 on, Fusion3DS looks for a new version when it starts and offers it. *Update now* downloads it from
+the Releases page, checks it, puts it in place and starts it. On Android, the system asks once before it is
+installed. Help > Check for updates... looks at any time, and so does Options > Check for Updates on Android.
+
+Your saves, settings and recompiled games stay. Save states only load in the version that made them, so save
+inside your games before you update.
+
 ## Reporting a problem
 
 [Open a report](https://github.com/LinkFarore/Fusion3DS/issues/new/choose) and fill in the form. Please

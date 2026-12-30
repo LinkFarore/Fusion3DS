@@ -4,6 +4,8 @@
     <string name="news_0_3_enhanced_title">Original or Enhanced</string>
     <string name="news_0_3_enhanced_text">Enhanced turns on a higher resolution, Smooth Motion, Smooth Models, Ambient Occlusion, Rim Light and Sun Shadows with one tap. Original sets all of them back to normal. Nothing changes until you choose.</string>
     <string name="news_0_3_enhanced_button">Choose...</string>
+    <string name="news_0_3_update_title">Updates with one click</string>
+    <string name="news_0_3_update_text">When there is a new version, Fusion3DS tells you at the start. One tap downloads it, and Android asks once before it is installed. Your saves, settings and recompiled games stay. Save states do not load in a new version, so save inside your games first. Options > Check for Updates looks at any time.</string>
     <string name="news_0_3_sun_title">Sliders for the sun</string>
     <string name="news_0_3_sun_text">Sun Shadows now have sliders for where the sun stands and how dark the shadows are. They are in the graphics settings, under Fusion3DS Effects.</string>
     <string name="news_0_3_freezes_title">The loading screen waits for shaders</string>

@@ -35,6 +35,12 @@ object WhatsNewEntries {
                     NewsTarget.ENHANCED
                 ),
                 NewsEntry(
+                    R.string.news_0_3_update_title,
+                    R.string.news_0_3_update_text,
+                    null,
+                    null
+                ),
+                NewsEntry(
                     R.string.news_0_3_sun_title,
                     R.string.news_0_3_sun_text,
                     null,
