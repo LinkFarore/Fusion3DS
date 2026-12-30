@@ -203,9 +203,13 @@ When a mod with a patch meets a library that does not fit even without the patch
 to recompile it, and no longer that the mod is the reason (`ShouldRun`).
 
 Counted on a PC over 600 to 1,200 refreshes: Luigi's Mansion: Dark Moon, recompiled with 0.2.0, sent only 723
-draw calls per refresh in its first scene, and the JIT 885. Now both send 885, which costs 16 % more work there.
-Metal Gear Solid 3D, A Link Between Worlds and Ultra Sun need as much work per refresh as before (0.8 % less to
-0.3 % more), and Xenoblade Chronicles 3D 1.6 to 2.7 % more.
+draw calls per refresh in its first scene, and the JIT 885. Now both send 885, which costs 14 to 16 % more work
+there. In the laboratory it needs as much as before.
+
+Work of the processor for each refresh, recompiled with 0.2.0 and with 0.3.0, three to six runs without a limit
+of speed (Core i5-12600K): Metal Gear Solid 3D 1.10 and 1.07 ms, A Link Between Worlds 1.15 and 1.12, Pokémon
+Ultra Sun 1.30 and 1.28, Xenoblade Chronicles 3D 3.36 and 3.37. In five games, 2,936,462 pieces of recompiled code
+ran beside the JIT. Two in Metal Gear Solid 3D left other values in registers that nothing reads after a division.
 
 ### Loading modules
 
