@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- Fusion3DS: only this build may talk to the server of the test, which has no certificate. -->
+    <application android:usesCleartextTraffic="true">
+        <provider
+            android:name="org.citra.citra_emu.features.updatechecker.UpdateTestDoor"
+            android:authorities="${applicationId}.updatetest"
+            android:exported="false" />
+    </application>
+
+</manifest>

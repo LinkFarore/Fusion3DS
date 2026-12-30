@@ -165,6 +165,13 @@ android {
             }
         }
 
+        // Fusion3DS: a release that gets its updates from a computer, to try them out before there is
+        // one. Never publish it. See src/updateTest and tools/checks/update_server.py.
+        register("updateTest") {
+            initWith(getByName("release"))
+            signingConfig = signingConfigs.getByName("debug")
+        }
+
         // Signed by debug key disallowing distribution on Play Store.
         // Attaches 'debug' suffix to version and package name, allowing installation alongside the release build.
         debug {
@@ -253,8 +260,10 @@ val unzipVulkanValidationLayers = tasks.register<Copy>("unzipVulkanValidationLay
 
 // Fusion3DS: the validation layers are for finding faults, and they are large.
 androidComponents {
-    onVariants(selector().withBuildType("release")) {
-        it.packaging.jniLibs.excludes.add("**/libVkLayer_khronos_validation.so")
+    for (type in listOf("release", "updateTest")) {
+        onVariants(selector().withBuildType(type)) {
+            it.packaging.jniLibs.excludes.add("**/libVkLayer_khronos_validation.so")
+        }
     }
 }
 
