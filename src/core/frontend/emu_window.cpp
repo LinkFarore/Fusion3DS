@@ -336,8 +336,12 @@ void EmuWindow::UpdateLayoutAgain() {
 }
 
 bool EmuWindow::CanShowLowerScreenLarge() const {
+#ifndef ANDROID // there is no such layout
+    if (Settings::values.layout_option.GetValue() == Settings::LayoutOption::SeparateWindows) {
+        return false;
+    }
+#endif
     return !is_secondary &&
-           Settings::values.layout_option.GetValue() != Settings::LayoutOption::SeparateWindows &&
            Settings::GetWorkingGraphicsAPI() != Settings::GraphicsAPI::Software &&
            Settings::values.render_3d.GetValue() != Settings::StereoRenderOption::CardboardVR;
 }
