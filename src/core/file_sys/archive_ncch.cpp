@@ -25,7 +25,7 @@
 #include "core/hle/service/fs/archive.h"
 #include "core/loader/loader.h"
 #include "country_list.app.romfs.h"
-#include "mii.app.romfs.h"
+#include "fusion/mii/parts.h"
 #include "shared_font.app.romfs.h"
 
 SERIALIZE_EXPORT_IMPL(FileSys::NCCHArchive)
@@ -175,9 +175,8 @@ ResultVal<std::unique_ptr<FileBackend>> NCCHArchive::OpenFile(const Path& path, 
         std::vector<u8> archive_data;
         if (high == shared_data_archive) {
             if (low == mii_data) {
-                LOG_WARNING(Service_FS,
-                            "Mii data file missing. Loading open source replacement from memory");
-                archive_data = std::vector<u8>(std::begin(MII_DATA), std::end(MII_DATA));
+                LOG_INFO(Service_FS, "Mii data file missing. Using the Mii parts of Fusion3DS");
+                archive_data = Fusion::Miis::PlayersOrOwnParts()->ToRomFS();
             } else if (low == region_manifest) {
                 LOG_WARNING(
                     Service_FS,

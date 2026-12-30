@@ -132,6 +132,7 @@
 #include "fusion/gfx/pack_files.h"
 #include "fusion/gfx/screen_look.h"
 #include "fusion/import/import_folder.h"
+#include "fusion/launcher/mii_faces.h"
 #include "fusion/launcher/style.h"
 #include "fusion/setup/console_setup.h"
 #include "input_common/main.h"
@@ -1327,6 +1328,7 @@ void GMainWindow::ConnectMenuEvents() {
     connect_menu(ui->action_Install_CIA, &GMainWindow::OnMenuInstallCIA);
     connect_menu(ui->action_Connect_Artic, &GMainWindow::OnMenuConnectArticBase);
     connect_menu(ui->action_Setup_System_Files, &GMainWindow::OnMenuSetUpSystemFiles);
+    connect(ui->action_Mii_Faces, &QAction::triggered, this, &GMainWindow::ShowMiiFaces);
     connect_menu(ui->action_Bring_Over, &GMainWindow::OnMenuBringOver);
     for (u32 region = 0; region < Core::NUM_SYSTEM_TITLE_REGIONS; region++) {
         connect_menu(ui->menu_Boot_Home_Menu->actions().at(region),
@@ -2970,7 +2972,15 @@ void GMainWindow::OpenNewsTarget(Fusion::News::Target target) {
     case Target::FirstSteps:
         OpenFirstSteps();
         break;
+    case Target::MiiFaces:
+        ShowMiiFaces();
+        break;
     }
+}
+
+void GMainWindow::ShowMiiFaces() {
+    Fusion::Launcher::MiiFaces dialog(this);
+    Popups::Exec(dialog);
 }
 
 void GMainWindow::TellMissingStorage() {

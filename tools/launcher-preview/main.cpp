@@ -13,26 +13,35 @@
 // a folder, over a game and on the way out of a folder). With any of these, the
 // other pages show the folders, too. "controls" has all controls of windows in
 // all states, and prints texts that are hard to read in the colors of a theme.
+// "miis" is what a game shows to choose a Mii.
 // "switch" goes through the themes while windows and menus are open.
 
 #include <array>
 #include <cmath>
 #include <cstdio>
+#include <random>
 #include <QApplication>
 #include <QCommandLineParser>
+#include <QDialog>
+#include <QDialogButtonBox>
 #include <QDir>
 #include <QElapsedTimer>
 #include <QEventLoop>
 #include <QKeyEvent>
+#include <QLabel>
+#include <QMainWindow>
 #include <QMouseEvent>
 #include <QPainter>
 #include <QPainterPath>
 #include <QTimer>
+#include <QVBoxLayout>
 #include "common/file_util.h"
 #include "common/logging/backend.h"
 #include "controls.h"
 #include "fusion/launcher/arrangement.h"
 #include "fusion/launcher/home_screen.h"
+#include "fusion/launcher/mii_grid.h"
+#include "fusion/launcher/popups.h"
 #include "fusion/launcher/style.h"
 
 using namespace Fusion::Launcher;
@@ -71,6 +80,72 @@ QImage MakeIcon(int number) {
     painter.setBrush(Qt::NoBrush);
     painter.drawRect(QRectF(0.5, 0.5, 47, 47));
     return icon.convertToFormat(QImage::Format_RGB16);
+}
+
+/// The page to choose one of some made-up Miis, over a picture of the window.
+QPixmap PaintMiis(const QPixmap& behind, int count) {
+    static constexpr std::array names{"Ada", "Bruno", "Cleo", "Dex", "Wilhelmina", "Fay"};
+    std::mt19937 random(7);
+    const auto pick = [&random](int most) { return static_cast<int>(random() % (most + 1)); };
+    std::vector<MiiGrid::Entry> entries;
+    for (int i = 0; i < count; ++i) {
+        Mii::MiiData mii{};
+        mii.mii_details.favorite_color.Assign(pick(11));
+        mii.face_style.type.Assign(pick(11));
+        mii.face_style.skin_color.Assign(pick(5));
+        mii.hair_style = static_cast<u8>(pick(131));
+        mii.hair_details.color.Assign(pick(7));
+        mii.eye_details.type.Assign(pick(59));
+        mii.eye_details.color.Assign(pick(5));
+        mii.eye_details.scale.Assign(4);
+        mii.eye_details.aspect.Assign(3);
+        mii.eye_details.rotate.Assign(4);
+        mii.eye_details.x.Assign(2);
+        mii.eye_details.y.Assign(12);
+        mii.eyebrow_details.style.Assign(pick(23));
+        mii.eyebrow_details.color.Assign(mii.hair_details.color);
+        mii.eyebrow_details.scale.Assign(4);
+        mii.eyebrow_details.aspect.Assign(3);
+        mii.eyebrow_details.rotate.Assign(6);
+        mii.eyebrow_details.x.Assign(2);
+        mii.eyebrow_details.y.Assign(10);
+        mii.nose_details.type.Assign(pick(17));
+        mii.nose_details.scale.Assign(4);
+        mii.nose_details.y.Assign(9);
+        mii.mouth_details.type.Assign(pick(35));
+        mii.mouth_details.color.Assign(pick(4));
+        mii.mouth_details.scale.Assign(4);
+        mii.mouth_details.aspect.Assign(3);
+        mii.mustache_details.mouth_y.Assign(13);
+        mii.glasses_details.type.Assign(i % 4 == 2 ? pick(7) + 1 : 0);
+        mii.glasses_details.scale.Assign(4);
+        mii.glasses_details.y.Assign(10);
+        entries.push_back({mii, QLatin1String(names[i % names.size()]), i != 3});
+    }
+
+    QMainWindow window;
+    auto* const label = new QLabel;
+    label->setPixmap(behind);
+    window.setCentralWidget(label);
+    window.resize(behind.deviceIndependentSize().toSize());
+    window.show();
+    Popups::SetMainWindow(&window);
+    QDialog dialog(&window);
+    dialog.setWindowTitle(QStringLiteral("Who do you want to use?"));
+    auto* const layout = new QVBoxLayout(&dialog);
+    auto* const grid = new MiiGrid(std::move(entries), 1);
+    layout->addWidget(grid);
+    auto* const buttons = new QDialogButtonBox(QDialogButtonBox::Cancel);
+    layout->addWidget(buttons);
+    grid->setFocus();
+    Popups::Show(&dialog);
+    QEventLoop loop;
+    QTimer::singleShot(1500, &loop, &QEventLoop::quit);
+    loop.exec();
+    const QPixmap picture = window.grab();
+    dialog.close();
+    Popups::SetMainWindow(nullptr);
+    return picture;
 }
 
 std::vector<Game> MakeGames(int count) {
@@ -388,6 +463,12 @@ int main(int argc, char** argv) {
             save("themes");
             press(Qt::Key_Escape);
             home.Settle();
+        }
+        if (wants("miis")) {
+            UseStyle(*home.CurrentTheme());
+            const QString file = folder.filePath(name + QStringLiteral("-miis.png"));
+            PaintMiis(home.grab(), 11).save(file);
+            std::printf("%s\n", file.toUtf8().constData());
         }
         if (wanted.contains(QStringLiteral("controls"))) {
             QElapsedTimer clock;

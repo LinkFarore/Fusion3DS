@@ -284,9 +284,49 @@ came from had not changed.
   somebody else's Mii.
 - The Mii with the name Fusion, which is there so that Super Mario Maker starts, belongs to the console it is
   on now. In a folder that has one already it stays as it is, since games may know it.
-- When a game asks for a Mii, the list begins with the one that the game means. It was the one before, also on
-  Android. If the game means none, that is the first one. On a PC the program could end there.
-- `src/tests/fusion/mii_file.cpp` tests all of this with made-up files. No game was tried with it here.
+- When a game asks for a Mii, the page shows all of them with their faces, and marks the one that the game
+  means. It was the one before, also on Android. If the game means none, that is the first one. On a PC the
+  program could end there. Miis that the game does not take are pale. Mouse, keyboard and controller work.
+- `src/tests/fusion/mii_file.cpp` tests all of this with made-up files.
+
+### Our own faces
+
+Games put the heads of Miis together from the parts in `CFL_Res.dat`, a file of the console. Without it,
+every Mii had a "no entry" sign for a face, here and in Azahar. Now Fusion3DS brings parts of its own: heads,
+hair, eyes, brows, noses, mouths, beards, glasses, wrinkles and make-up, in all numbers that a console knows, so
+that a Mii keeps its look. How they were drawn, and why nothing in them comes from Nintendo's file:
+[tools/mii](../tools/mii/README.md).
+
+A game gets the first of these that is there:
+
+1. the system title 0004009B00010202, if it is installed
+2. `sysdata/CFL_Res.dat`, the player's own file, chosen with *File > Mii Faces* (Android: *System Files*)
+3. our own parts, which are in the program
+
+Tried on 2026-12-29:
+
+| | |
+|---|---|
+| Mario Kart 7 | Linux: the page to choose a Mii, the driver on the kart and the small picture, with more than 20 different Miis, also after changing the Mii. Android (BlueStacks, Vulkan): the same with two Miis, also when the screen turned or the app was in the background meanwhile |
+| Tomodachi Life | The page for the looks of a Mii, 12 different Miis |
+| Super Mario Maker | Starts and goes on |
+| A dumped Mii Maker | Shows the Miis in the room, also with closed eyes and an open mouth. Saves new ones where games find them |
+| A `CFL_Res.dat` from a console | Taken over by the page *Mii Faces*, shown by Mario Kart 7. A file that is cut off is refused |
+
+All parts were looked at beside those of a console, as our own pages draw them. Not tried: Windows, a Mac, a
+phone, other games with Miis, and a scene of a game in which Miis change their expression often.
+
+On 2026-12-30, on top of 0.3.0, Mario Kart 7 on Linux was tried again with five Miis: the page, the driver and
+the small picture are right. The table is from the state before.
+
+Limits:
+
+- Mario Kart 7 shows no heads at all with a file of 2.6 MB. With 1,083,400 bytes, the size on a console, it does,
+  so ours is no larger. Hairstyles are a little simpler for that, and some have fewer curls or points.
+- A look-alike is not the original: small things such as the bend of a lock of hair are different.
+- The pages show a Mii with our own small renderer (`src/fusion/mii/picture.cpp`), not with that of a game. Light and
+  shine differ a bit from game to game.
+- There is no way to make or change a Mii yet. A dumped Mii Maker works, and saves into the same place.
 
 ## Setting up system files from a console
 

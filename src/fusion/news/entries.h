@@ -19,6 +19,7 @@ enum class Target {
     Azahar,     ///< The page "Bring over from Azahar"
     Enhanced,   ///< The choice between Original and Enhanced
     FirstSteps, ///< The first steps
+    MiiFaces,   ///< The page "Mii Faces"
 };
 
 struct Entry {

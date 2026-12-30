@@ -2,6 +2,7 @@
 // Licensed under GPLv2 or any later version
 // Refer to the misc/licenses/gplv2.txt file included.
 
+#include <algorithm>
 #include <cstring>
 #include <string>
 #include <boost/crc.hpp>
@@ -61,6 +62,9 @@ Result MiiSelector::Start(const Service::APT::MessageParameter& parameter) {
     ASSERT(frontend_applet);
 
     MiiSelectorConfig frontend_config = ToFrontendConfig(config);
+    LOG_DEBUG(Service_APT, "Choice of a Mii: first {}, cancel {}, {} of 100 allowed, guests {}",
+              frontend_config.initially_selected_mii_index, frontend_config.enable_cancel_button,
+              std::ranges::count(frontend_config.allowed_miis, true), config.show_guest_miis);
     frontend_applet->Setup(frontend_config);
 
     return ResultSuccess;
@@ -101,7 +105,7 @@ MiiResult MiiSelector::GetStandardMiiResult() {
     mii_data.mac = {0x40, 0xF4, 0x07, 0xB7, 0x37, 0x10};
     mii_data.pad = 0x0000;
     mii_data.mii_details.raw = 0xA600;
-    mii_data.mii_name = {'C', 'i', 't', 'r', 'a', 0x0, 0x0, 0x0, 0x0, 0x0};
+    mii_data.mii_name = {'F', 'u', 's', 'i', 'o', 'n', 0x0, 0x0, 0x0, 0x0};
     mii_data.height = 0x40;
     mii_data.width = 0x40;
     mii_data.face_style.raw = 0x00;
@@ -133,6 +137,8 @@ Frontend::MiiSelectorConfig MiiSelector::ToFrontendConfig(const MiiConfig& confi
     frontend_config.enable_cancel_button = config.enable_cancel_button == 1;
     frontend_config.title = Common::UTF16BufferToUTF8(config.title);
     frontend_config.initially_selected_mii_index = config.initially_selected_mii_index;
+    std::ranges::transform(config.user_mii_whitelist, frontend_config.allowed_miis.begin(),
+                           [](u8 allowed) { return allowed != 0; });
     return frontend_config;
 }
 } // namespace HLE::Applets

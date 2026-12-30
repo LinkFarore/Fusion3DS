@@ -3,9 +3,11 @@
 // Refer to the LICENSE.txt file included.
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <limits>
 #include <string>
+#include <thread>
 #include <tuple>
 #include <vector>
 #include "common/param_package.h"
@@ -25,6 +27,7 @@ constexpr int POLL_MS = 12;
 constexpr qint64 FIRST_REPEAT_MS = 380;
 constexpr qint64 REPEAT_MS = 95;
 constexpr qint64 LOOK_FOR_CONTROLLERS_MS = 1500;
+constexpr std::chrono::milliseconds LONGEST_RELEASE{500};
 constexpr float STICK_ON = 0.55f;
 
 struct Binding {
@@ -170,6 +173,19 @@ QString Gamepad::Connected(const std::string& guid) {
     SDL_UnlockJoysticks();
 #endif
     return name;
+}
+
+void Gamepad::WaitForRelease() {
+    const auto& buttons = Settings::values.current_input_profile.buttons;
+    const std::array devices{
+        Input::CreateDevice<Input::ButtonDevice>(buttons[Settings::NativeButton::A]),
+        Input::CreateDevice<Input::ButtonDevice>(buttons[Settings::NativeButton::B]),
+    };
+    const auto end = std::chrono::steady_clock::now() + LONGEST_RELEASE;
+    while (std::ranges::any_of(devices, [](const auto& device) { return device->GetStatus(); }) &&
+           std::chrono::steady_clock::now() < end) {
+        std::this_thread::sleep_for(std::chrono::milliseconds{POLL_MS});
+    }
 }
 
 Gamepad::State Gamepad::Read() {

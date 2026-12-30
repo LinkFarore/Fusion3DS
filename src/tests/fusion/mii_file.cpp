@@ -11,7 +11,6 @@
 #include <catch2/catch_test_macros.hpp>
 #include "common/file_util.h"
 #include "common/swap.h"
-#include "core/frontend/applets/mii_selector.h"
 #include "core/hle/applets/mii_selector.h"
 #include "core/hle/mii.h"
 #include "core/hle/service/cfg/cfg.h"
@@ -199,16 +198,4 @@ TEST_CASE("Miis: games may copy the Standard Mii", "[fusion][mii]") {
     u8 options;
     std::memcpy(&options, reinterpret_cast<const u8*>(&mii) + 1, 1);
     CHECK(options == 1);
-}
-
-TEST_CASE("Miis: which one the selector shows first", "[fusion][mii]") {
-    using Frontend::GetFirstChoice;
-    // The Standard Mii stands before the others
-    CHECK(GetFirstChoice(0, 3) == 1);
-    CHECK(GetFirstChoice(2, 3) == 3);
-    for (const u32 none : {3u, 100u, 0x7FFFFFFFu, 0x80000000u, 0xFFFFFFFFu}) {
-        CHECK(GetFirstChoice(none, 3) == 1);
-        CHECK(GetFirstChoice(none, 0) == 0);
-    }
-    CHECK(GetFirstChoice(0, 0) == 0);
 }

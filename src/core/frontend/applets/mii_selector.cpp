@@ -15,8 +15,8 @@ void MiiSelector::Finalize(u32 return_code, Mii::MiiData mii) {
     data = {return_code, mii};
 }
 
-std::vector<Mii::MiiData> LoadMiis() {
-    std::vector<Mii::MiiData> miis;
+std::vector<StoredMii> LoadStoredMiis() {
+    std::vector<StoredMii> miis;
 
     std::string nand_directory{FileUtil::GetUserPath(FileUtil::UserPath::NANDDir)};
     FileSys::ArchiveFactory_ExtSaveData extdata_archive_factory(nand_directory,
@@ -36,13 +36,16 @@ std::vector<Mii::MiiData> LoadMiis() {
 
             u32 saved_miis_offset = 0x8;
             // The Mii Maker has a 100 Mii limit on the 3ds
-            for (int i = 0; i < 100; ++i) {
+            for (u32 i = 0; i < 100; ++i) {
                 Mii::MiiData mii;
                 std::array<u8, sizeof(mii)> mii_raw;
-                file->Read(saved_miis_offset, sizeof(mii), mii_raw.data());
+                const auto size = file->Read(saved_miis_offset, sizeof(mii), mii_raw.data());
+                if (size.Failed() || *size != sizeof(mii)) {
+                    break; // The file is cut off
+                }
                 std::memcpy(&mii, mii_raw.data(), sizeof(mii));
                 if (mii.mii_id != 0u) {
-                    miis.push_back(mii);
+                    miis.push_back({i, mii});
                 }
                 saved_miis_offset += sizeof(mii);
             }
@@ -50,13 +53,6 @@ std::vector<Mii::MiiData> LoadMiis() {
     }
 
     return miis;
-}
-
-std::size_t GetFirstChoice(u32 index, std::size_t num_miis) {
-    if (num_miis == 0) {
-        return 0;
-    }
-    return index < num_miis ? std::size_t{index} + 1 : 1;
 }
 
 void DefaultMiiSelector::Setup(const Frontend::MiiSelectorConfig& config) {

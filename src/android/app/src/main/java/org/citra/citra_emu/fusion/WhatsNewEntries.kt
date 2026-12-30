@@ -10,7 +10,7 @@ import androidx.annotation.StringRes
 import org.citra.citra_emu.R
 
 /** What the button of an entry opens */
-enum class NewsTarget { GRAPHICS, GENERAL, ENHANCED }
+enum class NewsTarget { GRAPHICS, GENERAL, ENHANCED, SYSTEM_FILES }
 
 /** One thing on the page "What's New". A button without a text says "Show me". */
 class NewsEntry(
@@ -25,6 +25,17 @@ class NewsRelease(val number: String, val entries: List<NewsEntry>)
 object WhatsNewEntries {
     /** The newest first */
     val releases = listOf(
+        NewsRelease(
+            "0.4",
+            listOf(
+                NewsEntry(
+                    R.string.news_0_4_mii_faces_title,
+                    R.string.news_0_4_mii_faces_text,
+                    null,
+                    NewsTarget.SYSTEM_FILES
+                )
+            )
+        ),
         NewsRelease(
             "0.3",
             listOf(

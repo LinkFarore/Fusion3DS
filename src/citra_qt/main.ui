@@ -89,6 +89,7 @@
     <addaction name="action_Connect_Artic"/>
     <addaction name="separator"/>
     <addaction name="action_Setup_System_Files"/>
+    <addaction name="action_Mii_Faces"/>
     <addaction name="action_Bring_Over"/>
     <addaction name="menu_Boot_Home_Menu"/>
     <addaction name="separator"/>
@@ -281,6 +282,11 @@
   <action name="action_Setup_System_Files">
     <property name="text">
       <string>Set Up System Files...</string>
+    </property>
+  </action>
+  <action name="action_Mii_Faces">
+    <property name="text">
+      <string>Mii Faces...</string>
     </property>
   </action>
   <action name="action_Bring_Over">

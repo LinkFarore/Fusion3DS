@@ -275,7 +275,7 @@ void FromMenu() {
     const Lines before = ReadFile(ConfigFile("qt-config.ini"));
     Trigger("action_Whats_New");
     AwaitNews();
-    CheckReleases({"0.2", "0.3"});
+    CheckReleases({"0.2", "0.3", "0.4"});
     PressOk();
     Check(ReadFile(ConfigFile("qt-config.ini")) == before, "looking at it again changes nothing");
     Trigger("action_First_Steps");
@@ -412,6 +412,10 @@ void AllTargets() {
                 Until([] { return Window("AzaharImportDialog"); }, name + "the window");
                 opened = "azahar";
                 break;
+            case Target::MiiFaces:
+                Until([] { return Window("Fusion::Launcher::MiiFaces"); }, name + "the window");
+                opened = "mii-faces";
+                break;
             case Target::Enhanced:
             case Target::FirstSteps:
                 Until([] { return Window(FirstStepsName); }, name + "the first steps");
@@ -430,7 +434,8 @@ void AllTargets() {
             // Whatever has opened is closed, and the page is there again
             Start([] {
                 for (const char* const other :
-                     {"ConfigureDialog", "AzaharImportDialog", FirstStepsName}) {
+                     {"ConfigureDialog", "AzaharImportDialog", "Fusion::Launcher::MiiFaces",
+                      FirstStepsName}) {
                     if (QWidget* const window = Window(other)) {
                         window->close();
                     }
@@ -713,7 +718,7 @@ struct Run {
     /// show" or nothing
     const char* log = "";
     const char* setup = "true";
-    const char* news = "0.3";
+    const char* news = "0.4";
     bool with_game = false;
     /// What the made-up GitHub had to do. Not looked at if there is nothing here
     const char* update = nullptr;
@@ -742,7 +747,7 @@ QString MissingFolder() {
 
 #ifdef ENABLE_QT_UPDATE_CHECKER
 Run Updated(std::function<void()> steps, const char* update = nullptr) {
-    return {std::move(steps), "nothing to show", "true", "0.3", false, update};
+    return {std::move(steps), "nothing to show", "true", "0.4", false, update};
 }
 #endif
 
@@ -750,15 +755,15 @@ const std::vector<Case>& Cases() {
     const Run nothing{CheckNothingOpens, "nothing to show"};
     static const std::vector<Case> cases{
         {"new", [] {}, {{FirstSteps, "first steps"}, nothing}},
-        {"from-0.2", Seen(false, "0.2"), {{NewsOf({"0.3"}), "news"}, nothing}},
-        {"beta", Seen(true, "0.1"), {{NewsOf({"0.2", "0.3"}), "news"}, nothing}},
+        {"from-0.2", Seen(false, "0.2"), {{NewsOf({"0.3", "0.4"}), "news"}, nothing}},
+        {"beta", Seen(true, "0.1"), {{NewsOf({"0.2", "0.3", "0.4"}), "news"}, nothing}},
         {"beta-file",
          [] { WriteSettings({{"UI/GameList/home_screen", true}}); },
-         {{NewsOf({"0.2", "0.3"}), "news"}, nothing}},
-        {"damaged", Seen(true, "0.x"), {{NewsOf({"0.2", "0.3"}), "news"}, nothing}},
-        {"same", Seen(true, "0.3"), {nothing, nothing}},
+         {{NewsOf({"0.2", "0.3", "0.4"}), "news"}, nothing}},
+        {"damaged", Seen(true, "0.x"), {{NewsOf({"0.2", "0.3", "0.4"}), "news"}, nothing}},
+        {"same", Seen(true, "0.4"), {nothing, nothing}},
         {"newer", Seen(true, "9.0"), {{CheckNothingOpens, "nothing to show", "true", "9.0"}}},
-        {"menu", Seen(true, "0.3"), {{FromMenu, "nothing to show"}, nothing}},
+        {"menu", Seen(true, "0.4"), {{FromMenu, "nothing to show"}, nothing}},
         {"list",
          [] {
              Seen(true, "0.1")();
@@ -783,49 +788,49 @@ const std::vector<Case>& Cases() {
 #ifdef ENABLE_QT_UPDATE_CHECKER
         {"update", Seen(true, "0.2"), {{UpdateQuestion, "news"}, nothing}},
         {"update-menu",
-         Seen(true, "0.3"),
+         Seen(true, "0.4"),
          {Updated(Updates::Menu, "check check check check download stopped check download "
                                  "check stopped download stopped ")}},
         {"update-problems",
-         Seen(true, "0.3"),
+         Seen(true, "0.4"),
          {Updated(Updates::Problems,
                   "check check check check download download check download download "
                   "install download install download install download install download check "
                   "download install start ")}},
         {"update-by-hand",
-         Seen(true, "0.3"),
+         Seen(true, "0.4"),
          {Updated(Updates::ByHand, "check check check check check ")}},
         {"update-installed",
-         Seen(true, "0.3"),
+         Seen(true, "0.4"),
          {Updated(Updates::Installed, "check download install start "), nothing}},
         {"update-window",
          [] {
-             Seen(true, "0.3")();
+             Seen(true, "0.4")();
              WriteSettings({{"UI/GameList/home_screen", false}});
          },
          {Updated(Updates::AsWindow, "check download install start ")}},
         {"update-pad",
-         Seen(true, "0.3"),
+         Seen(true, "0.4"),
          {Updated(Updates::ByController, "check check check download stopped check download ")}},
         {"update-closed",
-         Seen(true, "0.3"),
+         Seen(true, "0.4"),
          {Updated(Updates::ClosedDuringCheck, "check "),
           Updated(Updates::ClosedDuringDownload, "check download stopped "),
           Updated(Updates::ClosedDuringInstall, "check download install ")}},
         {"update-game",
-         Seen(true, "0.3"),
-         {{Updates::AfterGame, "", "true", "0.3", true, "check download install start "},
-          {Updates::DuringGame, "", "true", "0.3", true, "check check "},
+         Seen(true, "0.4"),
+         {{Updates::AfterGame, "", "true", "0.4", true, "check download install start "},
+          {Updates::DuringGame, "", "true", "0.4", true, "check check "},
           Updated(Updates::FileMeanwhile, "check download stopped check download install start ")},
          true},
-        {"update-pictures", Seen(true, "0.3"), {Updated(Updates::Pictures)}},
+        {"update-pictures", Seen(true, "0.4"), {Updated(Updates::Pictures)}},
 #endif
         {"closed",
          Seen(false, "0.2"),
-         {{ClosedMeanwhile, "news", "false", "0.2"}, {NewsOf({"0.3"}), "news"}}},
+         {{ClosedMeanwhile, "news", "false", "0.2"}, {NewsOf({"0.3", "0.4"}), "news"}}},
         {"closed-settings",
          Seen(true, "0.1"),
-         {{ClosedInSettings, "news", "true", "0.1"}, {NewsOf({"0.2", "0.3"}), "news"}}},
+         {{ClosedInSettings, "news", "true", "0.1"}, {NewsOf({"0.2", "0.3", "0.4"}), "news"}}},
         {"closed-azahar",
          [] {
              // Something of Azahar's in the home folder that the program gets below
@@ -835,7 +840,7 @@ const std::vector<Case>& Cases() {
              file.open(QIODevice::WriteOnly);
              file.write("[Audio]\nvolume=1\n");
          },
-         {{[] { ClosedBefore("Azahar"); }, "", "false", "0.3"}, {AfterAzahar, "first steps"}}},
+         {{[] { ClosedBefore("Azahar"); }, "", "false", "0.4"}, {AfterAzahar, "first steps"}}},
         {"closed-warning",
          [] {
              Seen(true, "0.1")();
@@ -848,11 +853,11 @@ const std::vector<Case>& Cases() {
         {"reset", Seen(true, "0.1"), {{Reset, "news", "", ""}, {FirstSteps, "first steps"}}},
         {"game",
          Seen(true, "0.1"),
-         {{GameFirst, "", "true", "0.1", true}, {NewsOf({"0.2", "0.3"}), "news"}, nothing},
+         {{GameFirst, "", "true", "0.1", true}, {NewsOf({"0.2", "0.3", "0.4"}), "news"}, nothing},
          true},
         {"game-new",
          [] { WriteSettings({{"UI/confirmClose", false}}); },
-         {{GameFirstThenMenu, "", "false", "0.3", true}, {FirstSteps, "first steps"}},
+         {{GameFirstThenMenu, "", "false", "0.4", true}, {FirstSteps, "first steps"}},
          true},
         {"finder",
          Seen(true, "0.2"),

@@ -35,8 +35,9 @@ APP = os.path.join("src", "android", "app", "src", "main")
 
 TARGETS = {
     "computer": {"looks": "Looks", "hotkeys": "Hotkeys", "azahar": "Azahar",
-                 "enhanced": "Enhanced", "first_steps": "FirstSteps"},
-    "android": {"graphics": "GRAPHICS", "general": "GENERAL", "enhanced": "ENHANCED"},
+                 "enhanced": "Enhanced", "first_steps": "FirstSteps", "mii_faces": "MiiFaces"},
+    "android": {"graphics": "GRAPHICS", "general": "GENERAL", "enhanced": "ENHANCED",
+                "system_files": "SYSTEM_FILES"},
 }
 MADE = "Made by tools/whats_new.py from dist/whats_new. Do not change it here."
 LICENSE = """\

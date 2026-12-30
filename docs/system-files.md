@@ -40,4 +40,19 @@ old ones are gone, so start the setup again.
 This also copies data that is unique to your console. Do not give your Fusion3DS user folder to others
 afterwards, and do not go online with the console and Fusion3DS at the same time.
 
+## The faces of Miis
+
+Games draw Miis from parts such as eyes and hair that are in a system file. Fusion3DS brings parts of its
+own, which we drew ourselves, so Miis have faces without that file. If you prefer the original ones, take
+them from your own 3DS:
+
+1. With a program such as GodMode9, open the system title `0004009B00010202` and copy the file `CFL_Res.dat`
+   from its RomFS to your computer or phone.
+2. In Fusion3DS, choose *File > Mii Faces* and then that file. On Android, it is on the page *System Files*.
+
+The same page goes back to our own faces. The Miis themselves are the same with both. If that system title
+is installed in Fusion3DS, games use it by themselves.
+
+## What is allowed
+
 What you may copy from your own console depends on where you live. Please find that out first.

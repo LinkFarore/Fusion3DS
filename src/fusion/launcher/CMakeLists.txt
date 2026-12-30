@@ -20,6 +20,10 @@ add_library(fusion_launcher STATIC EXCLUDE_FROM_ALL
     home_screen.h
     look.cpp
     look.h
+    mii_faces.cpp
+    mii_faces.h
+    mii_grid.cpp
+    mii_grid.h
     popups.cpp
     popups.h
     sheet.cpp

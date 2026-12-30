@@ -458,6 +458,7 @@ private:
     /// The page about what is new in these releases
     void ShowNews(std::span<const Fusion::News::Release> releases);
     void OpenNewsTarget(Fusion::News::Target target);
+    void ShowMiiFaces();
 #ifdef ENABLE_QT_UPDATE_CHECKER
     /// The page that looks for a new version, or offers the one that has been found, and puts it
     /// in place. Then the program closes.

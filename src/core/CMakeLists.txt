@@ -598,6 +598,33 @@ target_sources(citra_core PRIVATE
     ../fusion/setup/console_setup.h
 )
 
+# Fusion3DS: Miis with our own parts. tools/mii makes the file with the parts.
+set(MII_PARTS ${PROJECT_SOURCE_DIR}/src/fusion/mii/own_parts.zst)
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${MII_PARTS})
+file(READ ${MII_PARTS} MII_PARTS_BYTES HEX)
+string(REGEX REPLACE "(..)" "0x\\1," MII_PARTS_BYTES "${MII_PARTS_BYTES}")
+string(REGEX REPLACE "(................................................................................)" "\\1\n" MII_PARTS_BYTES "${MII_PARTS_BYTES}")
+file(CONFIGURE OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/mii/fusion/mii/parts_data.h @ONLY CONTENT
+"// Made from src/fusion/mii/own_parts.zst
+#pragma once
+#include \"common/common_types.h\"
+namespace Fusion::Miis {
+constexpr u8 PartsData[] = {
+@MII_PARTS_BYTES@};
+}
+")
+unset(MII_PARTS_BYTES)
+target_include_directories(citra_core PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/mii)
+target_sources(citra_core PRIVATE
+    ../fusion/mii/choices.cpp
+    ../fusion/mii/choices.h
+    ../fusion/mii/own_parts.cpp
+    ../fusion/mii/parts.cpp
+    ../fusion/mii/parts.h
+    ../fusion/mii/picture.cpp
+    ../fusion/mii/picture.h
+)
+
 if (CITRA_USE_PRECOMPILED_HEADERS)
     target_precompile_headers(citra_core PRIVATE precompiled_headers.h)
 endif()

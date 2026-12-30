@@ -110,6 +110,8 @@ class WhatsNewFragment : Fragment() {
             SettingsActivity.launch(requireContext(), CitraSettings.SECTION_CORE)
 
         NewsTarget.ENHANCED -> PictureChoiceSheet.show(childFragmentManager)
+
+        NewsTarget.SYSTEM_FILES -> findNavController().navigate(R.id.systemFilesFragment)
     }
 
     private fun setInsets() = ViewCompat.setOnApplyWindowInsetsListener(

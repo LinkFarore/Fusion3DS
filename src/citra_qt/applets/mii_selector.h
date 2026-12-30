@@ -6,11 +6,13 @@
 
 #include <QDialog>
 #include "core/frontend/applets/mii_selector.h"
+#include "fusion/launcher/gamepad.h"
 
-class QComboBox;
-class QDialogButtonBox;
-class QVBoxLayout;
 class QtMiiSelector;
+
+namespace Fusion::Launcher {
+class MiiGrid;
+}
 
 class QtMiiSelectorDialog final : public QDialog {
     Q_OBJECT
@@ -19,9 +21,11 @@ public:
     QtMiiSelectorDialog(QWidget* parent, QtMiiSelector* mii_selector_);
 
 private:
-    QDialogButtonBox* buttons;
-    QComboBox* combobox;
-    QVBoxLayout* layout;
+    void HandleButton(Fusion::Launcher::Gamepad::Button button);
+    void reject() override;
+    void keyPressEvent(QKeyEvent* event) override;
+
+    Fusion::Launcher::MiiGrid* grid;
     QtMiiSelector* mii_selector;
     u32 return_code = 0;
     std::vector<Mii::MiiData> miis;

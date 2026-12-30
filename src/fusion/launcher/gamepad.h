@@ -49,6 +49,11 @@ public:
     /// first.
     static QString Connected(const std::string& guid = {});
 
+    /// After a page that a game asked for: waits until the player lets go of the buttons A and B of
+    /// the games, or the game would take the press for its own. At most half a second. For the
+    /// thread of the game, not for the windows.
+    static void WaitForRelease();
+
 signals:
     /// Directions repeat while they are held.
     void Pressed(Fusion::Launcher::Gamepad::Button button, bool repeated);

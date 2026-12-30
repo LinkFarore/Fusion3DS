@@ -192,6 +192,16 @@
     <string name="setup_system_files_detect">Fetching current system files status, please wait...</string>
     <string name="delete_system_files">Unlink Console Unique Data</string>
     <string name="delete_system_files_description"><![CDATA[This action will unlink your real console from Fusion3DS, with the following consequences:<br><ul><li>Your OTP, SecureInfo and LocalFriendCodeSeed will be removed from Fusion3DS.</li><li>Your friend list will reset and you will be logged out of your NNID/PNID account.</li><li>System files and eshop titles obtained through Fusion3DS will become inaccessible until the same console is linked again using the setup tool (save data will not be lost).</li></ul><br>Continue?]]></string>
+    <string name="mii_faces">Mii Faces</string>
+    <string name="mii_faces_own">Games show Miis with the faces of Fusion3DS. We drew them ourselves. If you have a 3DS, you can use the original ones instead: copy the file CFL_Res.dat from its system title 0004009B00010202, for example with GodMode9, and choose it here.</string>
+    <string name="mii_faces_file">Games show Miis with the faces from your file CFL_Res.dat.</string>
+    <string name="mii_faces_console">Games show Miis with the faces from your installed system files.</string>
+    <string name="mii_faces_choose">Choose a File</string>
+    <string name="mii_faces_ours">Use Those of Fusion3DS</string>
+    <string name="mii_faces_wrong_file">This file does not hold all faces, or it is encrypted. Nothing has changed.</string>
+    <string name="mii_faces_not_read">The file could not be read. Is it on this device, and is there enough free space?</string>
+    <string name="mii_faces_not_saved">The file could not be saved in the folder \"sysdata\" of Fusion3DS. Is there enough free space?</string>
+    <string name="mii_faces_not_renamed">The file CFL_Res.dat in the folder \"sysdata\" could not be renamed.</string>
     <string name="setup_system_files_o3ds">Old 3DS Setup</string>
     <string name="setup_system_files_n3ds">New 3DS Setup</string>
     <string name="setup_system_files_possible">Setup is possible.</string>
@@ -641,7 +651,7 @@
     <string name="invalid_input">Invalid input</string>
 
     <!-- Mii Selector -->
-    <string name="mii_selector">Mii Selector</string>
+    <string name="mii_selector">Who do you want to use?</string>
     <string name="standard_mii">Standard Mii</string>
 
     <!-- Camera -->

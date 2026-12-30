@@ -18,7 +18,7 @@ GAME_SUFFIXES = {
 }
 GAME_NAMES = re.compile(
     r"(code|exheader|romfs|otp|seeddb|boot(9|11).*)\.bin|(aes_)?keys\.txt|default_keys\.h|"
-    r"movable\.sed", re.IGNORECASE)
+    r"movable\.sed|CFL_(Res|DB)\.dat|(FFL|RFL|AFL)_?Res.*\.(dat|arc|brres)", re.IGNORECASE)
 # where the header of each format is, and what it starts with
 MAGICS = [(0x100, b"NCSD"), (0x100, b"NCCH"), (0x80, b"CRO0"), (0, b"SMDH"), (0, b"IVFC"),
           (0, b"DARC"), (0, b"CGFX"), (0, b"DVLB")]

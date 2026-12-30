@@ -68,6 +68,38 @@
                 android:layout_height="wrap_content"
                 android:text="@string/delete_system_files" />
 
+            <com.google.android.material.textview.MaterialTextView
+                style="@style/TextAppearance.Material3.TitleMedium"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="24dp"
+                android:text="@string/mii_faces"
+                android:textAlignment="viewStart" />
+
+            <com.google.android.material.textview.MaterialTextView
+                android:id="@+id/text_mii_faces"
+                android:accessibilityLiveRegion="polite"
+                style="@style/TextAppearance.Material3.TitleSmall"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="16dp"
+                android:layout_marginBottom="8dp"
+                android:textAlignment="viewStart" />
+
+            <Button
+                android:id="@+id/button_choose_mii_faces"
+                style="@style/Widget.Material3.Button.UnelevatedButton"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="@string/mii_faces_choose" />
+
+            <Button
+                android:id="@+id/button_own_mii_faces"
+                style="@style/Widget.Material3.Button.UnelevatedButton"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="@string/mii_faces_ours" />
+
             <View
                 android:id="@+id/divider2"
                 android:layout_width="match_parent"

@@ -4,7 +4,7 @@
 
 #pragma once
 
-#include <cstddef>
+#include <array>
 #include <memory>
 #include <string>
 #include <vector>
@@ -22,6 +22,8 @@ struct MiiSelectorConfig {
     bool enable_cancel_button;
     std::string title;
     u32 initially_selected_mii_index;
+    /// Fusion3DS: by their place in the list of the console. All false if the game does not care
+    std::array<bool, 100> allowed_miis{};
 };
 
 struct MiiSelectorData {
@@ -51,12 +53,12 @@ protected:
     MiiSelectorData data;
 };
 
-std::vector<Mii::MiiData> LoadMiis();
-
-/// Fusion3DS: which entry is chosen at first in a list that begins with the Standard Mii and goes
-/// on with LoadMiis(). `index` counts without the Standard Mii and comes from the game, so it can
-/// be any number. Without a Mii there, it is the first one.
-std::size_t GetFirstChoice(u32 index, std::size_t num_miis);
+/// Fusion3DS: a Mii with its place in the list of the console, from 0 to 99
+struct StoredMii {
+    u32 slot;
+    Mii::MiiData mii;
+};
+std::vector<StoredMii> LoadStoredMiis();
 
 class DefaultMiiSelector final : public MiiSelector {
 public:

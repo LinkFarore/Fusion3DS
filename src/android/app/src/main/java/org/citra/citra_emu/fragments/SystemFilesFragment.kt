@@ -5,6 +5,7 @@
 package org.citra.citra_emu.fragments
 
 import android.content.DialogInterface
+import android.net.Uri
 import android.os.Bundle
 import android.text.method.LinkMovementMethod
 import android.view.Gravity
@@ -16,12 +17,17 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.RadioButton
 import android.widget.RadioGroup
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
 import androidx.core.content.ContextCompat
 import androidx.core.text.HtmlCompat
+import androidx.core.view.isVisible
 import androidx.core.widget.doOnTextChanged
 import androidx.fragment.app.Fragment
 import androidx.fragment.app.activityViewModels
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.navigation.findNavController
 import androidx.preference.PreferenceManager
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
@@ -40,6 +46,8 @@ import org.citra.citra_emu.databinding.DialogSoftwareKeyboardBinding
 import org.citra.citra_emu.databinding.FragmentSystemFilesBinding
 import org.citra.citra_emu.features.settings.SettingKeys
 import org.citra.citra_emu.features.settings.model.CitraSettings
+import org.citra.citra_emu.fusion.MiiFaces
+import org.citra.citra_emu.fusion.MiiFacesViewModel
 import org.citra.citra_emu.model.Game
 import org.citra.citra_emu.utils.SystemSaveGame
 import org.citra.citra_emu.viewmodel.GamesViewModel
@@ -51,12 +59,58 @@ class SystemFilesFragment : Fragment() {
 
     private val homeViewModel: HomeViewModel by activityViewModels()
     private val gamesViewModel: GamesViewModel by activityViewModels()
+    private val miiFacesViewModel: MiiFacesViewModel by activityViewModels()
 
     private val regionStartSring = "RegionStart"
 
     private val homeMenuMap: MutableMap<String, String> = mutableMapOf()
     private var setupStateCached: BooleanArray? = null
     private lateinit var regionValues: IntArray
+
+    private val chooseMiiFaces =
+        registerForActivityResult(ActivityResultContracts.OpenDocument()) { file: Uri? ->
+            file?.let { miiFacesViewModel.bring(it) }
+        }
+
+    private fun setUpMiiFaces() {
+        binding.buttonChooseMiiFaces.setOnClickListener { chooseMiiFaces.launch(arrayOf("*/*")) }
+        binding.buttonOwnMiiFaces.setOnClickListener { miiFacesViewModel.setAside() }
+        viewLifecycleOwner.lifecycleScope.launch {
+            viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                launch {
+                    miiFacesViewModel.isBusy.collect {
+                        binding.buttonChooseMiiFaces.isEnabled = !it
+                        binding.buttonOwnMiiFaces.isEnabled = !it
+                        showMiiFaces()
+                    }
+                }
+                miiFacesViewModel.problem.collect {
+                    if (it != 0) {
+                        MessageDialogFragment.newInstance(R.string.mii_faces, it)
+                            .show(childFragmentManager, MessageDialogFragment.TAG)
+                        miiFacesViewModel.problemShown()
+                    }
+                }
+            }
+        }
+    }
+
+    private fun showMiiFaces() {
+        val source = MiiFaces.source()
+        val text = getString(
+            when (source) {
+                MiiFaces.CONSOLE -> R.string.mii_faces_console
+                MiiFaces.PLAYERS_FILE -> R.string.mii_faces_file
+                else -> R.string.mii_faces_own
+            }
+        )
+        if (binding.textMiiFaces.text.toString() != text) {
+            // Screen readers read it out each time it is set.
+            binding.textMiiFaces.text = text
+        }
+        binding.buttonChooseMiiFaces.isVisible = source != MiiFaces.CONSOLE
+        binding.buttonOwnMiiFaces.isVisible = source == MiiFaces.PLAYERS_FILE
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -87,6 +141,8 @@ class SystemFilesFragment : Fragment() {
         // https://github.com/material-components/material-components-android/issues/1464
         binding.dropdownSystemRegionStart.isSaveEnabled = false
 
+        setUpMiiFaces()
+
         reloadUi()
         if (savedInstanceState != null) {
             binding.dropdownSystemRegionStart
@@ -97,6 +153,7 @@ class SystemFilesFragment : Fragment() {
     override fun onResume() {
         super.onResume()
         SystemSaveGame.load()
+        showMiiFaces() // The setup of the system files can have brought others
     }
 
     override fun onPause() {
@@ -185,6 +242,7 @@ class SystemFilesFragment : Fragment() {
                 )
                 .setPositiveButton(android.R.string.ok) { _: DialogInterface, _: Int ->
                     NativeLibrary.unlinkConsole()
+                    showMiiFaces()
                     binding.buttonUnlinkConsoleData.isEnabled = NativeLibrary.isFullConsoleLinked()
                 }
                 .setNegativeButton(android.R.string.cancel, null)

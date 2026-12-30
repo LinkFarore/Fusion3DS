@@ -1,0 +1,17 @@
+{
+  "release": "0.4",
+  "entries": [
+    {
+      "id": "mii_faces",
+      "title": "Miis have faces",
+      "computer": {
+        "open": "mii_faces",
+        "text": "Without the system files of a 3DS, every Mii had a \"no entry\" sign for a face. Now Miis have faces, which we drew ourselves. When a game asks for a Mii, you see all of them and pick one. Do you have the file CFL_Res.dat from your own 3DS? Then you can use the original faces, under File > Mii Faces..."
+      },
+      "android": {
+        "open": "system_files",
+        "text": "Without the system files of a 3DS, every Mii had a \"no entry\" sign for a face. Now Miis have faces, which we drew ourselves. When a game asks for a Mii, you see all of them and pick one. Do you have the file CFL_Res.dat from your own 3DS? Then you can use the original faces, under Options > System Files."
+      }
+    }
+  ]
+}

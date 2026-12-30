@@ -17,6 +17,12 @@ namespace Fusion::News {
 
 namespace {
 
+constexpr Entry Entries_0_4[]{
+    {QT_TRANSLATE_NOOP("WhatsNew", "Miis have faces"),
+     QT_TRANSLATE_NOOP("WhatsNew", "Without the system files of a 3DS, every Mii had a \"no entry\" sign for a face. Now Miis have faces, which we drew ourselves. When a game asks for a Mii, you see all of them and pick one. Do you have the file CFL_Res.dat from your own 3DS? Then you can use the original faces, under File > Mii Faces..."),
+     nullptr, Target::MiiFaces},
+};
+
 constexpr Entry Entries_0_3[]{
     {QT_TRANSLATE_NOOP("WhatsNew", "Original or Enhanced"),
      QT_TRANSLATE_NOOP("WhatsNew", "Enhanced turns on a higher resolution, Smooth Motion, Smooth Models, Ambient Occlusion, Rim Light and Sun Shadows with one click. Original sets all of them back to normal. Nothing changes until you choose."),
@@ -57,6 +63,7 @@ constexpr Entry Entries_0_2[]{
 };
 
 constexpr Release Releases[]{
+    {"0.4", Entries_0_4},
     {"0.3", Entries_0_3},
     {"0.2", Entries_0_2},
 };

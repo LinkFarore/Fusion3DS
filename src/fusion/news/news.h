@@ -23,7 +23,7 @@ namespace Fusion::News {
 
 /// The newest release there is something to tell about. Goes up with each of them, together with a
 /// new file in dist/whats_new.
-constexpr std::string_view Newest = "0.3";
+constexpr std::string_view Newest = "0.4";
 
 /// For those who began with a beta. There was nothing to tell about it.
 constexpr std::string_view Beta = "0.1";
