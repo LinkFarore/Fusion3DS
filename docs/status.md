@@ -516,6 +516,19 @@ had 60 new pictures a second for two and a half minutes at full speed, and it di
 where BlueStacks is far too slow, it rested. The rests are counted in refreshes, so at 5% speed it takes a
 minute until the first one. Not tried yet: a phone.
 
+What it costs on a PC with a Core i5-12600K and an RTX 4070 Ti, on Vulkan at 3x without a speed limit, in
+milliseconds for each refresh (16.7 is full speed), the middle of five runs, before and after it learned to rest:
+
+| | A battle in Xenoblade Chronicles 3D | Ocarina of Time 3D | Metal Gear Solid 3D |
+|---|---|---|---|
+| No effects | 6.9, 6.7 | 1.3, 1.3 | 1.8, 1.7 |
+| Smooth Motion alone | 33.3, 11.4 | 3.6, 3.5 | 3.9, 3.9 |
+| Smooth Models alone | 8.9, 8.7 | 1.8, 1.8 | 3.3, 3.2 |
+| Enhanced | 41.8, 12.7 | 7.3, 7.2 | 6.4, 6.4 |
+
+In that battle it rests after 300 refreshes. Until then a refresh takes as long as before. Without effects 12 of
+12 pictures of these games stayed the same.
+
 ## Widescreen
 
 **Widescreen** (Emulation > Configure > Graphics > Enhancements, off by default, OpenGL and Vulkan) makes the top
@@ -1313,8 +1326,8 @@ version comes back complete.
   another version by hand in between, that one stays. If they cannot even go back, the page says so.
 - If Windows does not let the new version start, the old program brings itself back and starts again.
 - What that cannot save: a power cut in the moment when `fusion3ds.exe` itself is moved, or when Qt has a new
-  version and only some of its files are exchanged. Then the program may not start. Unpacking the download over
-  the folder helps, and saves and settings are not touched.
+  version and only some of its files are exchanged. Then the program may not start. Copying
+  the files of the download into the folder helps, and saves and settings are not touched.
 - Linux: the new AppImage is written beside the old one, in a folder with `.update` at the end of its name, and
   takes its place in one step. It keeps the name and the rights, so shortcuts and Steam go on working. The old one
   stays in that folder until the new one has started, on drives that know hard links.
