@@ -197,11 +197,11 @@ bool RendererVulkan::PrepareLook(const Layout::FramebufferLayout& layout) {
         return false;
     }
     std::array<bool, 3> is_shown{};
-    is_shown[2] = layout.bottom_screen_enabled;
+    is_shown[2] = layout.ShowsBottom();
     switch (layout.render_3d_mode) {
     case Settings::StereoRenderOption::Off:
         is_shown[static_cast<u32>(Settings::values.mono_render_option.GetValue())] =
-            layout.top_screen_enabled;
+            layout.ShowsTop();
         break;
     case Settings::StereoRenderOption::Anaglyph:
     case Settings::StereoRenderOption::Interlaced:
@@ -209,7 +209,7 @@ bool RendererVulkan::PrepareLook(const Layout::FramebufferLayout& layout) {
         // These mix both eyes into one picture with shaders of their own.
         return false;
     default:
-        is_shown[0] = is_shown[1] = layout.top_screen_enabled;
+        is_shown[0] = is_shown[1] = layout.ShowsTop();
         break;
     }
     for (u32 i = 0; i < is_shown.size(); i++) {
@@ -1118,10 +1118,65 @@ void RendererVulkan::DrawScreens(Frame* frame, const Layout::FramebufferLayout& 
         }
     }
 
+    DrawPieces(layout);
     DrawCursor(layout);
     DrawMarks(layout);
 
     scheduler.Record([](vk::CommandBuffer cmdbuf) { cmdbuf.endRenderPass(); });
+}
+
+// Fusion3DS: parts of the screens over the picture
+void RendererVulkan::DrawPieces(const Layout::FramebufferLayout& layout) {
+    if (layout.pieces.count == 0) {
+        return;
+    }
+    const auto orientation = layout.is_rotated ? Layout::DisplayOrientation::Landscape
+                                               : Layout::DisplayOrientation::Portrait;
+    const u32 left_eye = Settings::values.swap_eyes_3d.GetValue() ? 1 : 0;
+    const u32 single_eye = static_cast<u32>(Settings::values.mono_render_option.GetValue());
+    const auto clip = [this](const Common::Rectangle<u32>& rect) {
+        scheduler.Record([rect](vk::CommandBuffer cmdbuf) {
+            cmdbuf.setScissor(
+                0, vk::Rect2D{
+                       .offset = {static_cast<s32>(rect.left), static_cast<s32>(rect.top)},
+                       .extent = {rect.GetWidth(), rect.GetHeight()},
+                   });
+        });
+    };
+    for (const auto& piece : layout.pieces) {
+        if (piece.opacity <= 0.0f) {
+            continue;
+        }
+        ApplySecondLayerOpacity(piece.opacity);
+        const auto drawings = Layout::DrawingsOf(layout, piece);
+        for (u32 i = 0; i < drawings.count; ++i) {
+            const auto& [screen, part, is_right_eye] = drawings.drawings[i];
+            const float width = screen.right - screen.left;
+            const float height = screen.bottom - screen.top;
+            clip(part);
+            draw_info.layer = is_right_eye ? 1 : 0;
+            switch (layout.render_3d_mode) {
+            case Settings::StereoRenderOption::Off:
+                DrawSingleScreen(piece.is_upper ? single_eye : 2, screen.left, screen.top, width,
+                                 height, orientation);
+                break;
+            case Settings::StereoRenderOption::Anaglyph:
+            case Settings::StereoRenderOption::Interlaced:
+            case Settings::StereoRenderOption::ReverseInterlaced:
+                DrawSingleScreenStereo(piece.is_upper ? left_eye : 2,
+                                       piece.is_upper ? 1 - left_eye : 2, screen.left, screen.top,
+                                       width, height, orientation);
+                break;
+            default:
+                DrawSingleScreen(piece.is_upper ? (is_right_eye ? 1 - left_eye : left_eye) : 2,
+                                 screen.left, screen.top, width, height, orientation);
+                break;
+            }
+        }
+    }
+    draw_info.layer = 0;
+    ApplySecondLayerOpacity(1.0f);
+    clip({0, 0, layout.width, layout.height});
 }
 
 // Fusion3DS: plain rectangles over the screens

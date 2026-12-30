@@ -13,6 +13,7 @@
 #include "common/settings.h"
 #include "fusion/gfx/screen_look.h"
 #include "fusion/profile/game_profile.h"
+#include "fusion/screens/pieces.h"
 #include "fusion/screens/small_screen.h"
 
 namespace Fusion::Profile {
@@ -267,6 +268,24 @@ struct Place {
     }
 };
 
+struct Pieces {
+    using Type = std::string;
+    static std::string ToText(const std::string& value) {
+        return Fusion::Pieces::ToText(
+            Fusion::Pieces::Parse(value).value_or(Fusion::Pieces::Pages{}));
+    }
+    static std::optional<std::string> FromText(std::string_view text) {
+        const auto pages = Fusion::Pieces::Parse(text);
+        return pages ? std::optional{Fusion::Pieces::ToText(*pages)} : std::nullopt;
+    }
+    static std::string ToStored(const std::string& value) {
+        return value;
+    }
+    static std::optional<std::string> FromStored(std::string_view text) {
+        return ToText(std::string{text});
+    }
+};
+
 template <typename Kind, auto member>
 constexpr Field Make(std::string_view key, Group group) {
     return {
@@ -299,6 +318,7 @@ constexpr std::array AllFields{
     Make<Switch, &V::upright_screen>("upright_screen", Group::Screens),
     Make<Choice<Positions>, &V::small_screen_position>("small_screen_position", Group::Screens),
     Make<Place, &V::small_screen_place>("small_screen_place", Group::Screens),
+    Make<Pieces, &V::screen_pieces>("screen_pieces", Group::Screens),
     Make<Range<float, 1, 16>, &V::large_screen_proportion>("large_screen_proportion",
                                                            Group::Screens),
     Make<Range<int, 0, 720>, &V::screen_gap>("screen_gap", Group::Screens),

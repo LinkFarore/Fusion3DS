@@ -63,6 +63,7 @@ object SettingKeys {
     external fun screen_gap(): String
     external fun small_screen_position(): String
     external fun small_screen_place(): String
+    external fun screen_pieces(): String
     external fun custom_top_x(): String
     external fun custom_top_y(): String
     external fun custom_top_width(): String

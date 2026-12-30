@@ -98,6 +98,10 @@ TEST_CASE("Values in a game profile are checked", "[fusion][profile]") {
     CHECK(After("small_screen_place = usual") == "usual");
     CHECK(After("small_screen_place = beside=right size=2600 x") == "beside=right size=2600");
     CHECK(After("small_screen_place = nowhere") == "-");
+    CHECK(After("screen_pieces = none") == "none");
+    CHECK(After("screen_pieces = page=Map | lower=1:2:3:4 at=left x=5 new=6") ==
+          "page=Map | lower=1:2:3:4 at=left x=5 y=0 size=10000");
+    CHECK(After("screen_pieces = page=Map") == "-");
     CHECK(After("delay_game_render_thread_us = 65001") == "-");
 
     const Found found = Parse(With("smooth_motion = on\nvolume = 0\nsmooth_models = maybe\n"

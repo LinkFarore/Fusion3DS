@@ -51,6 +51,7 @@
 #include "core/savestate.h"
 #include "core/system_titles.h"
 #include "fusion/gfx/screen_look.h"
+#include "fusion/screens/pieces.h"
 #include "fusion/screens/small_screen.h"
 #include "fusion/setup/console_setup.h"
 #include "jni/android_common/android_common.h"
@@ -353,6 +354,7 @@ static Core::System::ResultStatus RunCitra(const std::string& filepath, int run)
     }
 
     LOG_INFO(Frontend, "Fusion3DS starting...");
+    Fusion::Pieces::ShowPage(0);
 
     MicroProfileOnThreadCreate("EmuThread");
 

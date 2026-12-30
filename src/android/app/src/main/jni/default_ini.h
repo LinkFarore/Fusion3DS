@@ -412,6 +412,10 @@ static const char* android_config_default_file_content = (BOOST_HANA_STRING(R"(
 # usual (default): Small Screen Position decides
 )") DECLARE_KEY(small_screen_place) BOOST_HANA_STRING(R"(
 
+# Fusion3DS: parts of a screen that lie on the big picture of the Overlay layout
+# none (default): only whole screens
+)") DECLARE_KEY(screen_pieces) BOOST_HANA_STRING(R"(
+
 # Screen placement when using Custom layout option
 # 0x, 0y is the top left corner of the render window.
 # suggested aspect ratio for top screen is 5:3

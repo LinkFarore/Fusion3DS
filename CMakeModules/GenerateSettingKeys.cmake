@@ -67,6 +67,7 @@ foreach(KEY IN ITEMS
     "screen_gap"
     "small_screen_position"
     "small_screen_place"
+    "screen_pieces"
     "custom_top_x"
     "custom_top_y"
     "custom_top_width"

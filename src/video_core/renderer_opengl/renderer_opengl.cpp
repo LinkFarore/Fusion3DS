@@ -753,11 +753,11 @@ bool RendererOpenGL::PrepareLook(const Layout::FramebufferLayout& layout) {
         return false;
     }
     std::array<bool, 3> is_shown{};
-    is_shown[2] = layout.bottom_screen_enabled;
+    is_shown[2] = layout.ShowsBottom();
     switch (layout.render_3d_mode) {
     case Settings::StereoRenderOption::Off:
         is_shown[static_cast<u32>(Settings::values.mono_render_option.GetValue())] =
-            layout.top_screen_enabled;
+            layout.ShowsTop();
         break;
     case Settings::StereoRenderOption::Anaglyph:
     case Settings::StereoRenderOption::Interlaced:
@@ -765,7 +765,7 @@ bool RendererOpenGL::PrepareLook(const Layout::FramebufferLayout& layout) {
         // These mix both eyes into one picture with shaders of their own.
         return false;
     default:
-        is_shown[0] = is_shown[1] = layout.top_screen_enabled;
+        is_shown[0] = is_shown[1] = layout.ShowsTop();
         break;
     }
     for (u32 i = 0; i < is_shown.size(); i++) {
@@ -858,6 +858,7 @@ void RendererOpenGL::DrawScreens(const Layout::FramebufferLayout& layout, bool f
             DrawBottomScreen(layout, additional_screen);
         }
     }
+    DrawPieces(layout, flipped);
     ResetSecondLayerOpacity();
 
     if (draws_look) {
@@ -888,6 +889,57 @@ void RendererOpenGL::DrawScreens(const Layout::FramebufferLayout& layout, bool f
         glClearColor(Settings::values.bg_red.GetValue(), Settings::values.bg_green.GetValue(),
                      Settings::values.bg_blue.GetValue(), 1.0f);
     }
+}
+
+// Fusion3DS: parts of the screens over the picture
+void RendererOpenGL::DrawPieces(const Layout::FramebufferLayout& layout, bool flipped) {
+    if (layout.pieces.count == 0) {
+        return;
+    }
+    const auto orientation = layout.is_rotated ? Layout::DisplayOrientation::Landscape
+                                               : Layout::DisplayOrientation::Portrait;
+    const u32 left_eye = Settings::values.swap_eyes_3d.GetValue() ? 1 : 0;
+    const u32 single_eye = static_cast<u32>(Settings::values.mono_render_option.GetValue());
+    const auto scissor = state.scissor;
+    state.scissor.enabled = true;
+    for (const auto& piece : layout.pieces) {
+        if (piece.opacity <= 0.0f) {
+            continue;
+        }
+        ApplySecondLayerOpacity(piece.opacity);
+        const auto drawings = Layout::DrawingsOf(layout, piece);
+        for (u32 i = 0; i < drawings.count; ++i) {
+            const auto& [screen, part, is_right_eye] = drawings.drawings[i];
+            const float width = screen.right - screen.left;
+            const float height = screen.bottom - screen.top;
+            state.scissor.x = static_cast<GLint>(part.left);
+            state.scissor.y = static_cast<GLint>(flipped ? part.top : layout.height - part.bottom);
+            state.scissor.width = static_cast<GLsizei>(part.GetWidth());
+            state.scissor.height = static_cast<GLsizei>(part.GetHeight());
+            glUniform1i(uniform_layer, is_right_eye ? 1 : 0);
+            switch (layout.render_3d_mode) {
+            case Settings::StereoRenderOption::Off:
+                DrawSingleScreen(screen_infos[piece.is_upper ? single_eye : 2], screen.left,
+                                 screen.top, width, height, orientation);
+                break;
+            case Settings::StereoRenderOption::Anaglyph:
+            case Settings::StereoRenderOption::Interlaced:
+            case Settings::StereoRenderOption::ReverseInterlaced:
+                DrawSingleScreenStereo(screen_infos[piece.is_upper ? left_eye : 2],
+                                       screen_infos[piece.is_upper ? 1 - left_eye : 2], screen.left,
+                                       screen.top, width, height, orientation);
+                break;
+            default:
+                DrawSingleScreen(
+                    screen_infos[piece.is_upper ? (is_right_eye ? 1 - left_eye : left_eye) : 2],
+                    screen.left, screen.top, width, height, orientation);
+                break;
+            }
+        }
+    }
+    glUniform1i(uniform_layer, 0);
+    state.scissor = scissor;
+    state.Apply();
 }
 
 void RendererOpenGL::ApplySecondLayerOpacity(float opacity) {

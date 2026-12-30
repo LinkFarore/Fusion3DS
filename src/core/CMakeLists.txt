@@ -498,6 +498,8 @@ add_library(citra_core STATIC EXCLUDE_FROM_ALL
     ../fusion/presets/slow_game.h
     ../fusion/profile/game_profile.cpp
     ../fusion/profile/game_profile.h
+    ../fusion/screens/pieces.cpp
+    ../fusion/screens/pieces.h
     ../fusion/screens/small_screen.cpp
     ../fusion/screens/small_screen.h
 )

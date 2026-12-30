@@ -339,6 +339,7 @@ private slots:
     void OnGameProfileFile(const QString& profile);
     void OnScreenLook();
     void OnNextScreenLook();
+    void OnNextScreenPage();
     void OnSunShadows();
     void OnSmallScreenMoved(const Fusion::SmallScreen::Place& place);
     void OnSmallScreenMenu(const QPoint& position);

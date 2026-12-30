@@ -1357,6 +1357,7 @@
     <string name="game_profile_place_free">Moved by hand</string>
     <string name="game_profile_place_left">Left of the picture</string>
     <string name="game_profile_place_right">Right of the picture</string>
+    <string name="game_profile_pieces">Pieces on the Big Picture</string>
     <string name="widescreen_16_9" translatable="false">16:9</string>
     <string name="widescreen_21_9" translatable="false">21:9</string>
     <string name="recompile_channel_id" translatable="false">fusion3ds-recompile</string>

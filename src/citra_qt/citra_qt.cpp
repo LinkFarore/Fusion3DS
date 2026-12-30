@@ -135,6 +135,7 @@
 #include "fusion/launcher/mii_faces.h"
 #include "fusion/launcher/style.h"
 #include "fusion/profile/game_profile.h"
+#include "fusion/screens/pieces.h"
 #include "fusion/setup/console_setup.h"
 #include "input_common/main.h"
 #include "ui_main.h"
@@ -989,6 +990,7 @@ void GMainWindow::InitializeHotkeys() {
 
     connect_shortcut(QStringLiteral("Toggle Screen Layout"), &GMainWindow::ToggleScreenLayout);
     connect_shortcut(QStringLiteral("Next Screen Look"), &GMainWindow::OnNextScreenLook);
+    connect_shortcut(QStringLiteral("Next Screen Page"), &GMainWindow::OnNextScreenPage);
     connect_shortcut(QStringLiteral("Toggle Overlay Screen"), [&] {
         if (Settings::values.layout_option.GetValue() == Settings::LayoutOption::Overlay) {
             Settings::values.hide_overlay = !Settings::values.hide_overlay.GetValue();
@@ -1830,6 +1832,8 @@ void GMainWindow::BootGame(const QString& filename) {
     game_config_name.clear();
     Settings::values.screen_look.SetGlobal(true);
     Settings::values.small_screen_place.SetGlobal(true);
+    Settings::values.screen_pieces.SetGlobal(true);
+    Fusion::Pieces::ShowPage(0);
     Settings::values.sun_shadows.SetGlobal(true);
     Settings::values.sun_direction.SetGlobal(true);
     Settings::values.sun_height.SetGlobal(true);
@@ -5638,6 +5642,18 @@ void GMainWindow::OnNextScreenLook() {
         tr("Screen look: %1")
             .arg(ScreenLooks::Translated(ready ? ready->name : Fusion::Look::OwnLookName)),
         3000);
+}
+
+void GMainWindow::OnNextScreenPage() {
+    if (!emulation_running || !Layout::ShownPage()) {
+        return;
+    }
+    const auto pages = Fusion::Pieces::Parse(Settings::values.screen_pieces.GetValue());
+    const bool is_lower_big = Settings::values.swap_screen.GetValue();
+    const auto now = Fusion::Pieces::FindPage(*pages, Fusion::Pieces::CurrentPage(), is_lower_big);
+    const auto next = Fusion::Pieces::FindPage(*pages, *now + 1, is_lower_big);
+    Fusion::Pieces::ShowPage(*next);
+    render_window->OnFramebufferSizeChanged();
 }
 
 void GMainWindow::OpenPerGameConfiguration(u64 title_id, const QString& file_name) {

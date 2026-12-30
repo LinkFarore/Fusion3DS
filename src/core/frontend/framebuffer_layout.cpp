@@ -64,6 +64,20 @@ bool FramebufferLayout::IsWithinTouchscreen(unsigned framebuffer_x, unsigned fra
     // clang-format on
 }
 
+std::pair<float, float> FramebufferLayout::FromWindow(float x, float y) const {
+    const float half = static_cast<float>(width / 2);
+    switch (render_3d_mode) {
+    case Settings::StereoRenderOption::SideBySide:
+        return {(x >= half ? x - half : x) * 2.0f, y};
+    case Settings::StereoRenderOption::SideBySideFull:
+        return {x >= half ? x - half : x, y};
+    case Settings::StereoRenderOption::CardboardVR:
+        return {x >= half ? x - half + static_cast<float>(cardboard.user_x_shift * 2) : x, y};
+    default:
+        return {x, y};
+    }
+}
+
 // Finds the largest size subrectangle contained in window area that is confined to the aspect ratio
 // aligned to the upper-left corner of the bounding rectangle
 template <class T>
@@ -392,6 +406,102 @@ Fusion::SmallScreen::Place SmallScreenPlace() {
         .value_or(Fusion::SmallScreen::Place{});
 }
 
+std::optional<Fusion::Pieces::Page> ShownPage() {
+    if (Settings::values.layout_option.GetValue() != Settings::LayoutOption::Overlay ||
+        Settings::values.hide_overlay.GetValue()) {
+        return std::nullopt;
+    }
+    auto pages = Fusion::Pieces::Parse(Settings::values.screen_pieces.GetValue());
+    if (!pages) {
+        return std::nullopt;
+    }
+    const auto index = Fusion::Pieces::FindPage(*pages, Fusion::Pieces::CurrentPage(),
+                                                Settings::values.swap_screen.GetValue());
+    return index ? std::optional{std::move((*pages)[*index])} : std::nullopt;
+}
+
+bool IsSmallScreenHidden() {
+    if (Settings::values.hide_overlay.GetValue()) {
+        return true;
+    }
+    const auto page = ShownPage();
+    return page && page->hides_small_screen;
+}
+
+FramebufferLayout WithPieces(FramebufferLayout layout, const Fusion::Pieces::Page& page,
+                             u32 width) {
+    const bool is_upright = !layout.is_rotated;
+    Common::Rectangle<u32> picture = page.is_lower_big ? layout.bottom_screen : layout.top_screen;
+    Common::Rectangle<u32> window{0, 0, width, layout.height};
+    if (layout.render_3d_mode == Settings::StereoRenderOption::CardboardVR) {
+        window = picture; // Near the edges, the lenses show nothing.
+    }
+    if (picture.left >= picture.right || picture.top >= picture.bottom || picture.right > width ||
+        picture.bottom > layout.height) {
+        return layout;
+    }
+    // The picture as it is with the console held normally
+    const auto turned = [&](const Common::Rectangle<u32>& rect) {
+        return is_upright ? Common::Rectangle<u32>{layout.height - rect.bottom, rect.left,
+                                                   layout.height - rect.top, rect.right}
+                          : rect;
+    };
+    const Fusion::Pieces::Space space{
+        .window = turned(window),
+        .picture = turned(picture),
+        .picture_height = Core::kScreenTopHeight,
+        .upper_width = Settings::GetTopScreenWidth(),
+    };
+    layout.pieces = {};
+    for (const auto& piece : page.pieces) {
+        auto shown = Fusion::Pieces::Arrange(space, piece);
+        if (is_upright) {
+            shown.rect = TurnedToUpright(shown.rect, layout.height);
+            const float height = static_cast<float>(layout.height);
+            const auto& screen = shown.screen;
+            shown.screen = {screen.top, height - screen.right, screen.bottom, height - screen.left};
+        }
+        layout.pieces.Add(shown);
+    }
+    return layout;
+}
+
+PieceDrawings DrawingsOf(const FramebufferLayout& layout, const Fusion::Pieces::Shown& piece) {
+    const auto moved = [&piece](float scale, float shift) {
+        const auto along = [scale, shift](auto x) { return static_cast<float>(x) * scale + shift; };
+        const auto pixel = [&along](u32 x) { return static_cast<u32>(std::lround(along(x))); };
+        return PieceDrawing{
+            .screen = {along(piece.screen.left), piece.screen.top, along(piece.screen.right),
+                       piece.screen.bottom},
+            .clip = {pixel(piece.rect.left), piece.rect.top, pixel(piece.rect.right),
+                     piece.rect.bottom},
+        };
+    };
+    const float half = static_cast<float>(layout.width / 2);
+    PieceDrawings result;
+    auto& [left, right] = result.drawings;
+    switch (layout.render_3d_mode) {
+    case Settings::StereoRenderOption::SideBySide:
+        left = moved(0.5f, 0.0f);
+        right = moved(0.5f, half);
+        break;
+    case Settings::StereoRenderOption::SideBySideFull:
+        left = moved(1.0f, 0.0f);
+        right = moved(1.0f, half);
+        break;
+    case Settings::StereoRenderOption::CardboardVR:
+        left = moved(1.0f, 0.0f);
+        right = moved(1.0f, half - static_cast<float>(layout.cardboard.user_x_shift * 2));
+        break;
+    default:
+        left = moved(1.0f, 0.0f);
+        return result;
+    }
+    right.is_right_eye = true;
+    result.count = 2;
+    return result;
+}
+
 FramebufferLayout WithLargeBottomScreen(FramebufferLayout layout) {
     const Common::Rectangle<u32> most{0, 0, std::max(layout.width * 9 / 10, 1u),
                                       std::max(layout.height * 9 / 10, 1u)};
@@ -590,7 +700,8 @@ static FramebufferLayout LayoutOfScale(u32 res_scale, bool is_secondary, bool is
                 (swapped ? Core::kScreenBottomWidth : Settings::GetTopScreenWidth()) * res_scale;
             height = Core::kScreenTopHeight * res_scale;
             const auto place = SmallScreenPlace();
-            const bool hidden = Settings::values.hide_overlay.GetValue();
+            const auto page = ShownPage();
+            const bool hidden = IsSmallScreenHidden();
             if (place.IsBeside() && !hidden) {
                 auto space = OverlaySpace(width, height, swapped, false);
                 space.big_width = width;
@@ -604,6 +715,9 @@ static FramebufferLayout LayoutOfScale(u32 res_scale, bool is_secondary, bool is
                 OverlayLayout(width, height, swapped, Settings::values.upright_screen.GetValue(),
                               Settings::values.large_screen_proportion.GetValue(),
                               Settings::values.small_screen_position.GetValue(), hidden, place);
+            if (page) {
+                layout = WithPieces(layout, *page, width);
+            }
             break;
         }
         case Settings::LayoutOption::SingleScreen: {

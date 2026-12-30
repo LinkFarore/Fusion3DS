@@ -1783,6 +1783,23 @@ to another hotkey, that stays and the new one has no key.
 On Android, a button on the screen does the same (Overlay Options > Toggle Controls > Lower Screen
 Large; off at first), and a controller has one hotkey to hold it and one to open and close it.
 
+### Pieces of a screen on the big picture
+
+In the Overlay layout, parts of either screen can lie on the big picture, such as a map or a button of the
+lower one. The setting `screen_pieces` has them for each game, and a game profile takes them along.
+`src/fusion/screens/pieces.h` explains the text. There is no window for making them yet.
+
+- A piece has a place in the picture or in the window, a size, an opacity and a switch for taps. It keeps its
+  place in windows of every shape. With an opacity of 0 it is only a place to tap.
+- A tap reaches the game where the piece comes from. The finger can slide off the piece.
+- A page is a set of pieces, with or without the whole small screen, and with the upper or the lower screen as
+  the big one. The hotkey "Next Screen Page" goes to the next one (no key at first; computers only).
+- Each piece is drawn as the whole screen at its size, and only the piece is let through. So it has the same
+  pixels, filter and look as the whole screen has. This holds for the 3D modes too.
+- F12 hides the pieces together with the small screen. They are gone while the lower screen is shown large.
+- Not in held-upright Cardboard VR, in the portrait layouts of a phone, or with the software renderer. A video
+  keeps the page with which it began. In a screenshot, pieces beside the picture lie on its edge.
+
 ### Measuring
 
 ```
