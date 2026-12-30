@@ -213,17 +213,24 @@ ran beside the JIT. Two in Metal Gear Solid 3D left other values in registers th
 
 ### Code that has no recompiled version
 
-Plugins (3GX), and functions that a mod changes, have no recompiled code, so the interpreter runs them. In A
-Link Between Worlds it takes about three times as long as the JIT, and recompiled code about half as long. When
-more than about a fifth of the work is interpreted, the JIT is faster for all of it. Each core counts what it
-runs (`src/fusion/cpu/interpreted_share.h`): after three seconds of processor time in a row with more than 20 %,
-the JIT takes over there until the game is started again or a save state is loaded. Games without mods are far
-below that, see the tables at the top. The log says when it happens, and the window then says "CPU: JIT", and the menu of a game on Android why.
-With "CPU JIT" switched off everything stays as it was.
+Plugins (3GX), and functions that a mod changes, have no recompiled code, so the interpreter runs them. When
+that is much of the work, the JIT is faster for all of it. Each core counts what it runs
+(`src/fusion/cpu/interpreted_share.h`): after three seconds of processor time in a row with more than 20 %, the
+JIT takes over there until the game is started again or a save state is loaded. Games without mods are far below
+that, see the tables at the top. The log says when it happens. The window then says "CPU: JIT", and on Android the
+menu of a game says why. With "CPU JIT" switched off everything stays as it was.
+
+Where the 20 % come from: A Link Between Worlds takes 2.9 s recompiled, 5.4 with the JIT and 16.7 with the
+interpreter (one run of each on a PC, see above). With a share x interpreted that is 2.9 + x * (16.7 - 2.9), which
+reaches 5.4 at 18 %. The interpreter was only timed in that game. If it takes 3.1 times as long as the JIT in
+others too, the tables at the top give 21 % for Mario Kart 7, 27 % for nintendogs + cats, and 6 % for Luigi's
+Mansion: Dark Moon, where recompiled code gains little. So 20 % is a guess that fits most games, and it is
+untested on ARM processors. To check it with a plugin: the share is in the log line "The JIT takes over", and
+"game code" in the speed line gives the time before and after.
 
 `src/tests/fusion/recompiled_code.cpp` runs a program next to the library of another game, so that all of it is
-interpreted, and checks that it comes to the same results before and after, at the same cost of time. No real
-plugin was tried yet, and how much a phone gains is not measured.
+interpreted, and checks that it comes to the same results before and after, at the same cost of time on the
+console's clock. The test takes 10 s in place of 15 when the JIT may take over. No real plugin was tried yet, and how much a phone gains is not measured.
 
 ### Loading modules
 
