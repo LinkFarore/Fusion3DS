@@ -160,6 +160,20 @@ TEST_CASE("A new MAC address stays if the one in the file cannot be used", "[cor
     CHECK(address() == made);
 }
 
+TEST_CASE("The first MAC address of a new user folder stays", "[core]") {
+    const Tests::OwnFolders folders;
+    const std::string folder = FileUtil::GetUserPath(FileUtil::UserPath::SysDataDir);
+    FileUtil::DeleteDirRecursively(folder);
+    REQUIRE(!FileUtil::Exists(folder));
+
+    const auto address = [] {
+        return Service::CFG::Module{Core::System::GetInstance()}.GetMacAddress();
+    };
+    const std::string made = address();
+    CHECK(made.size() == 17);
+    CHECK(address() == made);
+}
+
 #ifndef _WIN32
 
 namespace {
