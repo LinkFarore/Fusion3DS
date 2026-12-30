@@ -234,6 +234,37 @@ constexpr auto Groups = std::to_array<GroupInfo>({
          p.Mad(Out(0), Temp(2), Temp(1, "yyyy"), In(2));
          p.Flow(Op::END);
      }},
+    {"Reciprocal of nothing",
+     [](PicaProgram& p) {
+         // The driver knows that the register was never written.
+         p.Add(Op::RSQ, ToTemp(0, "x"), Temp(5));
+         p.Add(Op::RCP, ToTemp(0, "y"), Temp(5));
+         p.Add(Op::RCP, ToTemp(0, "zw"), -Temp(5));
+         p.Add(Op::ADD, ToTemp(1), Temp(0), In(0));
+         p.Add(Op::MIN, ToTemp(1), Temp(1), In(1));
+         p.Add(Op::MAX, Out(0), Temp(1), In(2));
+         p.Flow(Op::END);
+     }},
+    {"Jump",
+     [](PicaProgram& p) {
+         using Compare = nihstro::Instruction::Common::CompareOpType;
+         constexpr u32 IfNotY = 3;
+         constexpr u32 IfX = 10;
+         p.Add(Op::MOV, ToTemp(0, "zw"), In(0, "zzxy"));
+         p.Flow(Op::CALLC, 0, 0, IfX);
+         p.Compare(Compare::GreaterThan, Compare::NotEqual, Uniform(40, "yzwx"), In(1, "wzyx"));
+         p.Flow(Op::JMPC, 0, 0, IfNotY);
+         p.Add(Op::MOV, ToTemp(2, "xy"), In(2, "wzyx"));
+         p.SetFlow(3, p.Here(), 0);
+         p.Add(Op::MAX, ToTemp(1), Temp(0), In(2));
+         p.Add(Op::MIN, ToTemp(1), Temp(1), In(1));
+         p.Add(Op::ADD, ToTemp(1), Temp(1), Temp(2));
+         p.Add(Op::ADD, Out(0), Temp(1), In(0));
+         p.Flow(Op::END);
+         p.SetFlow(1, p.Here(), 2);
+         p.Mad(ToTemp(0), In(1), In(2), In(0));
+         p.Add(Op::ADD, ToTemp(2), Temp(0), In(1));
+     }},
     {"Reciprocal of zero",
      [](PicaProgram& p) {
          p.Add(Op::RCP, ToTemp(0, "x"), In(0));

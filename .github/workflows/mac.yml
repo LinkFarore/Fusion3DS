@@ -75,6 +75,8 @@ jobs:
           tools/packaging/pick-compiler-mac.sh "$RUNNER_TEMP/compiler" "$RUNNER_TEMP/picked"
       - name: Test the recompiler
         if: ${{ matrix.name == matrix.arch }}
+        # It takes 4. Without a limit nobody sees where it stopped.
+        timeout-minutes: 20
         working-directory: tools/recompiler
         run: CC="$RUNNER_TEMP/picked/bin/clang" cargo test --release --locked --target "$RUST"
       - name: Build

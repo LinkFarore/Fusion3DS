@@ -267,10 +267,11 @@ public:
     GLSLGenerator(const std::set<Subroutine>& subroutines, const ProgramCode& program_code,
                   const SwizzleData& swizzle_data, u32 main_offset,
                   const RegGetter& inputreg_getter, const RegGetter& outputreg_getter,
-                  bool sanitize_mul, bool exact)
+                  bool sanitize_mul, bool exact, bool bounded_jumps)
         : subroutines(subroutines), program_code(program_code), swizzle_data(swizzle_data),
           main_offset(main_offset), inputreg_getter(inputreg_getter),
-          outputreg_getter(outputreg_getter), sanitize_mul(sanitize_mul || exact), exact(exact) {
+          outputreg_getter(outputreg_getter), sanitize_mul(sanitize_mul || exact), exact(exact),
+          bounded_jumps(bounded_jumps) {
 
         Generate();
     }
@@ -907,7 +908,10 @@ private:
             } else {
                 labels.insert(subroutine.begin);
                 shader.AddLine("uint jmp_to = {}u;", subroutine.begin);
-                shader.AddLine("while (true) {{");
+                // Fusion3DS: after a jump, Intel's driver for Windows gives a register a wrong
+                // value when the loop has no end. No program jumps back this often.
+                shader.AddLine("{} {{", bounded_jumps ? "for (int turn = 0; turn < 32768; ++turn)"
+                                                      : "while (true)");
                 ++shader.scope;
 
                 shader.AddLine("switch (jmp_to) {{");
@@ -956,18 +960,21 @@ private:
     const bool sanitize_mul;
     /// Fusion3DS: calculates with the functions of ExactMath in glsl_shader_gen.cpp
     const bool exact;
+    const bool bounded_jumps;
 
     ShaderWriter shader;
 };
 
 std::string DecompileProgram(const ProgramCode& program_code, const SwizzleData& swizzle_data,
                              u32 main_offset, const RegGetter& inputreg_getter,
-                             const RegGetter& outputreg_getter, bool sanitize_mul, bool exact) {
+                             const RegGetter& outputreg_getter, bool sanitize_mul, bool exact,
+                             bool bounded_jumps) {
 
     try {
         auto subroutines = ControlFlowAnalyzer(program_code, main_offset).MoveSubroutines();
         GLSLGenerator generator(subroutines, program_code, swizzle_data, main_offset,
-                                inputreg_getter, outputreg_getter, sanitize_mul, exact);
+                                inputreg_getter, outputreg_getter, sanitize_mul, exact,
+                                bounded_jumps);
         return generator.MoveShaderCode();
     } catch (const DecompileFail& exception) {
         LOG_INFO(HW_GPU, "Shader decompilation failed: {}", exception.what());

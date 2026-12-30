@@ -20,6 +20,7 @@
 #include "video_core/pica/shader_unit.h"
 #include "video_core/shader/generator/glsl_shader_gen.h"
 #include "video_core/shader/generator/shader_gen.h"
+#include "video_core/shader/generator/shader_uniforms.h"
 #include "video_core/shader/shader.h"
 
 namespace {
@@ -697,4 +698,40 @@ TEST_CASE("Shaders only calculate as the processor does when it is asked for",
     CHECK(body.find(" / ") == std::string::npos);
     CHECK(body.find("inversesqrt(") == std::string::npos);
     CHECK(body.find("exact_rcp(") != std::string::npos);
+}
+
+TEST_CASE("Intel's driver sees no loop without an end and no infinite number",
+          "[fusion][exact_position]") {
+    using namespace Pica::Shader::Generator;
+    PicaProgram program;
+    program.Compare(CompareOp::LessThan, CompareOp::LessThan, In(0), In(1));
+    program.Flow(Op::JMPC, 3, 0, 10); // If the first comparison was right
+    program.Add(Op::RSQ, ToTemp(0), Temp(1));
+    program.Add(Op::MOV, Out(0), Temp(0));
+    program.Flow(Op::END);
+    auto regs = std::make_unique<Pica::RegsInternal>();
+    regs->vs.output_mask.Assign(1);
+    regs->rasterizer.vs_output_total.Assign(1);
+    Pica::ShaderSetup setup;
+    setup.UpdateProgramCode(program.Code());
+    setup.UpdateSwizzleData(program.Swizzles());
+    setup.uniforms.b.fill(true);
+    VSPicaUniformData uniforms;
+    uniforms.SetFromRegs(setup);
+    CHECK(uniforms.b == 0xFFFF);
+
+    const PicaVSConfig config{*regs, setup};
+    ExtraVSConfig extra{};
+    const auto has = [&](std::string_view text) {
+        return GLSL::GenerateVertexShader(setup, config, extra).find(text) != std::string::npos;
+    };
+    CHECK(has("while (true)"));
+    extra.bounded_jumps = true;
+    CHECK_FALSE(has("while (true)"));
+    CHECK(has("turn < 32768"));
+    extra.bounded_jumps = false;
+    extra.exact = true;
+    CHECK_FALSE(has("while (true)"));
+    CHECK_FALSE(has("(sign | 0x7F800000u);"));
+    CHECK_FALSE(has("(0x7FC00000u);"));
 }

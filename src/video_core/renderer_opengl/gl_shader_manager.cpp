@@ -286,6 +286,9 @@ public:
             // TODO: This extension requires GLSL 450 / OpenGL 4.5 context.
             .has_gl_nv_fragment_shader_barycentric = false,
             .is_vulkan = false,
+#ifdef _WIN32
+            .bounded_jumps = driver.GetVendor() == Vendor::Intel,
+#endif
         };
     }
 
@@ -341,6 +344,7 @@ public:
         res.use_geometry_shader = use_geometry_shader;
         res.sanitize_mul = accurate_mul;
         res.separable_shader = separable;
+        res.bounded_jumps = profile.bounded_jumps;
         res.load_flags.fill(AttribLoadFlags::Float);
 
         return res;

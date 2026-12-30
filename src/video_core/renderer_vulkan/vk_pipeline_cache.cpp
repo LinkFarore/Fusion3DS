@@ -117,6 +117,7 @@ PipelineCache::PipelineCache(const Instance& instance_, Scheduler& scheduler_,
         .vk_use_spirv_generator = Settings::values.spirv_shader_gen.GetValue(),
         .is_vulkan = true,
         .exact_positions = exact_positions,
+        .bounded_jumps = instance.GetDriverID() == vk::DriverId::eIntelProprietaryWindows,
     };
 
     const auto& traits = instance.GetAllTraits();
@@ -696,6 +697,7 @@ ExtraVSConfig PipelineCache::CalcExtraConfig(const PicaVSConfig& config) {
     res.sanitize_mul = profile.enable_accurate_mul;
     res.separable_shader = true;
     res.exact = profile.exact_positions;
+    res.bounded_jumps = profile.bounded_jumps;
     res.load_flags.fill(AttribLoadFlags::Float);
 
     for (u32 i = 0; i < config.state.used_input_vertex_attributes; i++) {

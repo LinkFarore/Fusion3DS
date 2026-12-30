@@ -148,13 +148,16 @@ vec4 exact_min(vec4 a, vec4 b) {
 // numbers there are. A graphics card may be some steps off. Whole numbers tell by how much: what is
 // left over is always small, so its lowest 32 bits are enough. This works up to 8 steps off, and a
 // card that follows the rules of Vulkan is never more than 5.
+// Intel's driver for Windows gets sums with an infinite number wrong if that is written in the
+// shader. So a 0 that the driver cannot know is added: only the lowest 16 bits of the bools are
+// used.
 constexpr std::string_view ExactReciprocal = R"(
 float exact_rcp(float x) {
     uint bits = floatBitsToUint(x);
     uint exponent = (bits >> 23) & 0xFFu;
     uint sign = bits & 0x80000000u;
     if (exponent == 0u) {
-        return uintBitsToFloat(sign | 0x7F800000u);
+        return uintBitsToFloat((sign | 0x7F800000u) + (uniforms.b >> 16));
     }
     if (exponent == 0xFFu) {
         return (bits & 0x7FFFFFu) != 0u ? x : uintBitsToFloat(sign);
@@ -177,7 +180,7 @@ float exact_sqrt(float x) {
         return uintBitsToFloat(bits & 0x80000000u);
     }
     if (bits >= 0x7F800000u) {
-        return bits == 0x7F800000u ? x : uintBitsToFloat(0x7FC00000u);
+        return bits == 0x7F800000u ? x : uintBitsToFloat(0x7FC00000u + (uniforms.b >> 16));
     }
     // Finds the s from 2^23 to 2^24 that is the closest to the root of n.
     uint odd = (exponent & 1u) ^ 1u;
@@ -399,9 +402,9 @@ std::string GenerateVertexShader(const ShaderSetup& setup, const PicaVSConfig& c
         return "";
     };
 
-    auto program_source =
-        DecompileProgram(setup.GetProgramCode(), setup.GetSwizzleData(), config.state.main_offset,
-                         get_input_reg, get_output_reg, extra.sanitize_mul, extra.exact);
+    auto program_source = DecompileProgram(
+        setup.GetProgramCode(), setup.GetSwizzleData(), config.state.main_offset, get_input_reg,
+        get_output_reg, extra.sanitize_mul, extra.exact, extra.exact || extra.bounded_jumps);
 
     if (program_source.empty()) {
         return "";

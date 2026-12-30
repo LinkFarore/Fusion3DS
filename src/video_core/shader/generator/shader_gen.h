@@ -160,6 +160,8 @@ struct ExtraVSConfig {
     u8 separable_shader;
     /// Fusion3DS: calculates as the JIT for vertex shaders does, bit for bit. Only for Vulkan
     u8 exact{};
+    /// Fusion3DS: a jump is no loop without an end, which Intel's driver for Windows gets wrong
+    u8 bounded_jumps{};
 
     // Load operations to apply to the input vertex data
     std::array<AttribLoadFlags, 16> load_flags;

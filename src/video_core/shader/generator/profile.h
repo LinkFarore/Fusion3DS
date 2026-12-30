@@ -49,6 +49,8 @@ struct Profile {
 
     /// Fusion3DS: vertex shaders calculate as the processor does, see fusion/gfx/exact_position.h
     u8 exact_positions{};
+    /// Fusion3DS: as in ExtraVSConfig
+    u8 bounded_jumps{};
 
     auto operator<=>(const Profile&) const = default;
 };
