@@ -30,6 +30,7 @@ mod thumb;
 mod ticks;
 #[cfg(feature = "verify")]
 pub mod verify;
+mod z3ds;
 
 use discover::Program;
 use rom::{DirEntry, Error, FileEntry, RomFs, Title};

@@ -84,6 +84,8 @@ def copy_licences(target):
     copy(os.path.join(ROOT, "docs", "third-party.md"), os.path.join(target, "third-party.md"))
     copy(os.path.join(ROOT, "tools", "recompiler", "LICENSE"),
          os.path.join(target, "3dsrecomp", "LICENSE"))
+    copy(os.path.join(ROOT, "tools", "recompiler", "licenses", "ruzstd.txt"),
+         os.path.join(target, "3dsrecomp", "ruzstd.txt"))
     copy(os.path.join(ROOT, "dist", "launcher_themes", "fonts", "OFL.txt"),
          os.path.join(target, "nunito", "OFL.txt"))
     for name in ("gplv2.txt", "lgplv3.txt"):

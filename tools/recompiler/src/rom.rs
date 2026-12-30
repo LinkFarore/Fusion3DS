@@ -1,10 +1,10 @@
-//! reads a decrypted dump (.3ds cart image, .cia or bare .cxi) for what recompiling needs
+//! reads a decrypted dump (.3ds cart image, .cia or bare .cxi, also compressed) for what recompiling needs
 //! the code and its layout from the exe partition, the modules and their descriptions from RomFS
 //! only what's needed gets loaded, dumps can be gigabytes
 
+use crate::z3ds::Dump;
 use std::fmt;
 use std::fs::File;
-use std::io::{Read, Seek, SeekFrom};
 use std::path::Path;
 use std::sync::Mutex;
 
@@ -25,6 +25,12 @@ impl fmt::Display for Error {
 }
 
 impl std::error::Error for Error {}
+
+impl Error {
+    pub(crate) fn new(text: String) -> Error {
+        Error(text)
+    }
+}
 
 impl From<std::io::Error> for Error {
     fn from(error: std::io::Error) -> Error {
@@ -256,7 +262,7 @@ fn cia_executable(header: &[u8], mut read: impl FnMut(u64, usize) -> Result<Vec<
 
 /// a game's exe partition
 pub struct Title {
-    file: Mutex<File>,
+    file: Mutex<Dump>,
     program_id: u64,
     pub exheader: ExHeader,
     /// its first 0x400 bytes as they are
@@ -268,13 +274,8 @@ pub struct Title {
 
 impl Title {
     pub fn load(path: impl AsRef<Path>) -> Result<Title, Error> {
-        let mut file = File::open(path)?;
-        let read = |file: &mut File, offset: u64, len: usize| -> Result<Vec<u8>, Error> {
-            let mut bytes = vec![0; len];
-            file.seek(SeekFrom::Start(offset))?;
-            file.read_exact(&mut bytes)?;
-            Ok(bytes)
-        };
+        let mut file = Dump::new(File::open(path)?)?;
+        let read = |file: &mut Dump, offset: u64, len: usize| file.read(offset, len);
 
         // a cart image has the exe as its first partition, a .cia as its first content, a .cxi is just that partition
         let start = read(&mut file, 0, 0x200)?;
@@ -331,11 +332,7 @@ impl Title {
     }
 
     fn read(&self, offset: u64, len: usize) -> Result<Vec<u8>, Error> {
-        let mut file = self.file.lock().map_err(|_| Error("the dump was left half read".into()))?;
-        let mut bytes = vec![0; len];
-        file.seek(SeekFrom::Start(offset))?;
-        file.read_exact(&mut bytes)?;
-        Ok(bytes)
+        self.file.lock().map_err(|_| Error("the dump was left half read".into()))?.read(offset, len)
     }
 
     /// the code, all three segments back to back, decompressed
@@ -358,9 +355,9 @@ impl Title {
 
 /// level 3 tables of the RomFS whose IVFC header sits at offset
 fn read_romfs(
-    file: &mut File,
+    file: &mut Dump,
     offset: u64,
-    read: impl Fn(&mut File, u64, usize) -> Result<Vec<u8>, Error>,
+    read: impl Fn(&mut Dump, u64, usize) -> Result<Vec<u8>, Error>,
 ) -> Result<RomFs, Error> {
     let ivfc = read(file, offset, 0x60)?;
     if &ivfc[..4] != b"IVFC" {
@@ -374,7 +371,7 @@ fn read_romfs(
     if u32_at(&header, 0) != 0x28 {
         return error("the RomFS level 3 header is not 0x28 bytes");
     }
-    let table = |file: &mut File, at: usize| -> Result<Vec<u8>, Error> {
+    let table = |file: &mut Dump, at: usize| -> Result<Vec<u8>, Error> {
         read(file, level3 + u32_at(&header, at) as u64, u32_at(&header, at + 4) as usize)
     };
     Ok(RomFs {

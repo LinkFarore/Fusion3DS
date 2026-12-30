@@ -62,6 +62,13 @@ class LicensesFragment : Fragment() {
                 R.string.license_mit
             ),
             License(
+                R.string.license_ruzstd,
+                R.string.license_ruzstd_description,
+                R.string.license_ruzstd_link,
+                R.string.license_ruzstd_copyright,
+                R.string.license_mit
+            ),
+            License(
                 R.string.license_llvm,
                 R.string.license_llvm_description,
                 R.string.license_llvm_link,

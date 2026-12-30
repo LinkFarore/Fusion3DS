@@ -21,6 +21,9 @@ constexpr Entry Entries_0_4[]{
     {QT_TRANSLATE_NOOP("WhatsNew", "Miis have faces"),
      QT_TRANSLATE_NOOP("WhatsNew", "Without the system files of a 3DS, every Mii had a \"no entry\" sign for a face. Now Miis have faces, which we drew ourselves. When a game asks for a Mii, you see all of them and pick one. Do you have the file CFL_Res.dat from your own 3DS? Then you can use the original faces, under File > Mii Faces..."),
      nullptr, Target::MiiFaces},
+    {QT_TRANSLATE_NOOP("WhatsNew", "Recompile compressed games directly"),
+     QT_TRANSLATE_NOOP("WhatsNew", "Games in the compressed formats .zcci and .zcxi can now be recompiled as they are. Before, you had to decompress them first. They run as recompiled code from the compressed file, too."),
+     nullptr, Target::None},
 };
 
 constexpr Entry Entries_0_3[]{

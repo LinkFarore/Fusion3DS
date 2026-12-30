@@ -4,6 +4,7 @@
 | --- | --- | --- | --- |
 | [Azahar](https://github.com/azahar-emu/azahar), from Citra | Everything not listed elsewhere | `2127.1.1` | GPLv2 or later, see `LICENSE.txt` and the file headers |
 | [3dsrecomp](https://github.com/fearkov/3dsrecomp) | `tools/recompiler` and the interface in `src/fusion/cpu/recomp_abi.h` | `d143f2c` | MIT, see `tools/recompiler/LICENSE` |
+| [ruzstd](https://github.com/KillingSpark/zstd-rs) | Not in our source, `tools/recompiler/Cargo.toml` fetches it. Part of every recompiler: it reads compressed games | `0.9.1` | MIT, see `tools/recompiler/licenses/ruzstd.txt` |
 | [Azahar RF](https://github.com/rfandango/azahar-rf) | The idea and a part of the code for columns in `src/video_core/rasterizer_cache/rasterizer_cache.h` (`FindWholePicture`, `LoadGaps`, `InvalidateRows`) | `097eb75` | GPLv3 or later |
 | [Nunito](https://github.com/googlefonts/nunito), a font | `dist/launcher_themes/fonts`: three weights made from the variable font | `google/fonts`, 2026-12 | SIL Open Font License 1.1, see `OFL.txt` there |
 | [Handheld Color Space Project](https://github.com/Brankale/Handheld-Color-Space-Project) | No code. `tools/look-colors/from_readings.py` worked out the colors of two screens in `src/fusion/gfx/screen_look.cpp` from readings that are there, by pica200, December 21, 2024 | `4099caa` | None is named there. The readings themselves are not in this repository |

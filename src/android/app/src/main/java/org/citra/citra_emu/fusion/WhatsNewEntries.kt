@@ -33,6 +33,12 @@ object WhatsNewEntries {
                     R.string.news_0_4_mii_faces_text,
                     null,
                     NewsTarget.SYSTEM_FILES
+                ),
+                NewsEntry(
+                    R.string.news_0_4_compressed_games_title,
+                    R.string.news_0_4_compressed_games_text,
+                    null,
+                    null
                 )
             )
         ),

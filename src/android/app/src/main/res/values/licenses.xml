@@ -400,6 +400,10 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
     <string name="license_3dsrecomp_description" translatable="false">Translates a game\'s processor code into C</string>
     <string name="license_3dsrecomp_link" translatable="false">https://github.com/fearkov/3dsrecomp</string>
     <string name="license_3dsrecomp_copyright" translatable="false">Copyright (c) 2026 fearkov</string>
+    <string name="license_ruzstd" translatable="false">ruzstd</string>
+    <string name="license_ruzstd_description" translatable="false">Reads compressed games in the recompiler</string>
+    <string name="license_ruzstd_link" translatable="false">https://github.com/KillingSpark/zstd-rs</string>
+    <string name="license_ruzstd_copyright" translatable="false">Copyright (c) 2019 Moritz Borcherding</string>
 
     <string name="license_llvm" translatable="false">LLVM, Clang and LLD</string>
     <string name="license_llvm_description" translatable="false">C compiler and linker for recompiled games</string>
