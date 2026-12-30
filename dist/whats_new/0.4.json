@@ -6,6 +6,9 @@
       "title": "Play now, faster in a moment",
       "computer": {
         "text": "Fusion3DS can recompile a new game while you play it. The game starts right away, and changes over to its own code for this computer as soon as that is ready, without a stop. Fusion3DS asks you once, with the next new game. Later you find it under Emulation > Configure... > General."
+      },
+      "android": {
+        "text": "Fusion3DS can recompile a new game while you play it. The game starts right away, and changes over to its own code for this device as soon as that is ready, without a stop. Fusion3DS asks you once, with the next new game. Later you find it in the settings, under General."
       }
     },
     {

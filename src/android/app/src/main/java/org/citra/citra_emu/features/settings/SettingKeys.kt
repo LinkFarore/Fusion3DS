@@ -149,6 +149,7 @@ object SettingKeys {
     external fun network_token(): String
     external fun check_for_update_on_start(): String
     external fun update_check_channel(): String
+    external fun recompile_new_games(): String
 
     // Android
     external fun expand_to_cutout_area(): String

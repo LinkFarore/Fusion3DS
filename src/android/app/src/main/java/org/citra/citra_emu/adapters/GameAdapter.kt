@@ -63,6 +63,7 @@ import org.citra.citra_emu.fusion.GamePage
 import org.citra.citra_emu.fusion.HomeScreen
 import org.citra.citra_emu.fusion.HomeSound
 import org.citra.citra_emu.fusion.HomeTheme
+import org.citra.citra_emu.fusion.NewGames
 import org.citra.citra_emu.fusion.RecompileButton
 import org.citra.citra_emu.model.Game
 import org.citra.citra_emu.utils.BuildUtil
@@ -148,8 +149,10 @@ class GameAdapter(
             )
             .apply()
 
+        // The list can be made anew while a question is open
+        val controller = view.findNavController()
         val action = HomeNavigationDirections.actionGlobalEmulationActivity(holder.game)
-        view.findNavController().navigate(action)
+        NewGames.beforeStart(view.context, holder.game) { controller.navigate(action) }
     }
 
     /**
@@ -589,8 +592,9 @@ class GameAdapter(
             preferences.edit { putLong(game.keyLastPlayedTime, System.currentTimeMillis()) }
             HomeSound.play(HomeSound.Effect.LAUNCH)
             bottomSheetDialog.dismiss()
+            val controller = view.findNavController()
             val action = HomeNavigationDirections.actionGlobalEmulationActivity(holder.game)
-            view.findNavController().navigate(action)
+            NewGames.beforeStart(view.context, holder.game) { controller.navigate(action) }
         }
 
         bottomSheetView.findViewById<TextView>(R.id.about_game_playtime).text =

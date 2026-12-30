@@ -29,6 +29,12 @@ object WhatsNewEntries {
             "0.4",
             listOf(
                 NewsEntry(
+                    R.string.news_0_4_play_now_title,
+                    R.string.news_0_4_play_now_text,
+                    null,
+                    null
+                ),
+                NewsEntry(
                     R.string.news_0_4_mii_faces_title,
                     R.string.news_0_4_mii_faces_text,
                     null,

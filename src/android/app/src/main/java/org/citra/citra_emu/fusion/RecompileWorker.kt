@@ -34,6 +34,9 @@ class RecompileWorker(private val context: Context, params: WorkerParameters) :
     private val title = inputData.getString(Recompiler.KEY_TITLE).orEmpty()
     private val titleId = inputData.getLong(Recompiler.KEY_TITLE_ID, 0)
 
+    /** The player did not ask for this game, see NewGames. */
+    private val isByItself = inputData.getBoolean(Recompiler.KEY_BY_ITSELF, false)
+
     @Volatile
     private var process: Process? = null
 
@@ -79,6 +82,9 @@ class RecompileWorker(private val context: Context, params: WorkerParameters) :
             process?.destroy()
             workFolder.deleteRecursively()
             isRunning = false
+        }
+        if (isByItself && (Recompiler.isStopped(context, id) || error.isNotEmpty() && !isStopped)) {
+            Recompiler.leaveToPlayer(titleId)
         }
         if (isEnded()) {
             return result("")
