@@ -1426,6 +1426,44 @@ The rest is only read and compiled, not tried on a phone or in BlueStacks yet.
 - `tools/checks/android_natives.py` compares the native functions in Kotlin with those in C++. The app builds
   without a word if they differ, and stops at the first call.
 
+### Updates
+
+The app has the rules of `src/fusion/update` a second time, in Kotlin (`features/updatechecker`): which
+release counts, which addresses are allowed, and that size and SHA-256 must fit. `UpdaterTest` and its
+neighbors test them without a device (`:app:testVanillaReleaseUnitTest`).
+
+- The question comes at the start, once the list of games is in front. "Check for Updates" in the options,
+  below "What's New", asks at any time. The settings can turn the question at the start off, and choose
+  whether prereleases count.
+- "Update Now" fetches the APK into `cache/update` of the app. It goes on in the background, when the device
+  is turned and when Android takes the page away. After a break it goes on where it was, and a new try does so,
+  too. The folder is removed when the player cancels, at each start, and by the new version.
+- Then the APK must have the name of the app, a higher `versionCode` and the certificates of the installed app.
+  Android asks the player, ends the app and replaces it. Nothing touches the installed app before that. It
+  cannot open itself again, so the new version shows a notification that does.
+- The first time, the player has to allow the app to install something. The page says so before, and goes on
+  when the player comes back. Android 11 ends the app when it is allowed. The page comes back then, too, and
+  uses the file that is there.
+- "Update Now" is off while a game runs, is being recompiled or game content is being installed.
+- A copy that is not signed with our key only gets the page with the downloads. `Updates.key` holds the
+  SHA-256 of the certificate. **Every release must have it**: `apksigner verify --print-certs`. A build for
+  Google Play has no button, no question and no permission for it.
+- To try it: the build type `updateTest` is a release that asks a server on the computer in place of GitHub
+  and takes its own key for ours. `tools/checks/update_server.py` is the server, and says how. No release has
+  this door, because its code is only in `src/updateTest`.
+- Tried in Google's emulator with Android 11 on a PC processor: updates from one version to the next, and the
+  files of the app stayed. During the download: turning the device, "Don't keep activities", the home screen,
+  Cancel, a connection that broke every 20 MB, a server that stopped, and a storage that became full. Also no
+  permission, a refused installation, a game that is being recompiled, and text of 1.6 times the size. Refused
+  as they must be: the real 0.2.0 (another key), an APK with a foreign key, the same version again, one changed
+  byte, and an address that leads elsewhere.
+- Tried with the real GitHub, without the app: the test `forReal` fetched the APK of 0.2.0 whole and from the
+  middle, and its SHA-256 was right.
+- Not tried: any other version of Android, a phone, BlueStacks, a television, the question while a game runs,
+  and an update from the real GitHub in the app. The last one needs two releases with this code.
+- Known limits: newer versions of Android cut an app off from the network a while after the player has left it.
+  The download waits then. The texts are in English in every language.
+
 ## Overlay layout
 
 View > Screen Layout > **Overlay** fills the window with one screen and shows the other small on top of
