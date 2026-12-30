@@ -43,6 +43,7 @@ add_executable(tests
     fusion/screen_look_drawing.cpp
     fusion/slow_game.cpp
     fusion/standalone.cpp
+    fusion/standalone_export.cpp
     fusion/sun.cpp
     fusion/picture_compare.h
     fusion/test_scene.cpp

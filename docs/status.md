@@ -1352,6 +1352,26 @@ On a PC with an RTX 4070 Ti the looks were seen with Vulkan and OpenGL in Mario 
 screens and Vulkan the card takes 0.1 ms to draw the window without a look, 1.1 with the grid, 1.2 with the 3DS
 panel, 2.1 with the CRT and 0.2 to 1.0 with the others. One screen alone takes up to 0.3 ms more.
 
+## Exported games
+
+A recompiled game can be exported on Windows: **Export** on its page, or Recompiled Code > Export This Game.
+That makes a folder that starts only this game (`src/fusion/standalone`).
+
+- In the folder: this program under the name of the game and with its icon, the whole game, its update and DLC,
+  the recompiled code, the player's save, extra data, Miis, texture packs, mods, cheats and settings, and the
+  known shaders. Not in it: anything of other games, system files, keys, save states, play time, accounts, the
+  recompiler, and what only fits to this computer, such as the number of the graphics card.
+- `standalone.json` beside the program names the game. With it, the program opens the game at once, and its
+  user folder is `user` beside it. Esc opens a menu to go on, change settings, restart or quit.
+- The exported game has a save of its own. Exporting to the same folder again renews the program, the code, the
+  game and its update, and keeps save and settings there.
+- The program is copied last, so a folder that is not complete does not start. If a new export stops or fails,
+  its folder is removed.
+- Nothing is written into a folder that holds other things.
+- Tried with A Link Between Worlds on Linux (built with `ENABLE_FUSION_EXPORT`), and the icon with Wine. Not on
+  Windows yet.
+- Known limit: an exported game runs only on the kind of system that it was exported on.
+
 ## Updates
 
 Fusion3DS updates itself with one click on Windows, Linux and Mac. `src/fusion/update` does the work, without

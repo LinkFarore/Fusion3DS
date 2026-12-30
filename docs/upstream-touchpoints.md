@@ -243,6 +243,9 @@ new Azahar release can be merged by going through this list.
 | `src/core/core.cpp` | `ARM_Recomp` gets the JIT's exclusive monitor | The JIT takes over from it where too much has no recompiled code |
 | `src/common/settings.{h,cpp}` (`GetSlowSettings`), `src/video_core/renderer_vulkan/vk_instance.cpp`, `src/video_core/rasterizer_cache/rasterizer_cache.h` | The log names the settings that cost speed, the resolution in use, and always the Vulkan driver | Reports about slow games came without them |
 | `src/android`: `fusion/LogFiles.kt` (new), `HomeSettingsFragment.kt`, `res/values/strings.xml` | Options > Save Log writes all logs into one ZIP file | A file from the share sheet cannot go into a report in the browser |
+| `src/citra_qt/citra_qt.{h,cpp}`, `src/citra_qt/CMakeLists.txt`, `src/tests/CMakeLists.txt` | `StartOnlyGame`, `ShowPauseMenu` and what belongs to them: if `standalone.json` is beside the program (`src/fusion/standalone`, new), the window has only that game, without menus, home screen, first steps, news and updates, and takes the user folder beside the program | An exported game starts by itself |
+| `CMakeLists.txt` (`ENABLE_FUSION_EXPORT`, on for Windows), `src/citra_qt/export_dialog.{h,cpp}` (new), `src/citra_qt/{citra_qt,game_list}.{h,cpp}`, `src/citra_qt/game_list_home.cpp`, `src/citra_qt/CMakeLists.txt` | "Export" on the page and in the menu of a recompiled game | Makes the folder with such a game |
+| `src/citra_qt/game_list_worker.cpp` | Folders with a `standalone.json` are left out of the list, unless the player has added that very folder | The exported game would be on the list a second time |
 
 Nothing from here is to be submitted to Azahar. Its policy does not accept larger contributions
 written with AI, and parts of Fusion3DS are.

@@ -1,5 +1,9 @@
 # One recompiled game that runs by itself. No Qt in here, so that src/tests can use it.
 add_library(fusion_standalone STATIC EXCLUDE_FROM_ALL
+    export.cpp
+    export.h
+    program_icon.cpp
+    program_icon.h
     standalone.cpp
     standalone.h
 )

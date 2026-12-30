@@ -77,8 +77,9 @@ Source MakeSource(std::string name, const fs::path& user, const fs::path& config
 /// Looks at what is there, and at what we have.
 class Planner {
 public:
-    Planner(Plan& plan_, const KeepGoing& keep_going_)
-        : plan{plan_}, theirs{plan_.source.folders}, ours{plan_.ours}, keep_going{keep_going_} {}
+    Planner(Plan& plan_, const KeepGoing& keep_going_, const Wanted& wanted_)
+        : plan{plan_}, theirs{plan_.source.folders}, ours{plan_.ours}, keep_going{keep_going_},
+          wanted{wanted_} {}
 
     void Run() {
         SdCard();
@@ -184,7 +185,7 @@ private:
     /// Something that comes over in one step. `folder` is ours.
     void Add(Kind kind, u64 title_id, const fs::path& from, const fs::path& folder,
              std::string name, bool whole) {
-        if (!Goes()) {
+        if (!Goes() || (wanted && !wanted(kind, title_id, name))) {
             return;
         }
         const Contents contents = Measure(from);
@@ -538,6 +539,7 @@ private:
     const Folders& theirs;
     const Folders& ours;
     const KeepGoing& keep_going;
+    const Wanted& wanted;
     bool stopped = false;
     std::map<fs::path, std::map<std::string, fs::path>> our_names;
     std::map<fs::path, bool> shared;
@@ -707,12 +709,19 @@ std::size_t Plan::Count(Kind kind, State state) const {
         items, [&](const Item& item) { return item.kind == kind && item.state == state; }));
 }
 
-Plan MakePlan(const Source& source, const Folders& ours, const KeepGoing& keep_going) {
+Plan MakePlan(const Source& source, const Folders& ours, const KeepGoing& keep_going,
+              const Wanted& wanted) {
     Plan plan;
     plan.source = source;
     plan.source.folders = Rooted(source.folders);
     plan.ours = Rooted(ours);
-    Planner(plan, keep_going).Run();
+    Planner(plan, keep_going, wanted).Run();
+    if (wanted) {
+        // Miis and play time are put on the list in another way
+        std::erase_if(plan.items, [&wanted](const Item& item) {
+            return !wanted(item.kind, item.title_id, item.name);
+        });
+    }
     return plan;
 }
 

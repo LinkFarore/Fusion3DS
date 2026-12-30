@@ -85,6 +85,7 @@ void GameList::SetHomeScreen(bool enabled) {
     connect(home_screen, &HomeScreen::LaunchRequested, this, &GameList::LaunchFromHome);
     connect(home_screen, &HomeScreen::FavoriteToggled, this, &GameList::ToggleFavorite);
     connect(home_screen, &HomeScreen::RecompileRequested, this, &GameList::RecompileRequested);
+    connect(home_screen, &HomeScreen::ExportRequested, this, &GameList::ExportRequested);
     connect(home_screen, &HomeScreen::GameSettingsRequested, this,
             &GameList::OpenPerGameGeneralRequested);
     connect(home_screen, &HomeScreen::SaveFolderRequested, this, [this](quint64 program_id) {
@@ -267,6 +268,9 @@ GameDetails GameList::LookUpDetails(const Game& game) const {
     const auto refusal = Fusion::Recomp::WhyRefused(program_id);
     details.recompiled_refused = refusal != Fusion::Recomp::Refusal::None;
     details.refused_for_mod = refusal == Fusion::Recomp::Refusal::Mod;
+#ifdef ENABLE_FUSION_EXPORT
+    details.can_export = details.recompiled && !details.recompiled_refused;
+#endif
     details.has_update = installed(program_id | 0xE00000000);
     details.has_dlc = installed(program_id | 0x8C00000000);
     details.has_save_data = FileUtil::Exists(FileSys::ArchiveSource_SDSaveData::GetSaveDataPathFor(

@@ -255,6 +255,14 @@ if (ENABLE_QT_UPDATE_CHECKER)
     target_compile_definitions(citra_qt PUBLIC ENABLE_QT_UPDATE_CHECKER)
 endif()
 
+if (ENABLE_FUSION_EXPORT)
+    target_sources(citra_qt PRIVATE
+        export_dialog.cpp
+        export_dialog.h
+    )
+    target_compile_definitions(citra_qt PUBLIC ENABLE_FUSION_EXPORT)
+endif()
+
 if (ENABLE_QT_TRANSLATION)
     if (EXISTS "${QT_TARGET_PATH}/translations")
         set(BASE_QT_LANGUAGES "${QT_TARGET_PATH}/translations" CACHE PATH "Path to Qt base translations")

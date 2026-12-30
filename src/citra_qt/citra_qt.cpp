@@ -4,6 +4,7 @@
 
 #include <clocale>
 #include <cmath>
+#include <cstring>
 #include <format>
 #include <iostream>
 #include <memory>
@@ -73,6 +74,9 @@
 #endif
 #ifdef ENABLE_FFMPEG
 #include "citra_qt/dumping/dumping_dialog.h"
+#endif
+#ifdef ENABLE_FUSION_EXPORT
+#include "citra_qt/export_dialog.h"
 #endif
 #include "citra_qt/game_list.h"
 #include "citra_qt/game_list_p.h"
@@ -1282,6 +1286,9 @@ void GMainWindow::ConnectWidgetEvents() {
     connect(game_list, &GameList::CreateShortcut, this, &GMainWindow::OnGameListCreateShortcut);
     connect(game_list, &GameList::DumpRomFSRequested, this, &GMainWindow::OnGameListDumpRomFS);
     connect(game_list, &GameList::RecompileRequested, this, &GMainWindow::OnGameListRecompile);
+#ifdef ENABLE_FUSION_EXPORT
+    connect(game_list, &GameList::ExportRequested, this, &GMainWindow::OnGameListExport);
+#endif
     connect(game_list, &GameList::DeleteRecompiledRequested, this,
             &GMainWindow::OnGameListDeleteRecompiled);
     connect(game_list, &GameList::AddDirectory, this, &GMainWindow::OnGameListAddDirectory);
@@ -2178,6 +2185,9 @@ static bool IsGame(const QString& path, u64 title_id) {
 
 void GMainWindow::StartOnlyGame() {
     holds_games = false;
+    if (!FileUtil::Exists(UISettings::values.screenshot_path.GetValue())) {
+        UISettings::values.screenshot_path = ""; // The whole folder was moved
+    }
     const auto place = Fusion::Standalone::FileOf(OurFolder(), *only_game);
     QString file = QString::fromStdU16String(place.u16string());
     if (file.isEmpty() || !IsGame(file, only_game->title_id)) {
@@ -2821,6 +2831,61 @@ void GMainWindow::OnGameListRecompile(const QString& game_path, const QString& n
     }
     recompile_dialog->Start(game_path, name, program_id);
 }
+
+#ifdef ENABLE_FUSION_EXPORT
+void GMainWindow::OnGameListExport(const QString& game_path, const QString& name, u64 program_id) {
+    const auto refuse = [this](const QString& text) {
+        Popups::Warning(this, tr("Export a Game"), text);
+    };
+    if (emulation_running) {
+        refuse(tr("Stop the game that is running first, so that its save is complete."));
+        return;
+    }
+    const auto loader = Loader::GetLoader(game_path.toStdString());
+    if (!loader) {
+        refuse(tr("The file of the game cannot be read."));
+        return;
+    }
+    // The same question as at a start of the game
+    if (!Fusion::Recomp::ShouldRun(program_id, *loader)) {
+        refuse(!Fusion::Recomp::HasLibrary(program_id) ? tr("The game has to be recompiled first.")
+               : Fusion::Recomp::WhyRefused(program_id) == Fusion::Recomp::Refusal::Mod
+                   ? tr("A mod changes this game so much that its recompiled code cannot be used. "
+                        "Remove the mod first.")
+                   : tr("The recompiled code does not fit the game anymore. Recompile it again "
+                        "first."));
+        game_list->RefreshHomeScreen();
+        return;
+    }
+
+    Fusion::Standalone::Request request;
+    request.title_id = program_id;
+    request.name = name.simplified().toStdString();
+    request.game = PathFromUTF8(game_path.toStdString());
+    request.ours = OurFolders();
+    request.program = PathFromUTF8(QCoreApplication::applicationFilePath().toStdString());
+    request.library = PathFromUTF8(Fusion::Recomp::LibraryPath(program_id));
+    if (u64 extra_data{}; loader->ReadExtdataId(extra_data) == Loader::ResultStatus::Success) {
+        request.extra_data.push_back(static_cast<u32>(extra_data));
+    }
+    if (std::vector<u8> icon; loader->ReadIcon(icon, true) == Loader::ResultStatus::Success &&
+                              Loader::IsValidSMDH(icon)) {
+        const QImage picture =
+            GetQPixmapFromSMDH(icon).toImage().convertToFormat(QImage::Format_RGBA8888);
+        request.icon.assign(picture.constBits(), picture.constBits() + picture.sizeInBytes());
+        // The short name can be the same for all games of a series
+        Loader::SMDH smdh;
+        std::memcpy(&smdh, icon.data(), sizeof(smdh));
+        const QString title =
+            GetQStringLongTitleFromSMDH(smdh, Loader::SMDH::TitleLanguage::English).simplified();
+        if (!title.isEmpty()) {
+            request.name = title.toStdString();
+        }
+    }
+    ExportDialog dialog(this, std::move(request), [this] { config->Save(); });
+    Popups::Exec(dialog);
+}
+#endif
 
 void GMainWindow::OnGameListDeleteRecompiled(const QString& name, u64 program_id) {
     const auto answer = Popups::Question(
@@ -3985,6 +4050,10 @@ void GMainWindow::OpenSettings(std::optional<SettingsPage> page, const char* nam
                                     EnhancedScale(), !multiplayer_state->IsHostingPublicRoom());
     if (page) {
         configureDialog.ShowPage(*page, name);
+    }
+    if (auto* const updates = configureDialog.findChild<QWidget*>(QStringLiteral("updates_group"));
+        updates && only_game) {
+        updates->hide(); // An exported game gets a new program with the next export
     }
     connect(&configureDialog, &ConfigureDialog::LanguageChanged, this,
             &GMainWindow::OnLanguageChanged);

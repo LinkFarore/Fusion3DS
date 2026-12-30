@@ -967,6 +967,11 @@ void HomeScreen::Activate(int id) {
             emit RecompileRequested(opened->path, opened->title, opened->program_id);
         }
         break;
+    case EXPORT:
+        if (opened) {
+            emit ExportRequested(opened->path, opened->title, opened->program_id);
+        }
+        break;
     case GAME_SETTINGS:
         if (opened) {
             emit GameSettingsRequested(opened->path);

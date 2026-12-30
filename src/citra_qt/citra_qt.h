@@ -321,6 +321,9 @@ private slots:
                                   GameListShortcutTarget target);
     void OnGameListDumpRomFS(QString game_path, u64 program_id);
     void OnGameListRecompile(const QString& game_path, const QString& name, u64 program_id);
+#ifdef ENABLE_FUSION_EXPORT
+    void OnGameListExport(const QString& game_path, const QString& name, u64 program_id);
+#endif
     void OnGameListDeleteRecompiled(const QString& name, u64 program_id);
     void OnGameListOpenDirectory(const QString& directory);
     void OnGameListAddDirectory();
