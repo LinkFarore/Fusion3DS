@@ -1,0 +1,222 @@
+[
+ {
+  "url": "https://api.github.com/repos/LinkFarore/Fusion3DS/releases/502036660",
+  "html_url": "https://github.com/LinkFarore/Fusion3DS/releases/tag/0.2.0",
+  "id": 502036660,
+  "tag_name": "0.2.0",
+  "target_commitish": "main",
+  "name": "Fusion3DS 0.2.0",
+  "draft": false,
+  "immutable": false,
+  "prerelease": false,
+  "created_at": "2026-12-29T05:25:36Z",
+  "updated_at": "2026-12-29T07:49:39Z",
+  "published_at": "2026-12-29T07:49:39Z",
+  "assets": [
+   {
+    "url": "https://api.github.com/repos/LinkFarore/Fusion3DS/releases/assets/963642816",
+    "id": 963642816,
+    "name": "Fusion3DS-0.2.0-android.apk",
+    "label": null,
+    "content_type": "application/vnd.android.package-archive",
+    "state": "uploaded",
+    "size": 105710652,
+    "digest": "sha256:e696faa22b9d639c66efd6951b482745bdb9a23e70e74c321a3cebab2350d83d",
+    "download_count": 196,
+    "browser_download_url": "https://github.com/LinkFarore/Fusion3DS/releases/download/0.2.0/Fusion3DS-0.2.0-android.apk"
+   },
+   {
+    "url": "https://api.github.com/repos/LinkFarore/Fusion3DS/releases/assets/963639176",
+    "id": 963639176,
+    "name": "Fusion3DS-0.2.0-linux-x64.AppImage",
+    "label": null,
+    "content_type": "application/octet-stream",
+    "state": "uploaded",
+    "size": 149912056,
+    "digest": "sha256:9a061f65515e7c99e3b069811ff29e880508c2a278c0cc2c42be6c0bcb473a81",
+    "download_count": 73,
+    "browser_download_url": "https://github.com/LinkFarore/Fusion3DS/releases/download/0.2.0/Fusion3DS-0.2.0-linux-x64.AppImage"
+   },
+   {
+    "url": "https://api.github.com/repos/LinkFarore/Fusion3DS/releases/assets/963640384",
+    "id": 963640384,
+    "name": "Fusion3DS-0.2.0-mac-apple-silicon.zip",
+    "label": null,
+    "content_type": "application/x-zip-compressed",
+    "state": "uploaded",
+    "size": 141337701,
+    "digest": "sha256:1d9375cfca6a55ae15673fe8b656e1f160116be87884ff83e55be9e3308875f2",
+    "download_count": 30,
+    "browser_download_url": "https://github.com/LinkFarore/Fusion3DS/releases/download/0.2.0/Fusion3DS-0.2.0-mac-apple-silicon.zip"
+   },
+   {
+    "url": "https://api.github.com/repos/LinkFarore/Fusion3DS/releases/assets/963641203",
+    "id": 963641203,
+    "name": "Fusion3DS-0.2.0-mac-intel.zip",
+    "label": null,
+    "content_type": "application/x-zip-compressed",
+    "state": "uploaded",
+    "size": 164358816,
+    "digest": "sha256:b26740fdb7fb19c3b2759393f556a43cfa68f221ca984ff8cc75f94c9f8e5c9e",
+    "download_count": 21,
+    "browser_download_url": "https://github.com/LinkFarore/Fusion3DS/releases/download/0.2.0/Fusion3DS-0.2.0-mac-intel.zip"
+   },
+   {
+    "url": "https://api.github.com/repos/LinkFarore/Fusion3DS/releases/assets/963642187",
+    "id": 963642187,
+    "name": "Fusion3DS-0.2.0-windows-x64.zip",
+    "label": null,
+    "content_type": "application/x-zip-compressed",
+    "state": "uploaded",
+    "size": 96209983,
+    "digest": "sha256:4eed4a7d4b50841b5ef089563052c3a149962bcdfa38b22cfead70c4494705fb",
+    "download_count": 431,
+    "browser_download_url": "https://github.com/LinkFarore/Fusion3DS/releases/download/0.2.0/Fusion3DS-0.2.0-windows-x64.zip"
+   }
+  ]
+ },
+ {
+  "url": "https://api.github.com/repos/LinkFarore/Fusion3DS/releases/500720633",
+  "html_url": "https://github.com/LinkFarore/Fusion3DS/releases/tag/0.1.0-beta3",
+  "id": 500720633,
+  "tag_name": "0.1.0-beta3",
+  "target_commitish": "main",
+  "name": "Fusion3DS 0.1.0-beta3",
+  "draft": false,
+  "immutable": false,
+  "prerelease": false,
+  "created_at": "2026-12-27T23:45:59Z",
+  "updated_at": "2026-12-28T10:59:02Z",
+  "published_at": "2026-12-28T10:59:02Z",
+  "assets": [
+   {
+    "url": "https://api.github.com/repos/LinkFarore/Fusion3DS/releases/assets/957900969",
+    "id": 957900969,
+    "name": "Fusion3DS-0.1.0-beta3-android.apk",
+    "label": null,
+    "content_type": "application/vnd.android.package-archive",
+    "state": "uploaded",
+    "size": 105506960,
+    "digest": "sha256:f3470d407e5708ebb319b02059bbca755671b09559d307f86852000ab9227a89",
+    "download_count": 43,
+    "browser_download_url": "https://github.com/LinkFarore/Fusion3DS/releases/download/0.1.0-beta3/Fusion3DS-0.1.0-beta3-android.apk"
+   },
+   {
+    "url": "https://api.github.com/repos/LinkFarore/Fusion3DS/releases/assets/957902305",
+    "id": 957902305,
+    "name": "Fusion3DS-0.1.0-beta3-linux-x64.AppImage",
+    "label": null,
+    "content_type": "application/octet-stream",
+    "state": "uploaded",
+    "size": 149662200,
+    "digest": "sha256:7685af954d3b333fa84446193ca4eda6fe8b23238fb617913504868e2c77ccfd",
+    "download_count": 20,
+    "browser_download_url": "https://github.com/LinkFarore/Fusion3DS/releases/download/0.1.0-beta3/Fusion3DS-0.1.0-beta3-linux-x64.AppImage"
+   },
+   {
+    "url": "https://api.github.com/repos/LinkFarore/Fusion3DS/releases/assets/957893491",
+    "id": 957893491,
+    "name": "Fusion3DS-0.1.0-beta3-mac-apple-silicon.zip",
+    "label": null,
+    "content_type": "application/x-zip-compressed",
+    "state": "uploaded",
+    "size": 141107566,
+    "digest": "sha256:e1ca1b66983464104d33bcb516b3c4c09dbc9d8ba64b181453a2b649938b5976",
+    "download_count": 7,
+    "browser_download_url": "https://github.com/LinkFarore/Fusion3DS/releases/download/0.1.0-beta3/Fusion3DS-0.1.0-beta3-mac-apple-silicon.zip"
+   },
+   {
+    "url": "https://api.github.com/repos/LinkFarore/Fusion3DS/releases/assets/957893057",
+    "id": 957893057,
+    "name": "Fusion3DS-0.1.0-beta3-mac-intel.zip",
+    "label": null,
+    "content_type": "application/x-zip-compressed",
+    "state": "uploaded",
+    "size": 164096896,
+    "digest": "sha256:34f2a0e6e63e8cc6310fd05f8a2998e4b6b93d49b4483eeb823671f33ba2952f",
+    "download_count": 6,
+    "browser_download_url": "https://github.com/LinkFarore/Fusion3DS/releases/download/0.1.0-beta3/Fusion3DS-0.1.0-beta3-mac-intel.zip"
+   },
+   {
+    "url": "https://api.github.com/repos/LinkFarore/Fusion3DS/releases/assets/957903882",
+    "id": 957903882,
+    "name": "Fusion3DS-0.1.0-beta3-windows-x64.zip",
+    "label": null,
+    "content_type": "application/x-zip-compressed",
+    "state": "uploaded",
+    "size": 95927286,
+    "digest": "sha256:bdcc255cfd076a581c57b8cc3c8a7d3e9bd98fd0c6891d43d8659c1e002021ac",
+    "download_count": 63,
+    "browser_download_url": "https://github.com/LinkFarore/Fusion3DS/releases/download/0.1.0-beta3/Fusion3DS-0.1.0-beta3-windows-x64.zip"
+   }
+  ]
+ },
+ {
+  "url": "https://api.github.com/repos/LinkFarore/Fusion3DS/releases/499019117",
+  "html_url": "https://github.com/LinkFarore/Fusion3DS/releases/tag/0.1.0-beta2",
+  "id": 499019117,
+  "tag_name": "0.1.0-beta2",
+  "target_commitish": "main",
+  "name": "Fusion3DS 0.1.0-beta2",
+  "draft": false,
+  "immutable": false,
+  "prerelease": false,
+  "created_at": "2026-12-27T00:22:44Z",
+  "updated_at": "2026-12-27T00:35:55Z",
+  "published_at": "2026-12-27T00:35:55Z",
+  "assets": [
+   {
+    "url": "https://api.github.com/repos/LinkFarore/Fusion3DS/releases/assets/949440815",
+    "id": 949440815,
+    "name": "Fusion3DS-0.1.0-beta2-linux-x64.AppImage",
+    "label": null,
+    "content_type": "application/octet-stream",
+    "state": "uploaded",
+    "size": 149666296,
+    "digest": "sha256:8cad6e5797f3377f8cbaa7c050c6db25b082a9e89f7e43921e8357f5415a03ae",
+    "download_count": 14,
+    "browser_download_url": "https://github.com/LinkFarore/Fusion3DS/releases/download/0.1.0-beta2/Fusion3DS-0.1.0-beta2-linux-x64.AppImage"
+   },
+   {
+    "url": "https://api.github.com/repos/LinkFarore/Fusion3DS/releases/assets/949439902",
+    "id": 949439902,
+    "name": "Fusion3DS-0.1.0-beta2-windows-x64.zip",
+    "label": null,
+    "content_type": "application/x-zip-compressed",
+    "state": "uploaded",
+    "size": 95920903,
+    "digest": "sha256:86e5441a9300f03cb703866ec6c55b00281137b110d3f3bed3018ebb02f25314",
+    "download_count": 26,
+    "browser_download_url": "https://github.com/LinkFarore/Fusion3DS/releases/download/0.1.0-beta2/Fusion3DS-0.1.0-beta2-windows-x64.zip"
+   }
+  ]
+ },
+ {
+  "url": "https://api.github.com/repos/LinkFarore/Fusion3DS/releases/498959550",
+  "html_url": "https://github.com/LinkFarore/Fusion3DS/releases/tag/0.1.0-beta1",
+  "id": 498959550,
+  "tag_name": "0.1.0-beta1",
+  "target_commitish": "main",
+  "name": "Fusion3DS 0.1.0-beta1",
+  "draft": false,
+  "immutable": false,
+  "prerelease": false,
+  "created_at": "2026-12-26T22:06:23Z",
+  "updated_at": "2026-12-26T23:15:25Z",
+  "published_at": "2026-12-26T23:14:23Z",
+  "assets": [
+   {
+    "url": "https://api.github.com/repos/LinkFarore/Fusion3DS/releases/assets/949128631",
+    "id": 949128631,
+    "name": "Fusion3DS-0.1.0-beta1-windows-x64.zip",
+    "label": null,
+    "content_type": "application/x-zip-compressed",
+    "state": "uploaded",
+    "size": 95920291,
+    "digest": "sha256:d89acc961b06c9494d16d5d8421ef75b2b9539b116f1a71653b0675dc19520e2",
+    "download_count": 11,
+    "browser_download_url": "https://github.com/LinkFarore/Fusion3DS/releases/download/0.1.0-beta1/Fusion3DS-0.1.0-beta1-windows-x64.zip"
+   }
+  ]
+ }
+]
