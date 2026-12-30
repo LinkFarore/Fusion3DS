@@ -3,8 +3,12 @@
 // Refer to the LICENSE.txt file included.
 
 #include <atomic>
+#include <string>
 #include <string_view>
 #include <utility>
+#include <vector>
+#include <fmt/format.h>
+#include <fmt/ranges.h>
 #include "audio_core/dsp_interface.h"
 #if defined(ANDROID) && !defined(HAVE_LIBRETRO)
 #include "common/android_utils.h"
@@ -124,6 +128,42 @@ bool IsTryingSun() {
     return tried_sun != 0;
 }
 
+std::vector<std::string> GetSlowSettings() {
+    std::vector<std::string> slow;
+    const auto add = [&slow](bool is_slow, std::string name) {
+        if (is_slow) {
+            slow.push_back(std::move(name));
+        }
+    };
+    // These make a game slow by themselves
+    add(GetWorkingGraphicsAPI() == GraphicsAPI::Software, "software renderer");
+    add(!values.use_cpu_jit, "CPU JIT off");
+    add(!values.use_hw_shader.GetValue(), "hardware shaders off");
+    add(!values.use_shader_jit, "shader JIT off");
+    add(values.renderer_debug.GetValue(), "debug renderer");
+    add(values.pica_debugging.GetValue(), "PICA debugging");
+    add(values.dump_command_buffers.GetValue(), "dumping command buffers");
+    add(values.instant_debug_log.GetValue(), "instant debug log");
+    add(values.use_gdbstub.GetValue(), "GDB stub");
+    add(values.delay_game_render_thread_us.GetValue() != 0, "delayed render thread");
+    add(values.simulate_3ds_gpu_timings.GetValue(), "simulated GPU timings");
+    add(values.dump_textures.GetValue(), "dumping textures");
+    if (const s32 clock = values.cpu_clock_percentage.GetValue(); clock != 100) {
+        add(true, fmt::format("CPU clock {} %", clock));
+    }
+    // And these give the graphics card more to do
+    if (const u32 factor = values.resolution_factor.GetValue(); factor != 1) {
+        add(true, factor == 0 ? "resolution of the window" : fmt::format("resolution {}x", factor));
+    }
+    add(values.antialiasing.GetValue() != AntiAliasingMethod::None, "antialiasing");
+    add(values.render_3d.GetValue() != StereoRenderOption::Off, "3D");
+    add(values.smooth_motion.GetValue(), "Smooth Motion");
+    add(values.ambient_occlusion.GetValue() != AmbientOcclusion::Off, "Ambient Occlusion");
+    add(values.rim_light.GetValue() != RimLight::Off, "Rim Light");
+    add(GetSun().shadows != SunShadows::Off, "Sun Shadows");
+    return slow;
+}
+
 void LogSettings() {
     const auto log_setting = [](std::string_view name, const auto& value) {
         LOG_INFO(Config, "{}: {}", name, value);
@@ -236,6 +276,9 @@ void LogSettings() {
     log_setting("Debugging_ToggleUniqueDataConsoleType",
                 values.toggle_unique_data_console_type.GetValue());
     log_setting("Debugging_EnableExceptionHandler", values.enable_exception_handler.GetValue());
+    const std::vector<std::string> slow = GetSlowSettings();
+    LOG_INFO(Config, "Settings that cost speed: {}",
+             slow.empty() ? "none" : fmt::format("{}", fmt::join(slow, ", ")));
 }
 
 static std::atomic_bool repeatable = false;

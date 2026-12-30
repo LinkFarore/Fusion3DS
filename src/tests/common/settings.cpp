@@ -139,3 +139,22 @@ TEST_CASE("A sun that is tried changes no setting", "[common]") {
     const auto reset = [](auto&... settings) { ((settings = settings.GetDefault()), ...); };
     reset(v.sun_shadows, v.sun_direction, v.sun_height, v.sun_darkness);
 }
+
+TEST_CASE("The log names the settings that cost speed", "[common]") {
+    auto& v = Settings::values;
+    REQUIRE(Settings::GetSlowSettings().empty());
+
+    v.use_hw_shader = false;
+    v.resolution_factor = 0;
+    v.cpu_clock_percentage = 200;
+    v.smooth_motion = true;
+    CHECK(Settings::GetSlowSettings() ==
+          std::vector<std::string>{"hardware shaders off", "CPU clock 200 %",
+                                   "resolution of the window", "Smooth Motion"});
+    v.resolution_factor = 3;
+    CHECK(Settings::GetSlowSettings()[2] == "resolution 3x");
+
+    const auto reset = [](auto&... settings) { ((settings = settings.GetDefault()), ...); };
+    reset(v.use_hw_shader, v.resolution_factor, v.cpu_clock_percentage, v.smooth_motion);
+    CHECK(Settings::GetSlowSettings().empty());
+}

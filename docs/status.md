@@ -1521,7 +1521,8 @@ compared with Azahar's for that. Nothing was found that costs much while all eff
   refresh and 3.4 without a recompile. One compiler a few seconds after the game began, also when the device was
   turned, and three again 4 seconds after the player left.
 - After 3D had been turned on and off again, the depth stayed, and games went on drawing the top screen for
-  each eye. That took 1.85 times as long in the test scene. It was never in a release.
+  each eye. That took 1.85 times as long in the test scene. In 0.2.0 it happened to a player who had moved the
+  Depth slider and then played with 3D off.
 - Share Log ended the app if one of the files could not be copied.
 - Two starts of the app erased the log of the game played before, and players start it again to send that log. Now
   the log before stays until there is another one with a game in it, on every system. It also names the way each
