@@ -505,6 +505,14 @@ Ocarina of Time 3D, Majora's Mask 3D and Omega Ruby go from 30 to about 60 pictu
 Windows with both. Films stay as they are, and so does a frame that builds on the picture before it,
 like a motion blur.
 
+It draws the scene three to five times for each picture of the game, so it needs a computer that has the
+time. In 0.2.0 it went on with that when a game was far too slow already. Now it looks at each 60 refreshes:
+after three times in a row that were more than 5% too long it rests, the recording too, and tries again after
+half a minute, then after one, two and four. With the test scene on a software renderer the speed was 42%
+with it, and 81 to 99% once it rested. A game that shows a picture on each refresh has no use for it, and is
+only looked at now and then, so pictures between can begin up to two seconds late when a game changes from 60
+pictures to 30. Not tried yet: a phone.
+
 ## Widescreen
 
 **Widescreen** (Emulation > Configure > Graphics > Enhancements, off by default, OpenGL and Vulkan) makes the top
@@ -1468,7 +1476,19 @@ Xenoblade's first fight drew 15 to 19 FPS in BlueStacks with the processor time 
 3DS games got the processor speed of the old 3DS, on every system. With twice that speed or more the
 same fight held 30 FPS, and took about 6 ms for each refresh instead of 4. They now get the 804 MHz they
 ask for, three times as much: the fight holds 30 FPS in BlueStacks (11 readings over 110 seconds). How a
-phone copes with the extra work is not measured yet.
+phone copes with the extra work is not measured yet. The log says how fast the processor of a game runs, and
+"CPU Clock Speed" at 33% gives such a game the old speed.
+
+Before 0.3.0 a player reported that all games were very slow on a handheld with two screens. The code was
+compared with Azahar's for that. Nothing was found that costs much while all effects are off. What was found:
+
+- Smooth Motion went on in a game that was too slow for it, see "Pictures between the game's pictures".
+- While a game was recompiled, up to one compiler for each core but one ran beside a game that was played.
+  Now one runs while a game can be seen, and the others go on afterwards. All of it has the lowest priority
+  (nice 19 and not 10, also on Linux and Mac), and the app says at the start of a game that it can be slower.
+- After 3D had been turned on and off again, the depth stayed, and games went on drawing the top screen for
+  each eye. That took 1.85 times as long in the test scene. It was never in a release.
+- Share Log ended the app if one of the files could not be copied.
 
 The whole app has the look and the sounds of the chosen theme, and reads themes made for a 3DS, as on the
 desktop. Folders, favorites and sorting of the desktop's home screen are still missing.
