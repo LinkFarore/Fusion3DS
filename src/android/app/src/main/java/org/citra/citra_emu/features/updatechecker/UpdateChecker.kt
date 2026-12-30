@@ -58,10 +58,10 @@ object UpdateChecker {
 
     private fun read(entry: JsonObject?, withPrereleases: Boolean): Release? {
         val version = entry?.text("tag_name")?.takeIf(TAG::matches) ?: return null
-        // What does not say that it is finished does not count
-        if (entry.flag("draft") != false ||
-            (entry.flag("prerelease") != false && !withPrereleases)
-        ) {
+        // What does not say that it is finished does not count. A tag such as 0.4.0-beta1 is enough,
+        // because the box on GitHub is easily forgotten.
+        val isFinished = entry.flag("prerelease") == false && '-' !in version
+        if (entry.flag("draft") != false || (!isFinished && !withPrereleases)) {
             return null
         }
         val onlyPage = Release(version)

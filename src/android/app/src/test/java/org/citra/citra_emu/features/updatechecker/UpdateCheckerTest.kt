@@ -64,6 +64,10 @@ class UpdateCheckerTest {
         assertNull(find(entry(prerelease = "true")))
         assertEquals("0.4.0", find(entry(prerelease = "true"), all = true)?.version)
         assertEquals("0.3.1", find(entry(prerelease = "true"), entry("0.3.1"))?.version)
+        // The tag is enough, also if the box on GitHub was forgotten
+        assertNull(find(entry("0.4.0-beta1")))
+        assertEquals("0.3.1", find(entry("0.4.0-beta1"), entry("0.3.1"))?.version)
+        assertEquals("0.4.0-beta1", find(entry("0.4.0-beta1"), all = true)?.version)
         // Who does not say it is not finished
         assertNull(find(entry(draft = "null"), all = true))
         assertNull(find(entry(prerelease = "null")))

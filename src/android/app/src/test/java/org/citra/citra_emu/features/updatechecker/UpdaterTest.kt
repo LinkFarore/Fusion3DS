@@ -39,10 +39,13 @@ private class FakeInstaller : UpdateInstaller {
     var installFault: Exception? = null
     var installed: ByteArray? = null
     var sessions = 0
+    var room = Long.MAX_VALUE
 
     override fun check(file: File) {
         fault?.let { throw it }
     }
+
+    override fun room(folder: File) = room
 
     override suspend fun install(file: File) {
         session = ++sessions
@@ -319,6 +322,53 @@ class UpdaterTest {
                 assertEquals(problem, updater.wait<UpdateState.Failed>().problem)
                 assertEquals(0, installer.sessions)
             }
+        }
+    }
+
+    /** Free are more bytes, but Android does not give them out. */
+    @Test
+    fun noRoom() {
+        val server = FakeGitHub.good()
+        test(server) { updater ->
+            installer.room = 2 * release.size - 1
+            updater.start(release)
+            assertEquals(Problem.NO_SPACE, updater.wait<UpdateState.Failed>().problem)
+            assertEquals(0, server.requests.size)
+
+            // Enough at first, and something else takes it during the download
+            installer.room = 2 * release.size
+            installer.isAllowed = false
+            updater.start(release)
+            updater.wait<UpdateState.Permission>()
+            installer.isAllowed = true
+            installer.room = release.size - 1
+            updater.goOnIfAllowed()
+            assertEquals(Problem.NO_SPACE, updater.wait<UpdateState.Failed>().problem)
+            assertEquals(0, installer.sessions)
+
+            // The file is there, so there only has to be room for the copy
+            installer.room = release.size
+            updater.start(release)
+            waitUntil { installer.installed != null }
+            assertEquals(2, server.requests.size)
+        }
+    }
+
+    @Test
+    fun questionWithoutAnswer() {
+        val server = FakeGitHub.good()
+        test(server) { updater ->
+            updater.start(release)
+            waitUntil { installer.installed != null }
+            updater.onStatus(1, PackageInstaller.STATUS_PENDING_USER_ACTION, question)
+            assertSame(question, updater.takeQuestion())
+            installer.installed = null
+            updater.start(release)
+            waitUntil { installer.installed != null }
+            updater.onStatus(2, PackageInstaller.STATUS_PENDING_USER_ACTION, question)
+            assertSame(question, updater.takeQuestion())
+            // Not fetched a second time
+            assertEquals(2, server.requests.size)
         }
     }
 

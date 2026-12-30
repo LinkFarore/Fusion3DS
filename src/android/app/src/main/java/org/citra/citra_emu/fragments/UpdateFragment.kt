@@ -10,11 +10,14 @@ import android.content.DialogInterface
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
+import android.os.SystemClock
 import android.provider.Settings
 import android.view.View
 import androidx.appcompat.app.AlertDialog
+import androidx.appcompat.widget.LinearLayoutCompat
 import androidx.core.os.BundleCompat
 import androidx.core.view.isVisible
+import androidx.core.view.updateLayoutParams
 import androidx.fragment.app.DialogFragment
 import androidx.fragment.app.FragmentManager
 import androidx.lifecycle.Lifecycle
@@ -37,6 +40,9 @@ import org.citra.citra_emu.fusion.Links
 class UpdateFragment : DialogFragment() {
     private val updater get() = Updates.updater
     private lateinit var progress: DialogProgressBarBinding
+
+    /** When the page got the buttons that it has now */
+    private var filledAt = 0L
 
     private class Choice(val text: Int, val isEnabled: Boolean = true, val action: () -> Unit)
 
@@ -82,6 +88,13 @@ class UpdateFragment : DialogFragment() {
     }
 
     /** Back is the same as the button that ends it. */
+    override fun onStart() {
+        super.onStart()
+        // On a low screen with large letters the text gives way, and not the buttons
+        requireDialog().findViewById<View>(R.id.contentPanel)
+            .updateLayoutParams<LinearLayoutCompat.LayoutParams> { weight = 1f }
+    }
+
     override fun onCancel(dialog: DialogInterface) {
         super.onCancel(dialog)
         updater.cancel()
@@ -149,7 +162,9 @@ class UpdateFragment : DialogFragment() {
                 fill(
                     getString(R.string.update_installing, state.release.version),
                     getString(R.string.update_installing_text),
-                    no = close
+                    // Up to Android 13 a tap beside the question closes it, and nobody is told
+                    yes = Choice(R.string.update_try_again) { updater.start(state.release) },
+                    no = cancel
                 )
                 showProgress(null)
             }
@@ -160,7 +175,10 @@ class UpdateFragment : DialogFragment() {
                 ),
                 getString(state.problem.text),
                 yes = Choice(R.string.update_try_again) {
-                    if (state.release == null) {
+                    // If the file does not fit, GitHub may have another one by now
+                    if (state.release == null || state.problem == Problem.WRONG_FILE ||
+                        state.problem == Problem.BAD_ANSWER
+                    ) {
                         updater.ask(Updates.withPrereleases)
                     } else {
                         updater.start(state.release)
@@ -178,19 +196,24 @@ class UpdateFragment : DialogFragment() {
     }
 
     private suspend fun showOffer(release: Release) {
+        Updates.offered = release.version
         val later = Choice(R.string.update_later) { updater.cancel() }
         val openPage = { Links.open(requireContext(), release.page) }
-        val text = getString(R.string.update_offer, release.version, BuildConfig.GIT_VERSION) +
-            "\n\n" + getString(R.string.update_offer_keeps)
+        var text = getString(R.string.update_offer, release.version, BuildConfig.GIT_VERSION)
+        if (updater.isOurs) {
+            text += "\n\n" + getString(R.string.update_offer_keeps)
+        }
         if (!updater.canInstall(release)) {
+            val why = if (updater.isOurs) R.string.update_only_page else R.string.update_other_key
             fill(
                 getString(R.string.update_available),
-                "$text\n\n${getString(R.string.update_only_page)}",
+                "$text\n\n${getString(why)}",
                 yes = Choice(R.string.update_downloads, action = openPage),
                 no = later
             )
             return
         }
+        text += "\n\n" + getString(R.string.update_size, release.size / 1_000_000)
         while (true) {
             // The game or the recompiler may end while the page is open
             val obstacle = updater.obstacle
@@ -220,6 +243,7 @@ class UpdateFragment : DialogFragment() {
         dialog.setMessage(message)
         setProgressVisible(false)
         isCancelable = canGoBack
+        filledAt = SystemClock.elapsedRealtime()
         mapOf(
             DialogInterface.BUTTON_POSITIVE to yes,
             DialogInterface.BUTTON_NEUTRAL to other,
@@ -231,7 +255,12 @@ class UpdateFragment : DialogFragment() {
                     setText(choice.text)
                     isEnabled = choice.isEnabled
                     // This way a button does not close the dialog by itself
-                    setOnClickListener { choice.action() }
+                    setOnClickListener {
+                        // The second one of two fast presses was not meant for these buttons
+                        if (SystemClock.elapsedRealtime() - filledAt >= 500) {
+                            choice.action()
+                        }
+                    }
                 }
             }
         }

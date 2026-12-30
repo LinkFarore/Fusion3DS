@@ -63,6 +63,9 @@ interface UpdateInstaller {
     /** Whether the player allows the app to install something */
     val isAllowed: Boolean
 
+    /** How many bytes Android would still give out there. It keeps some of the free ones. */
+    fun room(folder: File): Long
+
     /** The number of the installation that was begun last, unless it was given up */
     val session: Int?
 
@@ -124,6 +127,8 @@ class Updater(
 
     fun offer(release: Release) = run(UpdateState.Offer(release), release) {}
 
+    val isOurs get() = installer.isOurs
+
     /** Whether the app can replace itself with this release. If not, there is only the page. */
     fun canInstall(release: Release) = installer.isOurs && release.url.isNotEmpty()
 
@@ -138,15 +143,13 @@ class Updater(
                 _state.value = UpdateState.Offer(release)
                 return@run
             }
-            step(Problem.NO_ANSWER) {
+            step(Problem.NO_SPACE) {
                 folder.mkdirs()
                 done.value = file.length()
                 // Android makes a copy of it
-                if (folder.usableSpace < 2 * release.size - file.length()) {
-                    throw UpdateException(Problem.NO_SPACE, "${folder.usableSpace} bytes are free")
-                }
-                download.fetch(release, file, done, isSeen)
+                needRoom(2 * release.size - file.length())
             }
+            step(Problem.NO_ANSWER) { download.fetch(release, file, done, isSeen) }
 
             _state.value = UpdateState.Preparing(release)
             step(Problem.WRONG_FILE) {
@@ -163,8 +166,18 @@ class Updater(
                 // Something can open a game from outside of the app meanwhile
                 _state.value = UpdateState.Offer(release)
             } else {
-                step(Problem.NOT_INSTALLED) { installer.install(file) }
+                step(Problem.NOT_INSTALLED) {
+                    needRoom(release.size)
+                    installer.install(file)
+                }
             }
+        }
+    }
+
+    private fun needRoom(bytes: Long) {
+        val room = installer.room(folder)
+        if (room < bytes) {
+            throw UpdateException(Problem.NO_SPACE, "$room bytes for $bytes")
         }
     }
 

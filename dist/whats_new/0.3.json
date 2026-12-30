@@ -31,7 +31,7 @@
         "text": "When there is a new version, Fusion3DS tells you at the start. One click downloads it, puts it in place and starts it. Your saves, settings and recompiled games stay. Save states do not load in a new version, so save inside your games first. Help > Check for updates... looks at any time."
       },
       "android": {
-        "text": "When there is a new version, Fusion3DS tells you at the start. One tap downloads it, and Android asks once before it is installed. Your saves, settings and recompiled games stay. Save states do not load in a new version, so save inside your games first. Options > Check for Updates looks at any time."
+        "text": "When there is a new version, Fusion3DS tells you at the start. One tap downloads it, and Android asks you. The first time, you also have to allow it. Then open the app again. Saves, settings and recompiled games stay. Save states do not load, so save in your games first. Options > Check for Updates looks at any time."
       }
     },
     {

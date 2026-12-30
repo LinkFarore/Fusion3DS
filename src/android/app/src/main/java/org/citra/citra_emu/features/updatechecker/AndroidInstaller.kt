@@ -13,10 +13,10 @@ import android.content.pm.PackageInfo
 import android.content.pm.PackageInstaller
 import android.content.pm.PackageManager
 import android.os.Build
+import android.os.storage.StorageManager
 import androidx.core.app.NotificationCompat
 import androidx.core.content.IntentCompat
 import java.io.File
-import java.io.IOException
 import java.io.OutputStream
 import java.net.HttpURLConnection
 import java.net.URL
@@ -42,12 +42,17 @@ object Updates {
     // Nothing in the app changes these two. The build type "updateTest" brings code that does.
     var open: (URL) -> HttpURLConnection = { it.openConnection() as HttpURLConnection }
 
+    /** The version that the player was asked about since the app started, or null */
+    var offered: String? = null
+
     /** What the player chose in the settings */
     val withPrereleases
         get() = CitraSettings.activeSettings.get(IntSetting.UPDATE_CHECK_CHANNEL) == 1
 
     private val context get() = CitraApplication.appContext
-    private val folder get() = File(context.cacheDir, "update")
+
+    // Not in the cache, which Android empties when storage runs low, also during a download
+    private val folder get() = File(context.noBackupFilesDir, "update")
     private val notifications get() = context.getSystemService(NotificationManager::class.java)
     private const val INSTALLED_ID = 0xF3D50003.toInt()
 
@@ -108,6 +113,11 @@ class AndroidInstaller(private val context: Context, private val key: String) : 
 
     override val isAllowed get() = packages.canRequestPackageInstalls()
 
+    override fun room(folder: File): Long {
+        val storage = context.getSystemService(StorageManager::class.java)
+        return storage.getAllocatableBytes(storage.getUuidForPath(folder))
+    }
+
     @Volatile
     override var session: Int? = null
         private set
@@ -130,22 +140,14 @@ class AndroidInstaller(private val context: Context, private val key: String) : 
         parameters.setAppPackageName(context.packageName)
         parameters.setSize(file.length())
         parameters.setInstallReason(PackageManager.INSTALL_REASON_USER)
-        try {
-            val id = installer.createSession(parameters)
-            session = id
-            installer.openSession(id).use { open ->
-                open.openWrite(file.name, 0, file.length()).use { out ->
-                    copy(file, out)
-                    open.fsync(out)
-                }
-                open.commit(answersTo(id))
+        val id = installer.createSession(parameters)
+        session = id
+        installer.openSession(id).use { open ->
+            open.openWrite(file.name, 0, file.length()).use { out ->
+                copy(file, out)
+                open.fsync(out)
             }
-        } catch (e: IOException) {
-            val isFull = file.usableSpace < file.length()
-            throw UpdateException(
-                if (isFull) Problem.NO_SPACE else Problem.NOT_INSTALLED,
-                e.toString()
-            )
+            open.commit(answersTo(id))
         }
     }
 
@@ -214,9 +216,13 @@ class UpdateReceiver : BroadcastReceiver() {
             intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)
         val message = intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE)
         Log.info("[Updater] Session $id: $status, $message")
-        // Newer versions of Android say the same if they refuse an app as if the player does
-        val isRefused =
-            intent.hasExtra(PackageInstaller.EXTRA_DEVELOPER_VERIFICATION_FAILURE_REASON)
+        // Android says the same if it refuses an app, such as for Play Protect, as if the player
+        // does. Only the message tells.
+        val isRefused = when {
+            intent.hasExtra(PackageInstaller.EXTRA_DEVELOPER_VERIFICATION_FAILURE_REASON) -> true
+            status != PackageInstaller.STATUS_FAILURE_ABORTED || message == null -> false
+            else -> !message.startsWith("INSTALL_FAILED_ABORTED")
+        }
         Updates.updater.onStatus(
             id,
             if (isRefused) PackageInstaller.STATUS_FAILURE_BLOCKED else status,

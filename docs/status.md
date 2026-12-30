@@ -1548,7 +1548,7 @@ neighbors test them without a device (`:app:testVanillaReleaseUnitTest`).
 - The question comes at the start, once the list of games is in front. "Check for Updates" in the options,
   below "What's New", asks at any time. The settings can turn the question at the start off, and choose
   whether prereleases count.
-- "Update Now" fetches the APK into `cache/update` of the app. It goes on in the background, when the device
+- "Update Now" fetches the APK into `no_backup/update` of the app. It goes on in the background, when the device
   is turned and when Android takes the page away. After a break it goes on where it was, and a new try does so,
   too. The folder is removed when the player cancels, at each start, and by the new version.
 - Then the APK must have the name of the app, a higher `versionCode` and the certificates of the installed app.
@@ -1559,7 +1559,9 @@ neighbors test them without a device (`:app:testVanillaReleaseUnitTest`).
   uses the file that is there.
 - "Update Now" is off while a game runs, is being recompiled or game content is being installed.
 - A copy that is not signed with our key only gets the page with the downloads. `Updates.key` holds the
-  SHA-256 of the certificate. **Every release must have it**: `apksigner verify --print-certs`. A build for
+  SHA-256 of the certificate. **Every release must have it**: `apksigner verify --print-certs`. The
+  `versionCode` is the time of the build, so after a hotfix of the older version build the current prerelease
+  anew: it is offered to players with the hotfix, and refused if it is older. A build for
   Google Play has no button, no question and no permission for it.
 - To try it: the build type `updateTest` is a release that asks a server on the computer in place of GitHub
   and takes its own key for ours. `tools/checks/update_server.py` is the server, and says how. No release has

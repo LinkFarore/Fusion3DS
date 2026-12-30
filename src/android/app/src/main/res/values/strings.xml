@@ -1161,6 +1161,8 @@
     <string name="update_offer">Fusion3DS %1$s is ready. You have %2$s.</string>
     <string name="update_offer_keeps">Your saves, settings and recompiled games stay. Save states do not load in a new version, so save inside your games first.</string>
     <string name="update_only_page">This copy of Fusion3DS cannot update itself. You can get the new version from its page.</string>
+    <string name="update_other_key">This copy of Fusion3DS does not come from our downloads, so Android only accepts the new version after you uninstall this one. That deletes your recompiled games, themes and GPU drivers. Saves stay in the folder you chose. Save states do not load in a new version, so save inside your games first.</string>
+    <string name="update_size">The download is %1$d MB.</string>
     <string name="update_now">Update Now</string>
     <string name="update_later">Later</string>
     <string name="update_downloads">Open Downloads</string>
@@ -1178,10 +1180,10 @@
     <string name="update_installing">Installing %1$s</string>
     <string name="update_installing_text">Android asks you whether to update. Then it closes Fusion3DS and installs the new version. Open Fusion3DS again after that.</string>
     <string name="update_failed">Not Updated</string>
-    <string name="update_no_answer">The connection to GitHub failed. Check the internet connection, then try again.</string>
+    <string name="update_no_answer">GitHub cannot be reached right now, or the connection broke off. Check your internet connection, or try again later.</string>
     <string name="update_bad_answer">GitHub did not answer as expected. Try again later.</string>
     <string name="update_wrong_file">The download was damaged on its way, so it was not installed.</string>
-    <string name="update_no_space">There is not enough free storage for the update.</string>
+    <string name="update_no_space">There is not enough free storage for the update. Android keeps about 500 MB free for itself, so make some more room, then try again.</string>
     <string name="update_bad_package">The file is not a newer version of this app, so it was not installed.</string>
     <string name="update_not_installed">Android did not install the new version.</string>
     <string name="update_done">Fusion3DS %1$s is installed</string>

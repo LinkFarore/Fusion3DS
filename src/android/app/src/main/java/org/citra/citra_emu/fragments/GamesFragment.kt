@@ -289,7 +289,9 @@ class GamesFragment : Fragment() {
             }
             if (!homeViewModel.updatePromptShown) {
                 homeViewModel.updatePromptShown = true
-                UpdateFragment.offer(requireActivity().supportFragmentManager, release)
+                if (Updates.offered != release.version) {
+                    UpdateFragment.offer(requireActivity().supportFragmentManager, release)
+                }
             }
         }
     }

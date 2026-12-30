@@ -44,9 +44,11 @@ a test version from before 0.1.0-beta3, remove it first. Your saves stay in the 
 
 ## Updates
 
-From 0.3.0 on, Fusion3DS looks for a new version when it starts and offers it. *Update now* downloads it from
-the Releases page, checks it, puts it in place and starts it. On Android, the system asks once before it is
-installed. Help > Check for updates... looks at any time, and so does Options > Check for Updates on Android.
+From 0.3.0 on, Fusion3DS looks for a new version when it starts and offers it. *Update now* downloads it
+from the Releases page, checks it and puts it in place. On a computer, the new version then starts by
+itself. On Android, you allow Fusion3DS to install it the first time, Android asks before each update, and
+you open Fusion3DS again afterwards. Help > Check for updates... looks at any time, and so does Options >
+Check for Updates on Android.
 
 Your saves, settings and recompiled games stay. Save states only load in the version that made them, so save
 inside your games before you update.

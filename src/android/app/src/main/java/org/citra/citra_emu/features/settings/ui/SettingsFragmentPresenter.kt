@@ -317,10 +317,7 @@ class SettingsFragmentPresenter(
                         R.array.updateCheckChannelsValues,
                         IntSetting.UPDATE_CHECK_CHANNEL.key,
                         IntSetting.UPDATE_CHECK_CHANNEL.defaultValue,
-                        isEnabled = (
-                            !BuildConfig.DEBUG &&
-                                editingSettings.get(BooleanSetting.CHECK_FOR_UPDATES)
-                            )
+                        isEnabled = !BuildConfig.DEBUG
                     )
                 )
                 add(
