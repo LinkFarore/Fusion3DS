@@ -1086,6 +1086,12 @@ void JitShader::Compile(const std::array<u32, MAX_PROGRAM_CODE_LENGTH>* program_
     mov(rax, reinterpret_cast<std::size_t>(&neg));
     movaps(NEGBIT, xword[rax]);
 
+    // Fusion3DS: the shader is made of SSE instructions, which are many times slower while the
+    // upper halves of the AVX registers are in use. What ran before may have left them so.
+    if (host_caps.has(Cpu::tAVX)) {
+        vzeroupper();
+    }
+
     // Jump to start of the shader program
     jmp(ABI_PARAM3);
 
