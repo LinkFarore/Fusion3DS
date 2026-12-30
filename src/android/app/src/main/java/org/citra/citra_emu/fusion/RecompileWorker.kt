@@ -83,7 +83,8 @@ class RecompileWorker(private val context: Context, params: WorkerParameters) :
             workFolder.deleteRecursively()
             isRunning = false
         }
-        if (isByItself && (Recompiler.isStopped(context, id) || error.isNotEmpty() && !isStopped)) {
+        val hasFailed = error.isNotEmpty() && !isStopped
+        if (isByItself && (hasFailed || Recompiler.isStopped(context, id))) {
             Recompiler.leaveToPlayer(titleId)
         }
         if (isEnded()) {

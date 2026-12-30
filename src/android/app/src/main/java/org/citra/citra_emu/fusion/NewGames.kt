@@ -54,9 +54,9 @@ object NewGames {
 
     private fun hasPower(context: Context): Boolean {
         val battery = context.getSystemService(BatteryManager::class.java)
-        return battery.isCharging ||
-            battery.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY) >= BATTERY_NEEDED &&
-            !context.getSystemService(PowerManager::class.java).isPowerSaveMode
+        val level = battery.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)
+        val saves = context.getSystemService(PowerManager::class.java).isPowerSaveMode
+        return battery.isCharging || (level >= BATTERY_NEEDED && !saves)
     }
 
     /** Before the player's game opens. Asks if this is the first that could be recompiled. */
@@ -87,7 +87,8 @@ object NewGames {
             SettingsFile.saveGlobalSettings(listOf(setting), settings)
         }.getOrDefault(false)
         if (!isSaved) {
-            Toast.makeText(context, R.string.recompile_new_games_not_saved, Toast.LENGTH_LONG).show()
+            val text = R.string.recompile_new_games_not_saved
+            Toast.makeText(context, text, Toast.LENGTH_LONG).show()
         }
         CitraSettings.activeSettings.setGlobal(setting, value)
     }
