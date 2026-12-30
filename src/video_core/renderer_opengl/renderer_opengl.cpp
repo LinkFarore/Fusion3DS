@@ -104,6 +104,7 @@ void RendererOpenGL::SwapBuffers() {
     render_window.SetupFramebuffer();
 
     look_changed = look_drawer.Update();
+    look_changed |= render_window.TakeLayoutChange();
     PrepareRendertarget();
     RenderScreenshot();
 #ifdef HAVE_LIBRETRO
@@ -166,7 +167,11 @@ bool RendererOpenGL::Redraw() {
     return false;
 #else
     // Before the first refresh there is nothing to show.
-    if (current_frame == 0 || !look_drawer.Update()) {
+    if (current_frame == 0) {
+        return false;
+    }
+    const bool layout_changed = render_window.TakeLayoutChange();
+    if (!look_drawer.Update() && !layout_changed) {
         return false;
     }
     const OpenGLState prev_state = OpenGLState::GetCurState();
@@ -858,6 +863,27 @@ void RendererOpenGL::DrawScreens(const Layout::FramebufferLayout& layout, bool f
         state.draw.shader_program = shader.handle;
         state.Apply();
         draws_look = false;
+    }
+
+    // Fusion3DS: plain rectangles over the screens
+    if (layout.marks.count != 0) {
+        const auto scissor = state.scissor;
+        for (const auto& [rect, color] : layout.marks) {
+            state.scissor.enabled = true;
+            state.scissor.x = static_cast<GLint>(rect.left);
+            state.scissor.y = static_cast<GLint>(flipped ? rect.top : layout.height - rect.bottom);
+            state.scissor.width = static_cast<GLsizei>(rect.GetWidth());
+            state.scissor.height = static_cast<GLsizei>(rect.GetHeight());
+            state.Apply();
+            glClearColor(static_cast<float>((color >> 16) & 0xFF) / 255.0f,
+                         static_cast<float>((color >> 8) & 0xFF) / 255.0f,
+                         static_cast<float>(color & 0xFF) / 255.0f, 1.0f);
+            glClear(GL_COLOR_BUFFER_BIT);
+        }
+        state.scissor = scissor;
+        state.Apply();
+        glClearColor(Settings::values.bg_red.GetValue(), Settings::values.bg_green.GetValue(),
+                     Settings::values.bg_blue.GetValue(), 1.0f);
     }
 }
 

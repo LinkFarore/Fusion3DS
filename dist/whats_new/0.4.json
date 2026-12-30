@@ -2,6 +2,13 @@
   "release": "0.4",
   "entries": [
     {
+      "id": "small_screen",
+      "title": "Put the small screen anywhere",
+      "computer": {
+        "text": "Choose View > Screen Layout > Overlay, and the lower screen lies on top of the upper one. Now you can drag it anywhere with the mouse and pull its corners to change its size. At the left or right edge of the window, it goes beside the picture. Right-click its bar for more. Every game remembers its own place."
+      }
+    },
+    {
       "id": "mii_faces",
       "title": "Miis have faces",
       "computer": {

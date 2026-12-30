@@ -4,14 +4,18 @@
 
 #pragma once
 
+#include <atomic>
 #include <functional>
 #include <memory>
+#include <mutex>
+#include <optional>
 #include <tuple>
 #include <utility>
 
 #include "common/common_types.h"
 #include "core/3ds.h"
 #include "core/frontend/framebuffer_layout.h"
+#include "fusion/screens/small_screen.h"
 
 namespace Common {
 class DynamicLibrary;
@@ -255,7 +259,8 @@ public:
      * Gets the framebuffer layout (width, height, and screen regions)
      * @note This method is thread-safe
      */
-    const Layout::FramebufferLayout& GetFramebufferLayout() const {
+    Layout::FramebufferLayout GetFramebufferLayout() const {
+        std::scoped_lock lock{layout_mutex};
         return framebuffer_layout;
     }
 
@@ -265,6 +270,44 @@ public:
      */
     void UpdateCurrentFramebufferLayout(unsigned width, unsigned height,
                                         bool is_portrait_mode = {});
+
+    // Fusion3DS: moving the small screen of the Overlay layout (see fusion/screens/small_screen.h).
+    // All positions are pixels of the window, also outside of it. Only the thread that updates the
+    // layout may call these.
+
+    /// Whether the player can move it now
+    bool CanMoveSmallScreen() const;
+    /// Whether its handles should show with the mouse there
+    bool IsNearSmallScreen(s32 x, s32 y) const;
+    void ShowSmallScreenHandles(bool shows);
+    bool ShowsSmallScreenHandles() const {
+        return shows_handles;
+    }
+    /// How many pixels of the window the handles have for each pixel of the system
+    void SetSmallScreenScale(float scale) {
+        small_screen_scale = scale;
+    }
+    /// Which handle is there. None if they do not show.
+    Fusion::SmallScreen::Grip SmallScreenGripAt(s32 x, s32 y) const;
+    /// Takes the handle that is there. Returns false if there is none.
+    bool HoldSmallScreen(s32 x, s32 y);
+    bool HoldsSmallScreen() const {
+        return drag.has_value();
+    }
+    void DragSmallScreen(s32 x, s32 y);
+    /// Returns the new place, or nothing if it was not moved. The layout keeps it only if it is in
+    /// the settings when the layout is updated the next time.
+    std::optional<Fusion::SmallScreen::Place> ReleaseSmallScreen();
+    /// It goes back to where it was.
+    void DropSmallScreen();
+    /// Beside the picture on this side, or on top of the picture where it is now
+    Fusion::SmallScreen::Place SmallScreenPlaceFor(Fusion::SmallScreen::Place::Kind kind) const;
+
+    /// Fusion3DS: whether the layout has changed since the last call, but not the size of the
+    /// window. A game that is paused draws no new picture by itself.
+    bool TakeLayoutChange() {
+        return layout_changed.exchange(false);
+    }
 
     std::unique_ptr<TextureMailbox> mailbox = nullptr;
     bool isSecondary() const {
@@ -326,9 +369,7 @@ protected:
      * Update framebuffer layout with the given parameter.
      * @note EmuWindow implementations will usually use this in window resize event handlers.
      */
-    void NotifyFramebufferLayoutChanged(const Layout::FramebufferLayout& layout) {
-        framebuffer_layout = layout;
-    }
+    void NotifyFramebufferLayoutChanged(const Layout::FramebufferLayout& layout);
 
     bool is_secondary{};
     bool strict_context_required{};
@@ -347,7 +388,32 @@ private:
 
     void CreateTouchState();
 
+    /// Fusion3DS: the small screen as it is now, with the console held normally
+    struct SmallScreen {
+        Fusion::SmallScreen::Space space;
+        Fusion::SmallScreen::Place place;
+        Common::Rectangle<u32> rect;
+        bool is_upright;
+
+        std::pair<s32, s32> ToSpace(s32 x, s32 y) const;
+    };
+    /// In a window of this size
+    SmallScreen SmallScreenIn(u32 width, u32 height) const;
+    SmallScreen CurrentSmallScreen() const {
+        return SmallScreenIn(framebuffer_layout.width, framebuffer_layout.height);
+    }
+    /// With the size that the window has
+    void UpdateLayoutAgain();
+
+    mutable std::mutex layout_mutex;              ///< Fusion3DS: the renderer reads the layout
     Layout::FramebufferLayout framebuffer_layout; ///< Current framebuffer layout
+    std::atomic<bool> layout_changed{false};
+
+    std::optional<Fusion::SmallScreen::Drag> drag;
+    std::optional<Fusion::SmallScreen::Place> held_place;
+    bool shows_handles = false;
+    bool is_portrait = false; ///< Of the last update
+    float small_screen_scale = 1.0f;
 
     WindowConfig config{};        ///< Internal configuration (changes pending for being applied in
                                   /// ProcessConfigurationChanges)

@@ -308,9 +308,33 @@ FramebufferLayout LargeFrameLayout(u32 width, u32 height, bool swapped, bool upr
     }
 }
 
+Fusion::SmallScreen::Space OverlaySpace(u32 width, u32 height, bool swapped, bool upright) {
+    if (upright) {
+        std::swap(width, height);
+    }
+    Fusion::SmallScreen::Space space{
+        .width = width,
+        .height = height,
+        .big_width = Settings::GetTopScreenWidth(),
+        .big_height = Core::kScreenTopHeight,
+        .small_width = Core::kScreenBottomWidth,
+        .small_height = Core::kScreenBottomHeight,
+        .whole_numbers = Settings::values.use_integer_scaling.GetValue(),
+    };
+    if (swapped) {
+        std::swap(space.big_width, space.small_width);
+        std::swap(space.big_height, space.small_height);
+    }
+    return space;
+}
+
+Common::Rectangle<u32> TurnedToUpright(const Common::Rectangle<u32>& rect, u32 layout_height) {
+    return {rect.top, layout_height - rect.right, rect.bottom, layout_height - rect.left};
+}
+
 FramebufferLayout OverlayLayout(u32 width, u32 height, bool swapped, bool upright,
                                 float scale_factor, Settings::SmallScreenPosition position,
-                                bool hidden) {
+                                bool hidden, const Fusion::SmallScreen::Place& place) {
     using Position = Settings::SmallScreenPosition;
     ASSERT(width > 0);
     ASSERT(height > 0);
@@ -345,13 +369,27 @@ FramebufferLayout OverlayLayout(u32 width, u32 height, bool swapped, bool uprigh
                 .TranslateY(center_y                    ? free_y / 2
                             : at_top || free_y < margin ? std::min(margin, free_y)
                                                         : free_y - margin);
+    if (!hidden && place.kind != Fusion::SmallScreen::Place::Kind::Usual) {
+        const auto screens =
+            Fusion::SmallScreen::Arrange(OverlaySpace(width, height, swapped, false), place);
+        large = screens.big;
+        small = screens.small;
+    }
     res.top_screen = swapped ? small : large;
     res.bottom_screen = swapped ? large : small;
+    if (!place.IsBeside()) {
+        (swapped ? res.top_opacity : res.bottom_opacity) = static_cast<float>(place.opacity) / 100;
+    }
     if (upright) {
         res = reverseLayout(res);
     }
     res.top_screen_covers = swapped && !hidden;
     return res;
+}
+
+Fusion::SmallScreen::Place SmallScreenPlace() {
+    return Fusion::SmallScreen::Parse(Settings::values.small_screen_place.GetValue())
+        .value_or(Fusion::SmallScreen::Place{});
 }
 
 FramebufferLayout HybridScreenLayout(u32 width, u32 height, bool swapped, bool upright) {
@@ -529,14 +567,21 @@ static FramebufferLayout LayoutOfScale(u32 res_scale, bool is_secondary, bool is
             width =
                 (swapped ? Core::kScreenBottomWidth : Settings::GetTopScreenWidth()) * res_scale;
             height = Core::kScreenTopHeight * res_scale;
+            const auto place = SmallScreenPlace();
+            const bool hidden = Settings::values.hide_overlay.GetValue();
+            if (place.IsBeside() && !hidden) {
+                auto space = OverlaySpace(width, height, swapped, false);
+                space.big_width = width;
+                space.big_height = height;
+                width = Fusion::SmallScreen::WidthBeside(space, place);
+            }
             if (Settings::values.upright_screen.GetValue()) {
                 std::swap(width, height);
             }
             layout =
                 OverlayLayout(width, height, swapped, Settings::values.upright_screen.GetValue(),
                               Settings::values.large_screen_proportion.GetValue(),
-                              Settings::values.small_screen_position.GetValue(),
-                              Settings::values.hide_overlay.GetValue());
+                              Settings::values.small_screen_position.GetValue(), hidden, place);
             break;
         }
         case Settings::LayoutOption::SingleScreen: {

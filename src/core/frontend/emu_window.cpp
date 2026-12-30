@@ -196,6 +196,7 @@ void EmuWindow::TouchMoved(unsigned framebuffer_x, unsigned framebuffer_y) {
 
 void EmuWindow::UpdateCurrentFramebufferLayout(u32 width, u32 height, bool is_portrait_mode) {
     Layout::FramebufferLayout layout;
+    is_portrait = is_portrait_mode;
     const Settings::LayoutOption layout_option = Settings::values.layout_option.GetValue();
     const Settings::StereoRenderOption stereo_option = get3DMode();
     bool render_full_stereo = (stereo_option == Settings::StereoRenderOption::SideBySideFull);
@@ -255,7 +256,8 @@ void EmuWindow::UpdateCurrentFramebufferLayout(u32 width, u32 height, bool is_po
                                            Settings::values.upright_screen.GetValue(),
                                            Settings::values.large_screen_proportion.GetValue(),
                                            Settings::values.small_screen_position.GetValue(),
-                                           Settings::values.hide_overlay.GetValue());
+                                           Settings::values.hide_overlay.GetValue(),
+                                           held_place ? *held_place : Layout::SmallScreenPlace());
             break;
         case Settings::LayoutOption::HybridScreen:
             layout =
@@ -297,7 +299,161 @@ void EmuWindow::UpdateCurrentFramebufferLayout(u32 width, u32 height, bool is_po
         layout = Layout::GetCardboardSettings(layout);
     }
     layout.render_3d_mode = stereo_option;
+    if (shows_handles && CanMoveSmallScreen()) {
+        const SmallScreen now = SmallScreenIn(layout.width, layout.height);
+        const auto marks = Fusion::SmallScreen::MarksOf(
+            now.space, now.place, now.rect, drag ? drag->Side() : std::nullopt, small_screen_scale);
+        for (const auto& mark : marks) {
+            layout.marks.Add(now.is_upright ? Layout::TurnedToUpright(mark.rect, layout.height)
+                                            : mark.rect,
+                             mark.color);
+        }
+    }
     NotifyFramebufferLayoutChanged(layout);
+}
+
+void EmuWindow::NotifyFramebufferLayoutChanged(const Layout::FramebufferLayout& layout) {
+    const auto parts = [](const Layout::FramebufferLayout& of) {
+        return std::tie(of.top_screen_enabled, of.bottom_screen_enabled, of.top_screen,
+                        of.bottom_screen, of.is_rotated, of.additional_screen_enabled,
+                        of.additional_screen, of.top_opacity, of.bottom_opacity, of.marks);
+    };
+    std::scoped_lock lock{layout_mutex};
+    if (framebuffer_layout.width == layout.width && framebuffer_layout.height == layout.height &&
+        parts(framebuffer_layout) != parts(layout)) {
+        layout_changed = true;
+    }
+    framebuffer_layout = layout;
+}
+
+void EmuWindow::UpdateLayoutAgain() {
+    UpdateCurrentFramebufferLayout(framebuffer_layout.width, framebuffer_layout.height,
+                                   is_portrait);
+}
+
+bool EmuWindow::CanMoveSmallScreen() const {
+    if (is_secondary || is_portrait ||
+        Settings::values.layout_option.GetValue() != Settings::LayoutOption::Overlay ||
+        Settings::values.hide_overlay.GetValue() ||
+        Settings::GetWorkingGraphicsAPI() == Settings::GraphicsAPI::Software) {
+        return false;
+    }
+    // These show every screen twice
+    const auto mode = get3DMode();
+    return mode != Settings::StereoRenderOption::SideBySide &&
+           mode != Settings::StereoRenderOption::SideBySideFull &&
+           mode != Settings::StereoRenderOption::CardboardVR;
+}
+
+std::pair<s32, s32> EmuWindow::SmallScreen::ToSpace(s32 x, s32 y) const {
+    return is_upright ? std::pair{static_cast<s32>(space.width) - 1 - y, x} : std::pair{x, y};
+}
+
+EmuWindow::SmallScreen EmuWindow::SmallScreenIn(u32 width, u32 height) const {
+    const bool is_swapped = Settings::values.swap_screen.GetValue();
+    const bool is_upright = Settings::values.upright_screen.GetValue();
+    SmallScreen now{
+        .space = Layout::OverlaySpace(width, height, is_swapped, is_upright),
+        .place = held_place ? *held_place : Layout::SmallScreenPlace(),
+        .rect = {},
+        .is_upright = is_upright,
+    };
+    const auto layout =
+        Layout::OverlayLayout(now.space.width, now.space.height, is_swapped, false,
+                              Settings::values.large_screen_proportion.GetValue(),
+                              Settings::values.small_screen_position.GetValue(), false, now.place);
+    now.rect = is_swapped ? layout.top_screen : layout.bottom_screen;
+    return now;
+}
+
+bool EmuWindow::IsNearSmallScreen(s32 x, s32 y) const {
+    if (!CanMoveSmallScreen()) {
+        return false;
+    }
+    const SmallScreen now = CurrentSmallScreen();
+    const auto handles =
+        Fusion::SmallScreen::HandlesOf(now.space, now.place, now.rect, small_screen_scale);
+    const auto [at_x, at_y] = now.ToSpace(x, y);
+    return Fusion::SmallScreen::IsNear(handles, now.rect, at_x, at_y, small_screen_scale,
+                                       !Settings::values.swap_screen.GetValue(), shows_handles);
+}
+
+void EmuWindow::ShowSmallScreenHandles(bool shows) {
+    if (shows_handles != shows) {
+        shows_handles = shows;
+        UpdateLayoutAgain();
+    }
+}
+
+Fusion::SmallScreen::Grip EmuWindow::SmallScreenGripAt(s32 x, s32 y) const {
+    if (!shows_handles || !CanMoveSmallScreen()) {
+        return Fusion::SmallScreen::Grip::None;
+    }
+    const SmallScreen now = CurrentSmallScreen();
+    const auto [at_x, at_y] = now.ToSpace(x, y);
+    return Fusion::SmallScreen::HandlesOf(now.space, now.place, now.rect, small_screen_scale)
+        .At(at_x, at_y, small_screen_scale);
+}
+
+bool EmuWindow::HoldSmallScreen(s32 x, s32 y) {
+    const auto grip = SmallScreenGripAt(x, y);
+    if (grip == Fusion::SmallScreen::Grip::None) {
+        return false;
+    }
+    const SmallScreen now = CurrentSmallScreen();
+    const auto [at_x, at_y] = now.ToSpace(x, y);
+    drag.emplace(now.space, now.place, now.rect, grip, at_x, at_y, small_screen_scale);
+    return true;
+}
+
+void EmuWindow::DragSmallScreen(s32 x, s32 y) {
+    if (!drag) {
+        return;
+    }
+    if (!CanMoveSmallScreen()) { // A key can change the layout meanwhile
+        DropSmallScreen();
+        return;
+    }
+    const auto [at_x, at_y] = CurrentSmallScreen().ToSpace(x, y);
+    const auto place = drag->To(at_x, at_y);
+    if (drag->HasMoved()) {
+        held_place = place;
+        UpdateLayoutAgain();
+    }
+}
+
+std::optional<Fusion::SmallScreen::Place> EmuWindow::ReleaseSmallScreen() {
+    std::optional<Fusion::SmallScreen::Place> place;
+    if (drag && drag->HasMoved()) {
+        place = drag->End();
+    }
+    drag.reset();
+    held_place.reset();
+    return place;
+}
+
+void EmuWindow::DropSmallScreen() {
+    if (drag) {
+        drag.reset();
+        held_place.reset();
+        UpdateLayoutAgain();
+    }
+}
+
+Fusion::SmallScreen::Place EmuWindow::SmallScreenPlaceFor(
+    Fusion::SmallScreen::Place::Kind kind) const {
+    using Kind = Fusion::SmallScreen::Place::Kind;
+    const SmallScreen now = CurrentSmallScreen();
+    Fusion::SmallScreen::Place place;
+    if (kind == now.place.kind) {
+        place = now.place;
+    } else if (kind == Kind::Free) {
+        place = Fusion::SmallScreen::PlaceOf(now.space, now.rect);
+    } else if (kind != Kind::Usual) {
+        place = Fusion::SmallScreen::Beside(now.space, kind);
+    }
+    place.opacity = now.place.opacity;
+    return place;
 }
 
 void EmuWindow::UpdateMinimumWindowSize(std::pair<unsigned, unsigned> min_size) {

@@ -1113,8 +1113,38 @@ void RendererVulkan::DrawScreens(Frame* frame, const Layout::FramebufferLayout& 
     }
 
     DrawCursor(layout);
+    DrawMarks(layout);
 
     scheduler.Record([](vk::CommandBuffer cmdbuf) { cmdbuf.endRenderPass(); });
+}
+
+// Fusion3DS: plain rectangles over the screens
+void RendererVulkan::DrawMarks(const Layout::FramebufferLayout& layout) {
+    if (layout.marks.count == 0) {
+        return;
+    }
+    scheduler.Record([marks = layout.marks](vk::CommandBuffer cmdbuf) {
+        for (const auto& [rect, color] : marks) {
+            const auto part = [color](u32 shift) {
+                return static_cast<float>((color >> shift) & 0xFF) / 255.0f;
+            };
+            const vk::ClearAttachment clear{
+                .aspectMask = vk::ImageAspectFlagBits::eColor,
+                .colorAttachment = 0,
+                .clearValue = {.color = {.float32 = std::array{part(16), part(8), part(0), 1.0f}}},
+            };
+            const vk::ClearRect where{
+                .rect =
+                    {
+                        .offset = {static_cast<s32>(rect.left), static_cast<s32>(rect.top)},
+                        .extent = {rect.GetWidth(), rect.GetHeight()},
+                    },
+                .baseArrayLayer = 0,
+                .layerCount = 1,
+            };
+            cmdbuf.clearAttachments(clear, where);
+        }
+    });
 }
 
 void RendererVulkan::DrawCursor(const Layout::FramebufferLayout& layout) {
@@ -1194,6 +1224,7 @@ void RendererVulkan::SwapBuffers() {
 #endif
 
     look_changed = look_drawer.Update(main_present_window.Renderpass(), present_vertex_shader);
+    look_changed |= render_window.TakeLayoutChange();
     const Layout::FramebufferLayout& layout = render_window.GetFramebufferLayout();
     PrepareRendertarget();
     RenderScreenshot();
@@ -1230,8 +1261,12 @@ void RendererVulkan::SwapBuffers() {
 
 bool RendererVulkan::Redraw() {
     // Before the first refresh there is nothing to show.
-    if (current_frame == 0 ||
-        !look_drawer.Update(main_present_window.Renderpass(), present_vertex_shader)) {
+    if (current_frame == 0) {
+        return false;
+    }
+    const bool layout_changed = render_window.TakeLayoutChange();
+    if (!look_drawer.Update(main_present_window.Renderpass(), present_vertex_shader) &&
+        !layout_changed) {
         return false;
     }
     // "Skip duplicate frames" must neither hold this one back nor take it for the game's next one.

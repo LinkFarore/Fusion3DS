@@ -37,6 +37,7 @@
 #include "fusion/news/entries.h"
 #include "fusion/presets/presets.h"
 #include "fusion/presets/slow_game.h"
+#include "fusion/screens/small_screen.h"
 #include "video_core/rasterizer_interface.h"
 
 // Needs to be included at the end due to https://bugreports.qt.io/browse/QTBUG-73263
@@ -332,6 +333,8 @@ private slots:
     void OnScreenLook();
     void OnNextScreenLook();
     void OnSunShadows();
+    void OnSmallScreenMoved(const Fusion::SmallScreen::Place& place);
+    void OnSmallScreenMenu(const QPoint& position);
     void OnMenuLoadFile();
     void OnMenuSetUpSystemFiles();
     void OnMenuBringOver();
@@ -437,6 +440,9 @@ private:
     /// Like game_config_name, but for the program that runs now. The one that the player has
     /// started can have started another one.
     std::string RunningConfigName() const;
+    /// Puts the small screen of the Overlay layout there, in this game or in all of them, and
+    /// writes it into the settings.
+    void KeepSmallScreenPlace(const Fusion::SmallScreen::Place& place, bool only_this_game);
     /// Shows something that has to be over before a game starts, and then starts the game that was
     /// chosen meanwhile.
     void HoldGames(const std::function<void()>& show);

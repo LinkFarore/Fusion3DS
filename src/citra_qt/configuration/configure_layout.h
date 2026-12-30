@@ -41,4 +41,8 @@ private:
     ConfigurationShared::CheckState swap_screen;
     ConfigurationShared::CheckState upright_screen;
     QColor bg_color;
+    /// Fusion3DS: as the page showed them at first. Whoever changes them wants to see it, so the
+    /// small screen leaves the place it was dragged to.
+    int first_position = 0;
+    double first_proportion = 0;
 };

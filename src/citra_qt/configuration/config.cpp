@@ -628,6 +628,7 @@ void QtConfig::ReadLayoutValues() {
     ReadGlobalSetting(Settings::values.large_screen_proportion);
     ReadGlobalSetting(Settings::values.screen_gap);
     ReadGlobalSetting(Settings::values.small_screen_position);
+    ReadGlobalSetting(Settings::values.small_screen_place);
     ReadGlobalSetting(Settings::values.layouts_to_cycle);
     if (global) {
         ReadBasicSetting(Settings::values.mono_render_option);
@@ -1285,6 +1286,7 @@ void QtConfig::SaveLayoutValues() {
     WriteGlobalSetting(Settings::values.large_screen_proportion);
     WriteGlobalSetting(Settings::values.screen_gap);
     WriteGlobalSetting(Settings::values.small_screen_position);
+    WriteGlobalSetting(Settings::values.small_screen_place);
     WriteGlobalSetting(Settings::values.layouts_to_cycle);
     if (global) {
         WriteBasicSetting(Settings::values.mono_render_option);
@@ -1679,6 +1681,20 @@ bool QtConfig::SaveScreenLookOfGame(const std::string& config_name) {
     QtConfig config{ConfigType::PerGameConfig};
     config.OpenFile(config_name);
     return config.SaveScreenLook();
+}
+
+bool QtConfig::SaveSmallScreenPlace() {
+    qt_config->beginGroup(QStringLiteral("Layout"));
+    WriteGlobalSetting(Settings::values.small_screen_place);
+    qt_config->endGroup();
+    qt_config->sync();
+    return qt_config->status() == QSettings::NoError;
+}
+
+bool QtConfig::SaveSmallScreenPlaceOfGame(const std::string& config_name) {
+    QtConfig config{ConfigType::PerGameConfig};
+    config.OpenFile(config_name);
+    return config.SaveSmallScreenPlace();
 }
 
 bool QtConfig::SaveEffectsOfGame(const std::string& config_name) {

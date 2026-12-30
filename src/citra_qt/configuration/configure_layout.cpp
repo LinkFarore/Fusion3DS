@@ -9,6 +9,7 @@
 #include "citra_qt/configuration/configure_layout_cycle.h"
 #include "citra_qt/popups.h"
 #include "common/settings.h"
+#include "core/frontend/framebuffer_layout.h"
 #include "ui_configure_layout.h"
 #ifdef ENABLE_OPENGL
 #include "video_core/renderer_opengl/post_processing_opengl.h"
@@ -147,6 +148,8 @@ void ConfigureLayout::SetConfiguration() {
     ui->large_screen_proportion->setValue(Settings::values.large_screen_proportion.GetValue());
     ui->small_screen_position_combobox->setCurrentIndex(
         static_cast<int>(Settings::values.small_screen_position.GetValue()));
+    first_position = ui->small_screen_position_combobox->currentIndex();
+    first_proportion = ui->large_screen_proportion->value();
     ui->custom_top_x->setValue(Settings::values.custom_top_x.GetValue());
     ui->custom_top_y->setValue(Settings::values.custom_top_y.GetValue());
     ui->custom_top_width->setValue(Settings::values.custom_top_width.GetValue());
@@ -186,6 +189,14 @@ void ConfigureLayout::ApplyConfiguration() {
     Settings::values.screen_gap = ui->screen_gap->value();
     Settings::values.small_screen_position = static_cast<Settings::SmallScreenPosition>(
         ui->small_screen_position_combobox->currentIndex());
+    if (first_position != ui->small_screen_position_combobox->currentIndex() ||
+        first_proportion != ui->large_screen_proportion->value()) {
+        auto place = Layout::SmallScreenPlace();
+        place.kind = Fusion::SmallScreen::Place::Kind::Usual;
+        Settings::values.small_screen_place = Fusion::SmallScreen::ToText(place);
+        first_position = ui->small_screen_position_combobox->currentIndex();
+        first_proportion = ui->large_screen_proportion->value();
+    }
     Settings::values.custom_top_x = ui->custom_top_x->value();
     Settings::values.custom_top_y = ui->custom_top_y->value();
     Settings::values.custom_top_width = ui->custom_top_width->value();
