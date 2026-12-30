@@ -507,11 +507,14 @@ like a motion blur.
 
 It draws the scene three to five times for each picture of the game, so it needs a computer that has the
 time. In 0.2.0 it went on with that when a game was far too slow already. Now it looks at each 60 refreshes:
-after three times in a row that were more than 5% too long it rests, the recording too, and tries again after
-half a minute, then after one, two and four. A single long refresh or a pause does not count. With the test scene on a software renderer the speed was 42%
-with it, and 81 to 99% once it rested. A game that shows a picture on each refresh has no use for it, and is
-only looked at now and then, so pictures between can begin up to two seconds late when a game changes from 60
-pictures to 30. Not tried yet: a phone.
+after three times in a row that were more than 5% too long it rests, the recording too, and tries again
+after half a minute, then after one, two and four. A single long refresh or a pause does not count. With the
+test scene on a software renderer the speed was 42% with it, and 81 to 99% once it rested. A game that shows
+a picture on each refresh has no use for it, and is only looked at now and then, so pictures between can
+begin up to two seconds late when a game changes from 60 pictures to 30. In BlueStacks, Ocarina of Time 3D
+had 60 new pictures a second for two and a half minutes at full speed, and it did not rest. With OpenGL,
+where BlueStacks is far too slow, it rested. The rests are counted in refreshes, so at 5% speed it takes a
+minute until the first one. Not tried yet: a phone.
 
 ## Widescreen
 
@@ -841,7 +844,7 @@ did the same in the desktop app with Vulkan, OpenGL and the Software renderer, a
   written in place of the old one.
 - Known limit: homebrew without a title ID, such as most `.3dsx` files, can save states on the desktop, but the
   menu does not offer them for loading.
-- Not tried on a phone: the Android app has the same guard around the picture during a load. It compiles.
+- The Android app has the same guard around the picture during a load. Tried in BlueStacks, not on a phone.
 
 ## Texture packs
 
@@ -1155,7 +1158,8 @@ refreshes, three times each way:
 Once everything is built, it costs no speed that could be measured (Mario Kart 7, Xenoblade Chronicles 3D and Ocarina
 of Time 3D at 1x, 10x and 4x with Enhanced, without a limit). `tests "[.exact]"` finds no difference on the RTX
 4070 Ti and on the UHD 770 of the same PC, and every vertex shader that was collected from games there (250 cases)
-gets positions that are the same. Not tried on a phone or a Mac.
+gets positions that are the same. In BlueStacks on that PC the check took 0.6 s and found no difference that
+counts, and Mario Kart 7 and Ocarina of Time 3D ran with it. Not tried on a phone or a Mac.
 
 With Mesa's software Vulkan and with SwiftShader:
 
@@ -1486,6 +1490,9 @@ compared with Azahar's for that. Nothing was found that costs much while all eff
 - While a game was recompiled, up to one compiler for each core but one ran beside a game that was played.
   Now one runs while a game can be seen, and the others go on afterwards. All of it has the lowest priority
   (nice 19 and not 10, also on Linux and Mac), and the app says at the start of a game that it can be slower.
+  In BlueStacks with four cores: Xenoblade was recompiled while Mario Kart 7 ran at 100 %, with 3.50 ms for each
+  refresh and 3.4 without a recompile. One compiler a few seconds after the game began, also when the device was
+  turned, and three again 4 seconds after the player left.
 - After 3D had been turned on and off again, the depth stayed, and games went on drawing the top screen for
   each eye. That took 1.85 times as long in the test scene. It was never in a release.
 - Share Log ended the app if one of the files could not be copied.
@@ -1576,7 +1583,9 @@ game. The app's own thread must not wait for long, as the whole app stands still
 | The game ends by itself, or with an error | Closes the page or shows the error, at the latest when the page is in front again | Shuts the console down first |
 
 `src/tests/core/savestate.cpp` and `src/tests/fusion/game_runs.cpp` run the thread's loop and the numbers.
-The rest is only read and compiled, not tried on a phone or in BlueStacks yet.
+The rest was tried in BlueStacks with Vulkan: 20 quick changes from one game to another, 12 closed games, 10 turns, 5 more
+while a state loaded, "Don't keep activities", games opened from outside while another one ran or loaded, and saving
+before Close Game. No crash, and no "isn't responding". Not tried on a phone.
 
 - What was wrong in 0.2.0: a save state asked for in a pause was written when the game went on, and never
   if it was closed instead. Close Game right after Save State could lose it. After "Don't keep activities"
