@@ -742,7 +742,8 @@ void JitShader::Compile_CMP(Instruction instr) {
     Compile_SwizzleSrc(instr, 1, instr.common.src1, SRC1);
     Compile_SwizzleSrc(instr, 2, instr.common.src2, SRC2);
 
-    static constexpr Cond cmp[] = {Cond::EQ, Cond::NE, Cond::LT, Cond::LE, Cond::GT, Cond::GE};
+    // MI and LS instead of LT and LE, which are also true if a number is undefined
+    static constexpr Cond cmp[] = {Cond::EQ, Cond::NE, Cond::MI, Cond::LS, Cond::GT, Cond::GE};
 
     // Compare X-component
     FCMP(SRC1.toS(), SRC2.toS());

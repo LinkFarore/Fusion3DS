@@ -6,6 +6,7 @@
 #if CITRA_ARCH(x86_64) || CITRA_ARCH(arm64)
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <memory>
 #include <span>
@@ -401,6 +402,57 @@ SHADER_TEST_CASE("SLT", "[video_core][shader]") {
     REQUIRE(shader.Run({-INFINITY, +INFINITY}).x == 1.0f);
     REQUIRE(shader.Run({+1.0f, -1.0f}).x == 0.0f);
     REQUIRE(shader.Run({-1.0f, +1.0f}).x == 1.0f);
+}
+
+SHADER_TEST_CASE("CMP", "[video_core][shader]") {
+    using Compare = nihstro::Instruction::Common::CompareOpType;
+    const auto kind = GENERATE(Compare::Equal, Compare::NotEqual, Compare::LessThan,
+                               Compare::LessEqual, Compare::GreaterThan, Compare::GreaterEqual);
+
+    nihstro::Instruction compare{};
+    compare.opcode = nihstro::OpCode::Id::CMP;
+    compare.common.src1 = SourceRegister::MakeInput(0);
+    compare.common.src2 = SourceRegister::MakeInput(1);
+    compare.common.compare_op.x = kind;
+    compare.common.compare_op.y = kind;
+    // The pattern of the first instruction, which takes all parts as they are
+    auto shader_setup = CompileShaderSetup({
+        {OpCode::Id::ADD, DestRegister::MakeOutput(0), SourceRegister::MakeInput(0),
+         SourceRegister::MakeInput(1)},
+        {OpCode::Id::END},
+    });
+    shader_setup->UpdateProgramCode(0, compare.hex);
+    auto shader = TestType(std::move(shader_setup));
+
+    // Only "not equal" is true if a number is undefined.
+    const auto expected = [kind](float a, float b) {
+        switch (kind) {
+        case Compare::Equal:
+            return a == b;
+        case Compare::NotEqual:
+            return a != b;
+        case Compare::LessThan:
+            return a < b;
+        case Compare::LessEqual:
+            return a <= b;
+        case Compare::GreaterThan:
+            return a > b;
+        default:
+            return a >= b;
+        }
+    };
+    constexpr std::array Numbers = {-INFINITY, -1.0f, -0.0f, 0.0f, 1.0f, INFINITY, NAN};
+    for (const float a : Numbers) {
+        for (const float b : Numbers) {
+            CAPTURE(static_cast<int>(kind), a, b);
+            const std::array inputs = {Common::Vec4f(a, b, 0.0f, 0.0f),
+                                       Common::Vec4f(b, a, 0.0f, 0.0f)};
+            Pica::ShaderUnit shader_unit;
+            shader.RunShader(shader_unit, inputs);
+            CHECK(shader_unit.conditional_code[0] == expected(a, b));
+            CHECK(shader_unit.conditional_code[1] == expected(b, a));
+        }
+    }
 }
 
 SHADER_TEST_CASE("FLR", "[video_core][shader]") {
