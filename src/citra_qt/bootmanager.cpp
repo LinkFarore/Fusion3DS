@@ -601,11 +601,16 @@ void GRenderWindow::closeEvent(QCloseEvent* event) {
 }
 
 void GRenderWindow::keyPressEvent(QKeyEvent* event) {
-    InputCommon::GetKeyboard()->PressKey(event->key());
+    // Closing the window takes the keyboard and the motion away, but more events can still come
+    if (auto* keyboard = InputCommon::GetKeyboard(); keyboard) {
+        keyboard->PressKey(event->key());
+    }
 }
 
 void GRenderWindow::keyReleaseEvent(QKeyEvent* event) {
-    InputCommon::GetKeyboard()->ReleaseKey(event->key());
+    if (auto* keyboard = InputCommon::GetKeyboard(); keyboard) {
+        keyboard->ReleaseKey(event->key());
+    }
 }
 
 void GRenderWindow::mousePressEvent(QMouseEvent* event) {
@@ -614,13 +619,14 @@ void GRenderWindow::mousePressEvent(QMouseEvent* event) {
     }
 
     auto pos = event->pos();
+    auto* motion_emu = InputCommon::GetMotionEmu();
     if (event->button() == Qt::LeftButton) {
         const auto [x, y] = ScaleTouch(pos);
         this->TouchPressed(x, y);
-    } else if (event->button() == Qt::RightButton) {
-        InputCommon::GetMotionEmu()->BeginTilt(pos.x(), pos.y());
-    } else if (event->button() == Qt::MiddleButton) {
-        InputCommon::GetMotionEmu()->BeginLook(pos.x(), pos.y());
+    } else if (event->button() == Qt::RightButton && motion_emu) {
+        motion_emu->BeginTilt(pos.x(), pos.y());
+    } else if (event->button() == Qt::MiddleButton && motion_emu) {
+        motion_emu->BeginLook(pos.x(), pos.y());
     }
     emit MouseActivity();
 }
@@ -633,8 +639,10 @@ void GRenderWindow::mouseMoveEvent(QMouseEvent* event) {
     auto pos = event->pos();
     const auto [x, y] = ScaleTouch(pos);
     this->TouchMoved(x, y);
-    InputCommon::GetMotionEmu()->Tilt(pos.x(), pos.y());
-    InputCommon::GetMotionEmu()->Look(pos.x(), pos.y());
+    if (auto* motion_emu = InputCommon::GetMotionEmu(); motion_emu) {
+        motion_emu->Tilt(pos.x(), pos.y());
+        motion_emu->Look(pos.x(), pos.y());
+    }
     emit MouseActivity();
 }
 
@@ -643,12 +651,13 @@ void GRenderWindow::mouseReleaseEvent(QMouseEvent* event) {
         return; // touch input is handled in TouchEndEvent
     }
 
+    auto* motion_emu = InputCommon::GetMotionEmu();
     if (event->button() == Qt::LeftButton)
         this->TouchReleased();
-    else if (event->button() == Qt::RightButton)
-        InputCommon::GetMotionEmu()->EndTilt();
-    else if (event->button() == Qt::MiddleButton)
-        InputCommon::GetMotionEmu()->EndLook();
+    else if (event->button() == Qt::RightButton && motion_emu)
+        motion_emu->EndTilt();
+    else if (event->button() == Qt::MiddleButton && motion_emu)
+        motion_emu->EndLook();
     emit MouseActivity();
 }
 
