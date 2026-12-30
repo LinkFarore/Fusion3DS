@@ -583,6 +583,8 @@ if (NOT CMAKE_CXX_COMPILER_ID STREQUAL "MSVC")
         # Fusion3DS: the hybrid CPU
         ../fusion/cpu/arm_recomp.cpp
         ../fusion/cpu/arm_recomp.h
+        ../fusion/cpu/change_over.cpp
+        ../fusion/cpu/change_over.h
         ../fusion/cpu/host_float.h
         ../fusion/cpu/interpreted_share.h
         ../fusion/cpu/recomp_abi.h

@@ -26,6 +26,7 @@
 #ifdef HAVE_FASTINTERP
 #include "core/arm/fastinterp/fastinterp.h"
 #include "fusion/cpu/arm_recomp.h"
+#include "fusion/cpu/change_over.h"
 #include "fusion/cpu/recomp_store.h"
 #endif
 #include "core/cheats/cheats.h"
@@ -248,6 +249,8 @@ System::ResultStatus System::RunLoop(bool tight_loop) {
         status_details = "The game is still reading or writing files. Try again in a moment.";
         return ResultStatus::ErrorSavestate;
     }
+
+    ChangeOverIfReady();
 
     // All cores should have executed the same amount of ticks. If this is not the case an event was
     // scheduled with a cycles_into_future smaller then the current downcount.
@@ -866,6 +869,10 @@ void System::Shutdown(bool is_deserializing) {
         video_dumper->StopDumping();
     }
 
+    // The next start looks for the library itself
+    change_over.reset();
+    has_new_recompiled_code = false;
+
     gpu.reset();
     if (!is_deserializing) {
         lle_modules.clear();
@@ -1001,6 +1008,43 @@ void System::InsertCartridge(const std::string& path) {
 
 void System::EjectCartridge() {
     inserted_cartridge.clear();
+}
+
+void System::UseNewRecompiledCode() {
+    has_new_recompiled_code = true;
+}
+
+void System::ChangeOverIfReady() {
+#ifdef HAVE_FASTINTERP
+    if (has_new_recompiled_code.exchange(false)) {
+        bool is_debugged = false;
+#ifdef ENABLE_GDBSTUB
+        is_debugged = GDBStub::IsServerEnabled();
+#endif
+        // A game that has recompiled code already keeps it until its next start. A movie needs the
+        // same clock from its beginning to its end.
+        if (Fusion::Recomp::IsRunning(*this) || Fusion::Recomp::HasJitTakenOver(*this) ||
+            movie.GetPlayMode() != Movie::PlayMode::None || is_debugged) {
+            LOG_INFO(Core_ARM11, "The new recompiled code is used from the next start on");
+        } else {
+            u64 program_id{};
+            app_loader->ReadProgramId(program_id);
+            change_over = std::make_unique<Fusion::Recomp::ChangeOver>(program_id, m_filepath);
+        }
+    }
+    const auto fits = change_over ? change_over->TakeResult() : std::nullopt;
+    if (!fits || !*fits) {
+        return;
+    }
+    // The old ones are needed until the kernel has the new ones
+    const auto old_cores =
+        std::exchange(cpu_cores, Fusion::Recomp::MakeSuccessors(cpu_cores, *this, *memory,
+                                                                exclusive_monitor.get()));
+    kernel->SetCPUs(cpu_cores);
+    running_core = cpu_cores[running_core->GetID()].get();
+    kernel->SetRunningCPU(running_core);
+    LOG_INFO(Core_ARM11, "The game changed over to its recompiled code");
+#endif
 }
 
 bool System::IsInitialSetup() {
