@@ -21,6 +21,7 @@
 #include <QSaveFile>
 #include <QStackedWidget>
 #include <QStandardPaths>
+#include <QTextDocument>
 #include <QTimer>
 #include <QVBoxLayout>
 #include <fmt/format.h>
@@ -503,12 +504,13 @@ void GMainWindow::OnGameProfileFile(const QString& profile) {
     }
     // Without its game nothing can be done with it
     const QString title = QString::fromStdString(found.profile.title);
-    Popups::Information(this, tr("Game Profile"),
-                        found.problem == Problem::NoProfile
-                            ? tr("There is no game profile in it, or a part is missing.")
-                        : title.isEmpty()
-                            ? tr("The game of this profile is not in your list.")
-                            : tr("This profile is for %1, which is not in your list.").arg(title));
+    const QString text = found.problem == Problem::NoProfile
+                             ? tr("There is no game profile in it, or a part is missing.")
+                         : title.isEmpty()
+                             ? tr("The game of this profile is not in your list.")
+                             : tr("This profile is for %1, which is not in your list.").arg(title);
+    // The title is from somebody else, and a tag in it could load a picture from a server
+    Popups::Information(this, tr("Game Profile"), Qt::convertFromPlainText(text));
 }
 
 void GMainWindow::OnGameProfile(const QString& file, const QString& profile) {
