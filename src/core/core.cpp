@@ -1041,7 +1041,12 @@ void System::ChangeOverIfReady() {
         }
     }
     const auto fits = change_over ? change_over->TakeResult() : std::nullopt;
-    if (!fits || !*fits) {
+    if (!fits) {
+        return;
+    }
+    if (!*fits) {
+        // To make it again would bring the same
+        Fusion::Recomp::LeaveToPlayer(title_id);
         return;
     }
     // The window may just be asking what runs the game

@@ -571,6 +571,7 @@ GMainWindow::GMainWindow(Core::System& system_)
     physical_devices = QtConcurrent::run(GetVulkanPhysicalDevices);
 #endif
 
+    starts_with_game = !game_path.isEmpty();
     if (holds_games || game_path.isEmpty()) {
         // Until Begin(). A game waits for it, because its save can come over. On a Mac, the game to
         // start with is named only later (OnFileOpen).
@@ -688,6 +689,15 @@ void GMainWindow::InitializeWidgets() {
     connect(graphics_api_button, &QPushButton::clicked, this, [this] { UpdateAPIIndicator(true); });
 
     statusBar()->insertPermanentWidget(0, graphics_api_button);
+
+    recompile_button = new QPushButton();
+    recompile_button->setObjectName(QStringLiteral("GraphicsAPIStatusBarButton"));
+    recompile_button->setFocusPolicy(Qt::NoFocus);
+    recompile_button->setToolTip(tr("A game is being recompiled. Click to see more, or to stop."));
+    recompile_button->setVisible(false);
+    connect(recompile_button, &QPushButton::clicked, this,
+            [this] { Popups::Show(recompile_dialog); });
+    statusBar()->insertPermanentWidget(1, recompile_button);
 
     volume_popup = new QWidget(this);
     volume_popup->setWindowFlags(Qt::FramelessWindowHint | Qt::NoDropShadowWindowHint | Qt::Popup);
@@ -1822,6 +1832,9 @@ void GMainWindow::BootGame(const QString& filename) {
         LOG_INFO(Frontend, "Loading per application config file for title {}", config_file_name);
         QtConfig per_game_config(config_file_name, QtConfig::ConfigType::PerGameConfig);
         game_config_name = config_file_name;
+        if (!is_artic) {
+            AskAboutRecompiling(title_id);
+        }
     }
 
     // Artic Server cannot accept a client multiple times, so multiple loaders are not
@@ -1942,6 +1955,10 @@ void GMainWindow::BootGame(const QString& filename) {
 
     slow_game = Fusion::Presets::SlowGame{};
     emulation_running = true;
+    if (recompile_dialog) {
+        recompile_dialog->SetGameRunning(true);
+    }
+    RecompileNewGame();
     Popups::SetGameRunning(true);
     game_list->SetHomeRunning(true);
     UpdateHomeChrome();
@@ -2064,6 +2081,9 @@ void GMainWindow::ShutdownGame() {
     notification_led->setColor(QColor(0, 0, 0));
 
     emulation_running = false;
+    if (recompile_dialog) {
+        recompile_dialog->SetGameRunning(false);
+    }
     // Not every end of a game goes through OnStopGame, and the next one starts at normal speed
     filter->ReleaseHeldHotkeys();
     SetTurboEnabled(false);
@@ -2683,12 +2703,7 @@ void GMainWindow::OnGameListDumpRomFS(QString game_path, u64 program_id) {
 
 void GMainWindow::OnGameListRecompile(const QString& game_path, const QString& name,
                                       u64 program_id) {
-    if (!recompile_dialog) {
-        recompile_dialog = new RecompileDialog(this);
-        connect(recompile_dialog, &RecompileDialog::Recompiled, game_list,
-                &GameList::RefreshHomeScreen);
-    }
-    recompile_dialog->Start(game_path, name, program_id);
+    GetRecompileDialog().Start(game_path, name, program_id);
 }
 
 void GMainWindow::OnGameListDeleteRecompiled(const QString& name, u64 program_id) {

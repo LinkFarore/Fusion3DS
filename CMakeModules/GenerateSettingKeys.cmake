@@ -169,6 +169,7 @@ foreach(KEY IN ITEMS
     "network_token"
     "check_for_update_on_start"
     "update_check_channel"
+    "recompile_new_games"
 )
     set(SETTING_KEY_LIST "${SETTING_KEY_LIST}\n\"${KEY}\",")
     set(SETTING_KEY_DEFINITIONS "${SETTING_KEY_DEFINITIONS}\nDEFINE_KEY(${KEY})")

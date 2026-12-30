@@ -62,6 +62,13 @@ enum class GameListText : s32 {
     ListEnd,       ///< Keep this at the end of the enum.
 };
 
+/// Whether a game is recompiled when it is played for the first time
+enum class RecompileNewGames : u32 {
+    Ask, ///< With the next new game
+    Yes,
+    No,
+};
+
 class UpdateCheckChannels {
 public:
     static constexpr int STABLE = 0;
@@ -98,6 +105,8 @@ struct Values {
     /// choice of Enhanced turns it on. Original turns it off, and so does whoever keeps the effects
     /// when asked. So nobody is asked who chose effects without Enhanced.
     Settings::Setting<bool> watch_speed{false, Settings::Keys::watch_speed};
+    Settings::Setting<RecompileNewGames> recompile_new_games{RecompileNewGames::Ask,
+                                                             Settings::Keys::recompile_new_games};
     Settings::Setting<bool> pause_when_in_background{false, Settings::Keys::pauseWhenInBackground};
     Settings::Setting<bool> mute_when_in_background{false, Settings::Keys::muteWhenInBackground};
     Settings::Setting<bool> hide_mouse{false, Settings::Keys::hideInactiveMouse};

@@ -174,6 +174,8 @@ public:
     GameList* game_list = nullptr;
     std::unique_ptr<PlayTime::PlayTimeManager> play_time_manager;
     RecompileDialog* recompile_dialog = nullptr;
+    QPushButton* recompile_button = nullptr;          ///< In the status bar while one works
+    bool starts_with_game = false;                    ///< The program was started with a game
     QPointer<ScreenLooks::Window> screen_look_window; ///< Only while a game runs
     QPointer<SunWindow::Window> sun_window;           ///< The same
 #ifdef ENABLE_DISCORD_RPC
@@ -450,6 +452,11 @@ private:
     void StartHeldGame();
     /// Whether something waits for the player, or is going to. Then nothing else may open.
     bool IsAsking() const;
+    RecompileDialog& GetRecompileDialog();
+    /// Once, before the first game that could be recompiled while it is played
+    void AskAboutRecompiling(u64 title_id);
+    /// Recompiles the game that has just started, if the player wants that and it is a new one.
+    void RecompileNewGame();
     /// What opens by itself when the program starts without a game
     void ShowStartPages();
     /// Tells that a folder for saves is not there, if it is so.

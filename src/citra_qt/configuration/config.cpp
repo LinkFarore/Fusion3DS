@@ -971,6 +971,7 @@ void QtConfig::ReadUIValues() {
         ReadSeenValues();
         ReadBasicSetting(UISettings::values.azahar_import_pending);
         ReadBasicSetting(UISettings::values.watch_speed);
+        ReadBasicSetting(UISettings::values.recompile_new_games);
         ReadBasicSetting(UISettings::values.callout_flags);
         ReadBasicSetting(UISettings::values.show_console);
         ReadBasicSetting(UISettings::values.pause_when_in_background);
@@ -1558,6 +1559,7 @@ void QtConfig::SaveUIValues() {
         SaveSeenValues();
         WriteBasicSetting(UISettings::values.azahar_import_pending);
         WriteBasicSetting(UISettings::values.watch_speed);
+        WriteBasicSetting(UISettings::values.recompile_new_games);
         WriteBasicSetting(UISettings::values.callout_flags);
         WriteBasicSetting(UISettings::values.show_console);
         WriteBasicSetting(UISettings::values.pause_when_in_background);
