@@ -2100,7 +2100,7 @@ class SettingsFragmentPresenter(
                     editingSettings,
                     IntSetting.CPU_CLOCK_SPEED,
                     R.string.cpu_clock_speed,
-                    0,
+                    R.string.cpu_clock_speed_description,
                     25,
                     400,
                     "%",

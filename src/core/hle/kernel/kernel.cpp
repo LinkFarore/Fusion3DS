@@ -7,6 +7,7 @@
 #include <boost/serialization/unordered_map.hpp>
 #include <boost/serialization/vector.hpp>
 #include "common/archives.h"
+#include "common/logging/log.h"
 #include "common/serialization/atomic.h"
 #include "common/settings.h"
 #include "core/hle/kernel/client_port.h"
@@ -183,6 +184,7 @@ void KernelSystem::ResetThreadIDs() {
 void KernelSystem::SetRunning804MHz(bool enable) {
     running_804MHz = enable;
     timing.SetNew3dsSpeed(enable);
+    LOG_INFO(Kernel, "The processor runs at {} MHz", enable ? 804 : 268);
 }
 
 void KernelSystem::UpdateCPUAndMemoryState(u64 title_id, MemoryMode memory_mode,

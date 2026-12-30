@@ -224,7 +224,11 @@ void Config::ReadValues() {
     }
 
     ReadSetting("Renderer", Settings::values.render_3d);
-    ReadSetting("Renderer", Settings::values.factor_3d);
+    // Fusion3DS: a game draws the top screen twice as long as there is depth, also when 3D is off
+    Settings::values.factor_3d = GetSetting("Renderer", Settings::values.render_3d_which_display) ==
+                                         Settings::StereoWhichDisplay::None
+                                     ? 0
+                                     : GetSetting("Renderer", Settings::values.factor_3d);
     std::string default_shader = "None (builtin)";
     if (Settings::values.render_3d.GetValue() == Settings::StereoRenderOption::Anaglyph)
         default_shader = "Dubois (builtin)";

@@ -297,13 +297,15 @@ class HomeSettingsFragment : Fragment() {
         )?.findFile("log")
         // Fusion3DS: all of them, and what is known about the last crash
         CrashReport.files(requireContext()).forEach { from ->
-            val to = logDirectory?.findFile(from.name)
-                ?: logDirectory?.createFile("application/octet-stream", from.name)
-            to?.let {
-                requireContext().contentResolver.openOutputStream(it.uri, "wt")?.use { out ->
-                    from.inputStream().use { file -> file.copyTo(out) }
+            runCatching {
+                val to = logDirectory?.findFile(from.name)
+                    ?: logDirectory?.createFile("application/octet-stream", from.name)
+                to?.let {
+                    requireContext().contentResolver.openOutputStream(it.uri, "wt")?.use { out ->
+                        from.inputStream().use { file -> file.copyTo(out) }
+                    }
                 }
-            }
+            }.onFailure { Log.warning("[HomeSettingsFragment] ${from.name}: $it") }
         }
         val logs = logDirectory?.listFiles().orEmpty()
             .filter { it.name?.startsWith("fusion3ds_") == true }
