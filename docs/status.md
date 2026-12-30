@@ -1398,7 +1398,8 @@ That makes a folder that starts only this game (`src/fusion/standalone`).
   known shaders. Not in it: anything of other games, system files, keys, save states, play time, accounts, the
   recompiler, and what only fits to this computer, such as the number of the graphics card.
 - `standalone.json` beside the program names the game. With it, the program opens the game at once, and its
-  user folder is `user` beside it. Esc opens a menu to go on, change settings, restart or quit.
+  user folder is `user` beside it. Esc opens a menu to go on, change settings, restart or quit. On a controller,
+  HOME does, or START and SELECT held together for 0.6 seconds, and the menu can be used with it.
 - The exported game has a save of its own. Exporting to the same folder again renews the program, the code, the
   game and its update, and keeps save and settings there.
 - The program is copied last, so a folder that is not complete does not start. If a new export stops or fails,

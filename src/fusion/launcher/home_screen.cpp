@@ -1964,35 +1964,7 @@ void HomeScreen::keyPressEvent(QKeyEvent* event) {
 }
 
 void HomeScreen::HandleGamepad(Gamepad::Button button) {
-    if (running || Popups::HandleButton(button)) {
-        return;
-    }
-    if (QWidget* const menu = QApplication::activePopupWidget()) {
-        // Menus understand keys. With the list of a combo box, it is the part inside that does.
-        QWidget* const target = menu->focusWidget() ? menu->focusWidget() : menu;
-        const auto key = [button] {
-            switch (button) {
-            case Gamepad::Button::Up:
-                return Qt::Key_Up;
-            case Gamepad::Button::Down:
-                return Qt::Key_Down;
-            case Gamepad::Button::Left:
-                return Qt::Key_Left;
-            case Gamepad::Button::Right:
-                return Qt::Key_Right;
-            case Gamepad::Button::Confirm:
-                return Qt::Key_Return;
-            case Gamepad::Button::Back:
-                return Qt::Key_Escape;
-            default:
-                return Qt::Key_unknown;
-            }
-        }();
-        if (key != Qt::Key_unknown) {
-            for (const QEvent::Type type : {QEvent::KeyPress, QEvent::KeyRelease}) {
-                QCoreApplication::postEvent(target, new QKeyEvent(type, key, Qt::NoModifier));
-            }
-        }
+    if (running || Popups::HandleButton(button) || Popups::HandleMenu(button)) {
         return;
     }
     const QWidget* const focus_window = QApplication::activeWindow();

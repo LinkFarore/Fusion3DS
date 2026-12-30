@@ -2248,6 +2248,7 @@ void GMainWindow::StartOnlyGame() {
         render_window->setWindowIcon(picture);
         secondary_window->setWindowIcon(picture);
     }
+    ReadPauseButton();
     BootGame(file);
     if (!emulation_running) {
         EndWithOnlyGame();
@@ -2296,6 +2297,28 @@ void GMainWindow::EndWithOnlyGame() {
     });
 }
 
+void GMainWindow::ReadPauseButton() {
+    using Fusion::Launcher::Gamepad;
+    pause_pad = std::make_unique<Gamepad>();
+    const auto update = [this] {
+        pause_pad->SetActive(QGuiApplication::applicationState() == Qt::ApplicationActive);
+    };
+    connect(qApp, &QGuiApplication::applicationStateChanged, pause_pad.get(), update);
+    // Queued, because a timer stands still while what it calls has a menu open
+    connect(
+        pause_pad.get(), &Gamepad::Pressed, this,
+        [this](Gamepad::Button button) {
+            // While playing, the buttons are for the game, also when it asks something
+            if (is_pause_menu_open || exit_state == ExitState::Asking || !emulation_running) {
+                Popups::HandleButton(button) || Popups::HandleMenu(button);
+            } else if (button == Gamepad::Button::Menu) {
+                ShowPauseMenu();
+            }
+        },
+        Qt::QueuedConnection);
+    update();
+}
+
 void GMainWindow::ShowPauseMenu() {
     if (!emulation_running || IsAsking() || QApplication::activePopupWidget()) {
         return;
@@ -2304,6 +2327,8 @@ void GMainWindow::ShowPauseMenu() {
     if (was_running) {
         OnPauseGame();
     }
+    is_pause_menu_open = true;
+    SCOPE_EXIT({ is_pause_menu_open = false; });
     QMenu menu(this);
     QAction* const go_on = menu.addAction(tr("Continue"));
     menu.setActiveAction(go_on);
@@ -2328,8 +2353,10 @@ void GMainWindow::ShowPauseMenu() {
         ToggleFullscreen();
     } else if (chosen == settings) {
         OnConfigure();
+        pause_pad->Reload();
     }
     if (was_running && emulation_running) {
+        Fusion::Launcher::Gamepad::WaitForRelease();
         OnResumeGame(false);
     }
     if (chosen == quit) {
@@ -4114,9 +4141,13 @@ void GMainWindow::OpenSettings(std::optional<SettingsPage> page, const char* nam
     if (page) {
         configureDialog.ShowPage(*page, name);
     }
-    if (auto* const updates = configureDialog.findChild<QWidget*>(QStringLiteral("updates_group"));
-        updates && only_game) {
-        updates->hide(); // An exported game gets a new program with the next export
+    if (only_game) {
+        // It gets a new program with the next export, and there are no other games
+        for (const char* const hidden : {"updates_group", "toggle_recompile_new_games"}) {
+            if (auto* const part = configureDialog.findChild<QWidget*>(QLatin1String(hidden))) {
+                part->hide();
+            }
+        }
     }
     connect(&configureDialog, &ConfigureDialog::LanguageChanged, this,
             &GMainWindow::OnLanguageChanged);

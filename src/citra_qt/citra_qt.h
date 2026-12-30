@@ -33,6 +33,7 @@
 #endif
 #include "core/core.h"
 #include "core/savestate.h"
+#include "fusion/launcher/gamepad.h"
 #include "fusion/launcher/guide.h"
 #include "fusion/news/entries.h"
 #include "fusion/presets/presets.h"
@@ -468,6 +469,8 @@ private:
     QString FindOnlyGame();
     void EndWithOnlyGame();
     void ShowPauseMenu();
+    /// Opens that menu with a controller, and lets the player use it with one.
+    void ReadPauseButton();
     /// Whether something waits for the player, or is going to. Then nothing else may open.
     bool IsAsking() const;
     RecompileDialog& GetRecompileDialog();
@@ -573,6 +576,8 @@ private:
     QString game_path;
     /// Set if this program is one game that runs by itself. Then there is no home screen.
     std::optional<Fusion::Standalone::Game> only_game;
+    std::unique_ptr<Fusion::Launcher::Gamepad> pause_pad; ///< Only with `only_game`
+    bool is_pause_menu_open = false;
     /// While `HoldGames` shows something, or is going to at the start
     bool holds_games = false;
     /// How many HoldGames() are open. On a Mac, the menu bar can open one over another.

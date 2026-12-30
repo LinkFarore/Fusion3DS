@@ -102,6 +102,9 @@ bool IsOpen();
 /// Lets the player use what is open with a controller. Returns false if nothing is.
 bool HandleButton(Gamepad::Button button);
 
+/// The same for a menu or a list that is open.
+bool HandleMenu(Gamepad::Button button);
+
 /// Called when something opens (true) and closes (false).
 void SetSounds(std::function<void(bool)> play);
 

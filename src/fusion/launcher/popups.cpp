@@ -757,6 +757,40 @@ bool HandleButton(Gamepad::Button button) {
     return true;
 }
 
+bool HandleMenu(Gamepad::Button button) {
+    QWidget* const menu = QApplication::activePopupWidget();
+    if (!menu) {
+        return false;
+    }
+    // Menus understand keys. With the list of a combo box, it is the part inside that does.
+    QWidget* const target = menu->focusWidget() ? menu->focusWidget() : menu;
+    const auto key = [button] {
+        switch (button) {
+        case Gamepad::Button::Up:
+            return Qt::Key_Up;
+        case Gamepad::Button::Down:
+            return Qt::Key_Down;
+        case Gamepad::Button::Left:
+            return Qt::Key_Left;
+        case Gamepad::Button::Right:
+            return Qt::Key_Right;
+        case Gamepad::Button::Confirm:
+            return Qt::Key_Return;
+        case Gamepad::Button::Back:
+        case Gamepad::Button::Menu:
+            return Qt::Key_Escape;
+        default:
+            return Qt::Key_unknown;
+        }
+    }();
+    if (key != Qt::Key_unknown) {
+        for (const QEvent::Type type : {QEvent::KeyPress, QEvent::KeyRelease}) {
+            QCoreApplication::postEvent(target, new QKeyEvent(type, key, Qt::NoModifier));
+        }
+    }
+    return true;
+}
+
 void SetSounds(std::function<void(bool)> play) {
     Desk::Get().play = std::move(play);
 }

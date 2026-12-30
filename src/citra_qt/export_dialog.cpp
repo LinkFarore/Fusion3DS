@@ -277,7 +277,8 @@ void ExportDialog::OnFinished() {
     }
     const QString file = QString::fromStdString(Fusion::Import::ToText(result.program.filename()));
     ShowPage(Page::Finished, tr("%1 is ready").arg(name),
-             tr("Start it with \"%1\" in its folder. Esc opens the menu. You can move the folder, "
+             tr("Start it with \"%1\" in its folder. Esc opens the menu, or hold Start and "
+                "Select on a controller. You can move the folder, "
                 "or copy it to another computer of yours.")
                  .arg(file));
     if (!result.problems.empty()) {
