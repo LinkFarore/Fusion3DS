@@ -20,6 +20,10 @@
     <string name="install_game_content_description">Install applications, updates or DLC</string>
     <string name="share_log">Share Log</string>
     <string name="share_log_description">Share Fusion3DS\'s log files to debug issues. They are in the folder \"log\" of your user folder.</string>
+    <string name="save_log">Save Log</string>
+    <string name="save_log_description">Save the log files as one file, to attach it to a report in your browser</string>
+    <string name="save_log_done">Saved. You can attach the file to your report.</string>
+    <string name="save_log_failed">The log could not be saved. Try another folder.</string>
     <string name="gpu_driver_manager">GPU Driver Manager</string>
     <string name="install_gpu_driver">Install GPU driver</string>
     <string name="install_gpu_driver_description">Install alternative drivers for potentially better performance or accuracy</string>
@@ -1211,11 +1215,11 @@
     <string name="game_page_uninstall">Uninstall</string>
     <string name="runs_recompiled">Runs as recompiled code</string>
     <string name="runs_emulated">Runs without recompiled code</string>
+    <string name="runs_faster_emulated">A plugin or mod runs a lot of code of its own, so this game is faster without recompiled code.</string>
     <string name="recompiled_before">Runs as recompiled code. Recompile it again for the newest repairs.</string>
     <string name="recompiled_refused">The recompiled code does not fit anymore, so the game runs without it. Recompile it again.</string>
     <string name="recompiled_refused_short">Runs without recompiled code. Recompile it again.</string>
     <string name="recompiled_modded">A mod changes much of the game\'s code, so it runs without recompiled code.</string>
-    <string name="runs_faster_emulated">A plugin or mod runs a lot of code of its own, so this game is faster without recompiled code.</string>
     <string name="game_page_emulated">Not recompiled yet</string>
     <string name="home_theme_white">White</string>
     <string name="home_theme_grey">Grey</string>
