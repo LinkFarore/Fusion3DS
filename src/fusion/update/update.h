@@ -67,7 +67,8 @@ struct Place {
 /// Where this program is, if it can be replaced
 std::variant<Place, Problem> FindPlace();
 
-/// Called some times in a second, from the thread that called Download. Returns false to stop.
+/// Called up to ten times in a second, from the thread that called Download. Returns false to stop.
+/// That can take up to 15 seconds while the server says nothing.
 using Progress = std::function<bool(u64 done, u64 total)>;
 
 Problem Download(const Release& release, const Place& place, const Progress& progress);

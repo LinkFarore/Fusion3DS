@@ -2,6 +2,7 @@
 // Licensed under GPLv3 or any later version
 // Refer to the LICENSE.txt file included.
 
+#include <algorithm>
 #include <cerrno>
 #include <cstdlib>
 #include <string>
@@ -39,7 +40,9 @@ namespace {
     const fs::path test = Import::Root(folder) / ".fusion3ds-update-test";
     std::error_code error;
     fs::create_directory(test, error);
-    return fs::remove(test, error) && !error;
+    std::error_code ignored;
+    fs::remove(test, ignored);
+    return !error;
 }
 
 [[maybe_unused]] bool IsFile(const fs::path& path) {
@@ -87,11 +90,20 @@ std::vector<std::string> PlayersEnvironment() {
             variables.emplace_back(*variable);
         }
     }
+    // Without FUSE an AppImage can only run unpacked, which the player may have asked for in words.
+    const bool is_unpacked = std::ranges::any_of(variables, [](const std::string& variable) {
+        return variable.starts_with("APPDIR=") &&
+               variable.find("/appimage_extracted_") != variable.npos;
+    });
     std::erase_if(variables, [](const std::string& variable) {
         return variable.starts_with("APPDIR=") || variable.starts_with("APPIMAGE=") ||
                variable.starts_with("ARGV0=") || variable.starts_with("OWD=") ||
+               variable.starts_with("APPIMAGE_EXTRACT_AND_RUN=") ||
                variable == "QT_QPA_PLATFORM=xcb;wayland";
     });
+    if (is_unpacked) {
+        variables.push_back("APPIMAGE_EXTRACT_AND_RUN=1");
+    }
     return variables;
 }
 

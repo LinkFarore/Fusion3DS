@@ -1261,6 +1261,70 @@ On a PC with an RTX 4070 Ti the looks were seen with Vulkan and OpenGL in Mario 
 screens and Vulkan the card takes 0.1 ms to draw the window without a look, 1.1 with the grid, 1.2 with the 3DS
 panel, 2.1 with the CRT and 0.2 to 1.0 with the others. One screen alone takes up to 0.3 ms more.
 
+## Updates
+
+Fusion3DS updates itself with one click on Windows, Linux and Mac. `src/fusion/update` does the work, without
+Qt, and `update.h` is all that the window needs. Whatever goes wrong, the old version stays complete.
+
+**What is trusted**
+
+- Only https with checked certificates. The list comes from `api.github.com/repos/LinkFarore/Fusion3DS/releases`,
+  the file from exactly `github.com/LinkFarore/Fusion3DS/releases/download/TAG/NAME`. Redirects are looked at
+  before they are followed: only to `github.com` and `*.githubusercontent.com`, for the list also `api.github.com`.
+- The list gives each file a size and a SHA-256 (`digest`). Without them, or with another name than our downloads
+  have, a new version is still offered, but only as a page. The file is checked after the download and again
+  before it is unpacked.
+- Nothing about the player is sent. On Linux and Mac a proxy in `https_proxy` or `HTTPS_PROXY` is used, as
+  `http://host:port` without a password.
+- A program that does not come from one of our downloads is never replaced. A folder on Windows has to have
+  `recompiler/3dsrecomp.exe`, `licences` and `plugins/platforms/qwindows.dll`, an AppImage has to run from its own
+  mount, an app has to have the licences in it. A copy that was built by hand has none.
+
+**What happens to the files**
+
+- Windows: the zip file is unpacked to `update.tmp` in the program's folder. Then each old file is moved to
+  `update.tmp/old` and the new one to its place, because a program that runs can be moved but not overwritten.
+  Files that did not change stay. `fusion3ds.exe` comes last. Old files in `licences`, `plugins` and `recompiler`
+  go too, everything else in the folder stays, and a package with anything in `user` is refused.
+- If a file cannot be moved within two seconds, all go back in reverse. `update.tmp/steps` lists them before the
+  first one is moved. After a crash or a power cut the next start reads it and goes back. If somebody unpacked
+  another version by hand in between, that one stays.
+- What that cannot save: a power cut in the moment when `fusion3ds.exe` itself is moved, or when Qt has a new
+  version and only some of its files are exchanged. Then the program may not start. Unpacking the download over
+  the folder helps, and saves and settings are not touched.
+- Linux: the new AppImage is written beside the old one, in a folder with `.update` at the end of its name, and
+  takes its place in one step. It keeps the name and the rights, so shortcuts and Steam go on working.
+- Mac: `ditto` unpacks the app beside the old one, `codesign` checks it, and macOS exchanges both in one step. On a
+  drive that cannot do this there are two steps, and a power cut between them leaves the old app in
+  `.Fusion3DS-update/old`. An app that macOS runs from a hidden copy (App Translocation) has to be moved to
+  another folder first.
+- The new version starts with the environment from before the AppImage, without open files of the old one. It
+  removes what is left of the old version. If two copies of Fusion3DS are open, only one can update.
+
+**Tried**
+
+- `src/tests/fusion/update.cpp`: odd lists, addresses and packages; every byte of a small package damaged; a fault
+  and an end of the program at each of 20 moves, also while going back; a killed process, a read-only folder, a
+  drive that gets full. After each of them all files are the same as before, byte for byte. 36,000 packages with
+  random damage, read with the address and undefined behavior sanitizers, showed no fault.
+- On Linux, `tests "[.update]"` asked GitHub as version 0.1.0 and put the real 0.2.0 in the place of made-up
+  programs, the Windows package too (143 files). `tests "[.update-self]"` did the whole way from the search for its
+  own place to the start of the real 0.2.0, which opened its window.
+- A server with a certificate of its own got no request.
+
+**Not tried:** Windows. That part is only checked for its types here, the renames themselves are the same code that
+the tests run on Linux. Mac: `mac.yml` does it on GitHub's Macs from the next run on. Also not tried: a real power cut,
+a virus scanner that holds files, `Program Files`, and whether macOS asks before an app in `/Applications` may
+exchange itself.
+
+**Before a release**, check that the version before it can take the new downloads:
+`FUSION3DS_UPDATE_FILE=Fusion3DS-0.4.0-windows-x64.zip tests "[.update]"`, with the tests of that older version. The
+same works for the AppImage on Linux and for the zip files on a Mac. What it refuses, players could only get by hand.
+
+**On a real computer:** put `tests` into an unpacked download in the place of `fusion3ds.exe` (`fusion3ds` on a Mac)
+and start it with `"[.update-self]"`. It does everything that the button does and ends with the start of the new
+version.
+
 ## Mac
 
 Built on GitHub's Macs by `.github/workflows/mac.yml`, as one download for Intel and one for Apple chips.
