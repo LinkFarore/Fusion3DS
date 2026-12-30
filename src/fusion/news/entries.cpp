@@ -34,7 +34,7 @@ constexpr Entry Entries_0_3[]{
      QT_TRANSLATE_NOOP("WhatsNew", "With Vulkan, the loading screen waits up to 10 seconds for the shaders that a game used the last time. Before, the game could stop for a moment for each of them. Windows and Linux start with OpenGL. You can choose Vulkan under Graphics > Advanced in the settings."),
      nullptr, Target::None},
     {QT_TRANSLATE_NOOP("WhatsNew", "Fewer freezes (experimental)"),
-     QT_TRANSLATE_NOOP("WhatsNew", "When something appears for the first time ever, a game can stop for a moment. This new switch makes that much shorter. It works with Vulkan, is off at first, and is in the settings under Graphics > Advanced."),
+     QT_TRANSLATE_NOOP("WhatsNew", "When something appears for the first time ever, a game can stop for a moment. This new switch can make that much shorter. It works with Vulkan, is off at first, and is in the settings under Graphics > Advanced."),
      nullptr, Target::None},
     {QT_TRANSLATE_NOOP("WhatsNew", "Recompile your games again"),
      QT_TRANSLATE_NOOP("WhatsNew", "Recompiled games now calculate and keep time more exactly, like a 3DS does. A game that you already recompiled goes on working, and gets this once you recompile it again from its page."),

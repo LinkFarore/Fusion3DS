@@ -46,8 +46,9 @@ want to be asked, switch it off in Menu > Emulation > Configure > General.
 Your saves, settings and recompiled games stay, also in a folder named "user" here. Save states only
 load in the version that made them, so save inside your games first.
 
-If your PC goes off in the middle of it and Fusion3DS does not start anymore, download it again and
-unpack it over this folder. Your saves and settings are not in the download, so they stay.
+If your PC goes off in the middle of it and Fusion3DS does not start anymore, download it again, unpack
+it, and copy everything inside the new folder into this one. Your saves and settings are not in the
+download, so they stay.
 
 
 Themes
