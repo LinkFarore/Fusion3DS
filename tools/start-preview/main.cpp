@@ -121,9 +121,29 @@ void AwaitMain() {
     });
 }
 
-/// As with the X of the window
+/// As with the X of the window. A key and the mouse buttons still reach the picture of the game.
 void CloseProgram() {
-    Start([] { Main()->close(); });
+    Start([] {
+        if (!Main()->close()) {
+            return;
+        }
+        for (QWidget* const picture : Main()->findChildren<QWidget*>()) {
+            if (!picture->inherits("GRenderWindow")) {
+                continue;
+            }
+            for (const QEvent::Type type : {QEvent::KeyPress, QEvent::KeyRelease}) {
+                QKeyEvent event(type, Qt::Key_A, Qt::NoModifier);
+                QCoreApplication::sendEvent(picture, &event);
+            }
+            for (const Qt::MouseButton button : {Qt::RightButton, Qt::MiddleButton}) {
+                for (const QEvent::Type type :
+                     {QEvent::MouseButtonPress, QEvent::MouseMove, QEvent::MouseButtonRelease}) {
+                    QMouseEvent event(type, {1, 1}, {1, 1}, button, button, Qt::NoModifier);
+                    QCoreApplication::sendEvent(picture, &event);
+                }
+            }
+        }
+    });
 }
 
 void AwaitGame() {
