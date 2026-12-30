@@ -657,8 +657,8 @@ System::ResultStatus System::Init(Frontend::EmuWindow& emu_window,
     app_loader->ReadProgramId(recompiled_title_id);
     if (Fusion::Recomp::ShouldRun(recompiled_title_id, *app_loader)) {
         for (u32 i = 0; i < num_cores; ++i) {
-            cpu_cores.push_back(std::make_shared<Fusion::Recomp::ARM_Recomp>(*this, *memory, i,
-                                                                             timing->GetTimer(i)));
+            cpu_cores.push_back(std::make_shared<Fusion::Recomp::ARM_Recomp>(
+                *this, *memory, i, timing->GetTimer(i), exclusive_monitor.get()));
         }
     } else
 #endif

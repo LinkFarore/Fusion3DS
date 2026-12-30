@@ -211,6 +211,20 @@ of speed (Core i5-12600K): Metal Gear Solid 3D 1.10 and 1.07 ms, A Link Between 
 Ultra Sun 1.30 and 1.28, Xenoblade Chronicles 3D 3.36 and 3.37. In five games, 2,936,462 pieces of recompiled code
 ran beside the JIT. Two in Metal Gear Solid 3D left other values in registers that nothing reads after a division.
 
+### Code that has no recompiled version
+
+Plugins (3GX), and functions that a mod changes, have no recompiled code, so the interpreter runs them. In A
+Link Between Worlds it takes about three times as long as the JIT, and recompiled code about half as long. When
+more than about a fifth of the work is interpreted, the JIT is faster for all of it. Each core counts what it
+runs (`src/fusion/cpu/interpreted_share.h`): after three seconds of processor time in a row with more than 20 %,
+the JIT takes over there until the game is started again or a save state is loaded. Games without mods are far
+below that, see the tables at the top. The log says when it happens, and the window then says "CPU: JIT", and the menu of a game on Android why.
+With "CPU JIT" switched off everything stays as it was.
+
+`src/tests/fusion/recompiled_code.cpp` runs a program next to the library of another game, so that all of it is
+interpreted, and checks that it comes to the same results before and after, at the same cost of time. No real
+plugin was tried yet, and how much a phone gains is not measured.
+
 ### Loading modules
 
 The Pokémon games of the 3DS load parts of themselves, such as a battle, as modules, and tell the

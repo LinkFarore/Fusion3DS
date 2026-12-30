@@ -23,6 +23,7 @@ add_executable(tests
     fusion/exact_position.cpp
     fusion/game_runs.cpp
     fusion/import_folder.cpp
+    fusion/interpreted_share.cpp
     fusion/launcher_arrangement.cpp
     fusion/launcher_files.cpp
     fusion/mii_file.cpp

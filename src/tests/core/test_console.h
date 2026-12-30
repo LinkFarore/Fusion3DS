@@ -8,6 +8,7 @@
 #include <filesystem>
 #include <memory>
 #include <random>
+#include <span>
 #include <string>
 #include <system_error>
 #include <catch2/catch_test_macros.hpp>
@@ -78,13 +79,17 @@ private:
     std::array<std::string, Paths.size()> before;
 };
 
-/// A console with the Software renderer, which works everywhere, and a program that only sleeps.
+/// mov r1, #0; ldr r0, =100 ms; svc 0x0A; b
+inline constexpr std::array<u32, 5> ProgramThatSleeps{0xE59F0008, 0xE3A01000, 0xEF00000A,
+                                                      0xEAFFFFFB, 0x05F5E100};
+
+/// A console with the Software renderer, which works everywhere, and a program without pictures.
 class Console : public OwnFolders {
 public:
-    Console() {
+    explicit Console(std::span<const u32> code = ProgramThatSleeps, bool has_jit = false) {
         auto& values = Settings::values;
         values.graphics_api = Settings::GraphicsAPI::Software;
-        values.use_cpu_jit = false;
+        values.use_cpu_jit = has_jit;
         values.frame_limit = 0;
         values.output_type = AudioCore::SinkType::Null;
         values.input_type = AudioCore::InputType::Null;
@@ -95,13 +100,14 @@ public:
         Frontend::RegisterDefaultApplets(system);
         system.RegisterImageInterface(std::make_shared<Frontend::ImageInterface>());
 
-        // A 3DSX file: mov r1, #0; ldr r0, =100 ms; svc 0x0A; b
-        const std::string program = folder + "sleeps.3dsx";
-        constexpr std::array<u32, 22> file{
-            0x58534433, 0x0008002C, 0,          0,          20,         0,         0, 0,
-            0,          0,          0,          0,          0,          0,         0, 0,
-            0,          0xE59F0008, 0xE3A01000, 0xEF00000A, 0xEAFFFFFB, 0x05F5E100};
-        FileUtil::IOFile{program, "wb"}.WriteArray(file.data(), file.size());
+        const std::string program = folder + "program.3dsx";
+        std::array<u32, 17> header{0x58534433, 0x0008002C};
+        header[4] = static_cast<u32>(code.size_bytes());
+        {
+            FileUtil::IOFile file{program, "wb"};
+            file.WriteArray(header.data(), header.size());
+            file.WriteArray(code.data(), code.size());
+        }
         REQUIRE(system.Load(window, program) == Core::System::ResultStatus::Success);
         system.RegisterCoreLoopThreadId();
     }
