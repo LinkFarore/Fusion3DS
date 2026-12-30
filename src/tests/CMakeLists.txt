@@ -41,6 +41,7 @@ add_executable(tests
     fusion/sun.cpp
     fusion/picture_compare.h
     fusion/test_scene.cpp
+    fusion/update.cpp
     ../fusion/headless/headless_input.cpp
     ../fusion/headless/headless_input.h
     ../fusion/launcher/arrangement.cpp
@@ -114,7 +115,8 @@ if (BSD STREQUAL "NetBSD")
     disable_pax_mprotect(tests)
 endif()
 
-target_link_libraries(tests PRIVATE citra_common citra_core video_core audio_core fusion_import)
+target_link_libraries(tests PRIVATE citra_common citra_core video_core audio_core fusion_import
+                                    fusion_update)
 target_link_libraries(tests PRIVATE ${PLATFORM_LIBRARIES} catch2 cryptopp json-headers lodepng nihstro-headers Threads::Threads)
 target_include_directories(tests PRIVATE $<TARGET_PROPERTY:video_core,BINARY_DIR>/host_shaders/include)
 # The parts of the Android app that know nothing about Android
