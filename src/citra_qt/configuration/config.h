@@ -47,6 +47,9 @@ public:
     /// The same for the file of one game, which has the name that the constructor would get. With
     /// the look for all games, it only notes that the game has none of its own.
     static bool SaveScreenLookOfGame(const std::string& config_name);
+    /// The same two for where the small screen of the Overlay layout is
+    bool SaveSmallScreenPlace();
+    static bool SaveSmallScreenPlaceOfGame(const std::string& config_name);
     /// The same for the five effects of Enhanced, see Fusion::Presets.
     static bool SaveEffectsOfGame(const std::string& config_name);
 

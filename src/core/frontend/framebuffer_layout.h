@@ -6,6 +6,7 @@
 
 #include "common/math_util.h"
 #include "common/settings.h"
+#include "fusion/screens/small_screen.h"
 
 namespace Layout {
 
@@ -63,6 +64,10 @@ struct FramebufferLayout {
 
     /// Fusion3DS: the top screen is drawn on top of the bottom one, so it takes the clicks there
     bool top_screen_covers = false;
+
+    /// Fusion3DS: drawn over the screens, with which the small one can be moved. Only windows have
+    /// them, never screenshots or videos.
+    Fusion::SmallScreen::Marks marks{};
 };
 
 /**
@@ -136,11 +141,23 @@ FramebufferLayout LargeFrameLayout(u32 width, u32 height, bool is_swapped, bool 
  * @param scale_factor how many times lower than the window the small screen is
  * @param position where the small screen goes
  * @param hidden if true, the small screen is not shown
+ * @param place where the player has put the small screen. It counts instead of the position and the
+ * scale factor, unless it is the usual one.
  * @return Newly created FramebufferLayout object
  */
 FramebufferLayout OverlayLayout(u32 width, u32 height, bool is_swapped, bool upright,
                                 float scale_factor, Settings::SmallScreenPosition position,
-                                bool hidden);
+                                bool hidden, const Fusion::SmallScreen::Place& place = {});
+
+/// Fusion3DS: where the setting puts the small screen of the Overlay layout
+Fusion::SmallScreen::Place SmallScreenPlace();
+
+/// Fusion3DS: both screens and a window of this size, for Fusion::SmallScreen. If the console is
+/// held by its side, the width and the height change places.
+Fusion::SmallScreen::Space OverlaySpace(u32 width, u32 height, bool is_swapped, bool upright);
+
+/// Fusion3DS: turns a rectangle of such a space into one of a layout that reverseLayout has turned
+Common::Rectangle<u32> TurnedToUpright(const Common::Rectangle<u32>& rect, u32 layout_height);
 
 /**
  * Factory method for constructing a frame with 2.5 times bigger top screen on the right,

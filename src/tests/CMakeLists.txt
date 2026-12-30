@@ -40,6 +40,8 @@ add_executable(tests
     fusion/screen_look.cpp
     fusion/screen_look_drawing.cpp
     fusion/slow_game.cpp
+    fusion/small_screen.cpp
+    fusion/small_screen_drawing.cpp
     fusion/sun.cpp
     fusion/picture_compare.h
     fusion/test_scene.cpp

@@ -646,6 +646,9 @@ struct Values {
     SwitchableSetting<int> screen_gap{0, Keys::screen_gap};
     SwitchableSetting<SmallScreenPosition> small_screen_position{SmallScreenPosition::BottomRight,
                                                                  Keys::small_screen_position};
+    /// Where the player has dragged the small screen of the Overlay layout. See
+    /// src/fusion/screens/small_screen.h.
+    SwitchableSetting<std::string> small_screen_place{"usual", Keys::small_screen_place};
     Setting<u16> custom_top_x{0, Keys::custom_top_x};
     Setting<u16> custom_top_y{0, Keys::custom_top_y};
     Setting<u16> custom_top_width{800, Keys::custom_top_width};
