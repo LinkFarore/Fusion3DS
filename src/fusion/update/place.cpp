@@ -236,9 +236,12 @@ bool Start(const Place& place) {
     STARTUPINFOW start{};
     start.cb = sizeof(start);
     PROCESS_INFORMATION process{};
+    // Windows refuses a longer one here, although the program itself would start
+    const std::wstring folder = place.program.parent_path().wstring();
+    const wchar_t* const run_in = folder.size() < MAX_PATH - 1 ? folder.c_str() : nullptr;
     // It inherits no open files.
     if (!CreateProcessW(place.program.c_str(), command.data(), nullptr, nullptr, FALSE, 0, nullptr,
-                        place.program.parent_path().c_str(), &start, &process)) {
+                        run_in, &start, &process)) {
         LOG_ERROR(Frontend, "Could not start {}: error {}", Import::ToText(place.program),
                   GetLastError());
         return false;
