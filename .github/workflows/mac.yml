@@ -122,6 +122,8 @@ jobs:
           # The packed app is replaced by the newest release, and then by its own download as it will
           # be in the next one. If GitHub has been asked too often from here, the test only says so.
           tests=$PWD/build/bin/Release/tests
+          # Windows can lack all other certificates
+          python3 tools/checks/update_roots.py
           FUSION3DS_UPDATE_APP="$PWD/packed/Fusion3DS.app" "$tests" "[.update]"
           FUSION3DS_UPDATE_APP="$PWD/packed/Fusion3DS.app" \
               FUSION3DS_UPDATE_FILE="$(ls "$PWD"/packed/*-mac-*.zip)" "$tests" "[.update]"
