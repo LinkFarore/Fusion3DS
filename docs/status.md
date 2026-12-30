@@ -1596,8 +1596,11 @@ neighbors test them without a device (`:app:testVanillaReleaseUnitTest`).
   screen held sideways with text of 1.6 times the size, and after "No" to Android's question. Only the log changed.
 - Tried with the real GitHub, without the app: the test `forReal` fetched the APK of 0.2.0 whole and from the
   middle, and its SHA-256 was right.
-- Not tried: any other version of Android, a phone, BlueStacks, a television, the question while a game runs,
-  and an update from the real GitHub in the app. The last one needs two releases with this code.
+- Tried in BlueStacks on a PC: the whole way with 56 files, the theme, the list of games and the play time as before,
+  and the recompiled game still used its code. A download that the server ended at 12 MB went on from there.
+- "Cancel" at Android's question closes the page, and the next try downloads the file again.
+- Not tried: any other version of Android, a phone, a television, the question while a game runs, too little storage
+  on a real device, and an update from the real GitHub in the app. The last one needs two releases with this code.
 - Known limits: newer versions of Android cut an app off from the network a while after the player has left it.
   The download waits then. The texts are in English in every language.
 
