@@ -104,6 +104,11 @@ void Swapchain::Create(u32 width_, u32 height_, vk::SurfaceKHR surface_, bool lo
 
     SetupImages();
     RefreshSemaphores();
+    if (told_mode != present_mode) {
+        told_mode = present_mode;
+        LOG_INFO(Render_Vulkan, "Window of {}x{}, {} images, {}", extent.width, extent.height,
+                 image_count, vk::to_string(present_mode));
+    }
 }
 
 bool Swapchain::AcquireNextImage(const std::function<bool()>& is_replaced) {

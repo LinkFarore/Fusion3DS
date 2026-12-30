@@ -7,6 +7,7 @@
 #include <chrono>
 #include <functional>
 #include <mutex>
+#include <optional>
 #include <vector>
 #include "common/common_types.h"
 #include "video_core/renderer_vulkan/vk_common.h"
@@ -106,6 +107,7 @@ private:
     vk::SurfaceKHR surface{};
     vk::SurfaceFormatKHR surface_format;
     vk::PresentModeKHR present_mode;
+    std::optional<vk::PresentModeKHR> told_mode; ///< What the log says
     bool made_with_vsync = false;
     bool made_above_normal = false;
     vk::Extent2D extent;

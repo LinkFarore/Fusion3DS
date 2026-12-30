@@ -1489,6 +1489,12 @@ compared with Azahar's for that. Nothing was found that costs much while all eff
 - After 3D had been turned on and off again, the depth stayed, and games went on drawing the top screen for
   each eye. That took 1.85 times as long in the test scene. It was never in a release.
 - Share Log ended the app if one of the files could not be copied.
+- Two starts of the app erased the log of the game played before, and players start it again to send that log. Now
+  the log before stays until there is another one with a game in it, on every system. It also names the way each
+  window shows its pictures, and on Android the size and the refresh rate of each display.
+- With a second display of 1280x960 made up in BlueStacks, Mario Kart 7 ran at 100 %, with 3 to 3.5 ms of work for
+  each refresh like without it. That says nothing about a real second panel or the driver of an Adreno chip. Set to
+  OpenGL, which BlueStacks translates, 0.2.0 ran at 5 %.
 
 The whole app has the look and the sounds of the chosen theme, and reads themes made for a 3DS, as on the
 desktop. Folders, favorites and sorting of the desktop's home screen are still missing.

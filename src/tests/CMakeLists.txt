@@ -2,6 +2,7 @@ add_executable(tests
     common/bit_field.cpp
     common/build_queue.cpp
     common/file_util.cpp
+    common/logging.cpp
     common/param_package.cpp
     common/play_time_manager.cpp
     common/settings.cpp

@@ -145,19 +145,29 @@ private:
     std::atomic_bool enabled{false};
 };
 
+/// Whether a game was started, by what the applications write then
+bool HasGame(const std::string& log) {
+    using namespace Common::Literals;
+    FileUtil::IOFile file(log, "rb");
+    if (!file.IsOpen()) {
+        return false;
+    }
+    // Without a game it stays short
+    if (file.GetSize() > 1_MiB) {
+        return true;
+    }
+    std::string text(file.GetSize(), '\0');
+    text.resize(file.ReadBytes(text.data(), text.size()));
+    return text.find("Fusion3DS starting...") != std::string::npos;
+}
+
 /**
  * Backend that writes to a file passed into the constructor
  */
 class FileBackend final : public Backend {
 public:
     explicit FileBackend(const std::string& filename) {
-        auto old_filename = filename;
-        boost::replace_all(old_filename, ".txt", ".old.txt");
-
-        // Existence checks are done within the functions themselves.
-        // We don't particularly care if these succeed or not.
-        static_cast<void>(FileUtil::Delete(old_filename));
-        static_cast<void>(FileUtil::Rename(filename, old_filename));
+        KeepLastLog(filename);
 
         // _SH_DENYWR allows read only access to the file for other programs.
         // It is #defined to 0 on other platforms
@@ -597,6 +607,18 @@ bool SetRegexFilter(const std::string& regex) {
 
 void SetColorConsoleBackendEnabled(bool enabled) {
     Impl::Instance().SetColorConsoleBackendEnabled(enabled);
+}
+
+void KeepLastLog(const std::string& filename) {
+    auto old_filename = filename;
+    boost::replace_all(old_filename, ".txt", ".old.txt");
+    if (!HasGame(filename) && HasGame(old_filename)) {
+        return;
+    }
+    // Existence checks are done within the functions themselves.
+    // We don't particularly care if these succeed or not.
+    static_cast<void>(FileUtil::Delete(old_filename));
+    static_cast<void>(FileUtil::Rename(filename, old_filename));
 }
 
 void FmtLogMessageImpl(Class log_class, Level log_level, const char* filename,

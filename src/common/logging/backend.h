@@ -4,6 +4,7 @@
 
 #pragma once
 
+#include <string>
 #include <string_view>
 #include "common/logging/filter.h"
 #ifdef HAVE_LIBRETRO
@@ -39,4 +40,10 @@ void SetGlobalFilter(const Filter& filter);
 bool SetRegexFilter(const std::string& regex);
 
 void SetColorConsoleBackendEnabled(bool enabled);
+
+/**
+ * Fusion3DS: makes room for a new log. The one there is kept beside it, unless it has no game in it
+ * and the one before has: players often open the program once more to send the log of their game.
+ */
+void KeepLastLog(const std::string& filename);
 } // namespace Common::Log

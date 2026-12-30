@@ -126,6 +126,13 @@ class SecondaryDisplay(val context: Context) : DisplayManager.DisplayListener {
         // if our presentation is already on the right display, ignore
         if (pres?.display == displayToUse) return
 
+        // Fusion3DS: a slow display can hold up a game
+        val displays = displayManager.displays.joinToString {
+            "${it.displayId} (${it.mode.physicalWidth}x${it.mode.physicalHeight}, " +
+                "${it.mode.refreshRate} Hz)"
+        }
+        Log.info("[SecondaryDisplay] On ${displayToUse?.displayId}, there are $displays")
+
         // otherwise, make a new presentation
         releasePresentation()
 
