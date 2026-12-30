@@ -1125,7 +1125,25 @@ driver has built the right one in the background. The small one also has to be b
   longer.
 - The line about the speed in the log says "12 draws on the processor in 1.5 ms" if there were any.
 
-Tried with Mesa's software Vulkan and with SwiftShader, not with a real graphics card yet:
+**On a PC** with Windows, a Core i5-12600K and an RTX 4070 Ti (driver 580.88). Each game was started from a state
+in a place that it had not seen, with the caches of the program and the driver empty, at normal speed for 1,200
+refreshes, three times each way:
+
+| Longest freeze | Off | On |
+| --- | --- | --- |
+| Mario Kart 7, after the first moment | 111 to 113 ms | 32 to 35 ms |
+| Ocarina of Time 3D | 309 to 317 ms | 26 to 32 ms |
+| Pokémon Ultra Sun, a battle begins | 264 to 394 ms | 53 to 104 ms |
+| The first moment after loading, Mario Kart 7 | 444 to 461 ms | 153 to 216 ms |
+| The same, Ocarina of Time 3D | 677 to 701 ms | 81 to 86 ms |
+| The same, Pokémon Ultra Sun | 722 to 744 ms | 177 to 251 ms |
+
+Once everything is built, it costs no speed that could be measured (Mario Kart 7, Xenoblade Chronicles 3D and Ocarina
+of Time 3D at 1x, 10x and 4x with Enhanced, without a limit). `tests "[.exact]"` finds no difference on the RTX
+4070 Ti and on the UHD 770 of the same PC, and every vertex shader that was collected from games there (250 cases)
+gets positions that are the same. Not tried on a phone or a Mac.
+
+With Mesa's software Vulkan and with SwiftShader:
 
 | | With the shaders of today | With this on |
 | --- | --- | --- |
@@ -1144,9 +1162,7 @@ processor: the card draws the same as the processor without the optimizer, and i
 freezes" off. 60 pictures were drawn with SwiftShader too, and all were the same. After some repairs, 1,500 were
 drawn again: none was different, and Mesa drew one more wrong with the optimizer.
 
-An earlier trial without the rule about the position, on a PC with an RTX 4070 Ti: the longest freeze after the
-start went from 109 to 18 ms in Mario Kart 7. In Ocarina of Time 3D it was 292 ms without it. The trial left
-some hundred wrong dots in Pokémon Ultra Sun. This version has not been measured there.
+An earlier trial without the rule about the position left some hundred wrong dots in Pokémon Ultra Sun.
 
 ## Looks of the screen
 
