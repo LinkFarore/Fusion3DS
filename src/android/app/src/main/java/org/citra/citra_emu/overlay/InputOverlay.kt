@@ -34,6 +34,7 @@ import org.citra.citra_emu.R
 import org.citra.citra_emu.features.input.Hotkey
 import org.citra.citra_emu.features.settings.model.BooleanSetting
 import org.citra.citra_emu.features.settings.model.CitraSettings
+import org.citra.citra_emu.fusion.TouchFinger
 import org.citra.citra_emu.utils.ComboHelper
 import org.citra.citra_emu.utils.EmulationMenuSettings
 import org.citra.citra_emu.utils.TurboHelper
@@ -56,16 +57,20 @@ class InputOverlay(context: Context?, attrs: AttributeSet?) :
     private var dpadBeingConfigured: InputOverlayDrawableDpad? = null
     private var joystickBeingConfigured: InputOverlayDrawableJoystick? = null
 
-    // Stores the ID of the pointer that interacted with the 3DS touchscreen.
-    private var touchscreenPointerId = -1
+    private val touchFinger = TouchFinger(object : TouchFinger.Screen {
+        override fun press(x: Float, y: Float) = NativeLibrary.onTouchEvent(x, y, true)
+
+        override fun move(x: Float, y: Float) = NativeLibrary.onTouchMoved(x, y)
+
+        override fun release() {
+            NativeLibrary.onTouchEvent(0f, 0f, false)
+        }
+    })
 
     init {
         if (!preferences.getBoolean("OverlayInit", false)) {
             defaultOverlay()
         }
-
-        // Reset 3ds touchscreen pointer ID
-        touchscreenPointerId = -1
 
         // Load the controls.
         refreshControls()
@@ -115,6 +120,11 @@ class InputOverlay(context: Context?, attrs: AttributeSet?) :
     }
 
     override fun onTouch(v: View, event: MotionEvent): Boolean {
+        if (event.actionMasked == MotionEvent.ACTION_CANCEL) {
+            liftAllFingers(v, event)
+            return true
+        }
+
         if (isInEditMode) {
             return onTouchWhileEditing(event)
         }
@@ -187,10 +197,10 @@ class InputOverlay(context: Context?, attrs: AttributeSet?) :
 
             if (preferences.getBoolean("isTouchEnabled", true) && !hasActiveOverlay) {
                 if (isActionMove) {
-                    NativeLibrary.onTouchMoved(xPosition.toFloat(), yPosition.toFloat())
+                    touchFinger.move(pointerId, xPosition.toFloat(), yPosition.toFloat())
                     continue
                 } else if (isActionUp) {
-                    NativeLibrary.onTouchEvent(0f, 0f, false)
+                    touchFinger.up(pointerId)
                     break // Up and down actions shouldn't loop
                 }
             }
@@ -324,7 +334,7 @@ class InputOverlay(context: Context?, attrs: AttributeSet?) :
                 }
 
                 if (!isDpadPressed && !isJoystickPressed) {
-                    NativeLibrary.onTouchEvent(xPosition.toFloat(), yPosition.toFloat(), true)
+                    touchFinger.down(pointerId, xPosition.toFloat(), yPosition.toFloat())
                 }
             }
 
@@ -334,6 +344,21 @@ class InputOverlay(context: Context?, attrs: AttributeSet?) :
             }
         }
         return true
+    }
+
+    /**
+     * Fusion3DS: Android has taken the fingers for itself, for a gesture or the menu at the side.
+     * No button and no touch may stay pressed.
+     */
+    private fun liftAllFingers(v: View, event: MotionEvent) {
+        for (index in 0 until event.pointerCount) {
+            val lifted = MotionEvent.obtain(event)
+            lifted.action = MotionEvent.ACTION_POINTER_UP or
+                (index shl MotionEvent.ACTION_POINTER_INDEX_SHIFT)
+            onTouch(v, lifted)
+            lifted.recycle()
+        }
+        touchFinger.forget()
     }
 
     fun onTouchWhileEditing(event: MotionEvent): Boolean {

@@ -259,7 +259,7 @@ class EmulationFragment :
                     MotionEvent.obtain(
                         SystemClock.uptimeMillis(),
                         SystemClock.uptimeMillis() + 100,
-                        MotionEvent.ACTION_UP,
+                        MotionEvent.ACTION_CANCEL,
                         0f,
                         0f,
                         0
