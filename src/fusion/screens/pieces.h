@@ -128,6 +128,15 @@ struct Space {
 /// The piece never leaves the window, so in a very small one it can become smaller.
 Shown Arrange(const Space& space, const Piece& piece);
 
+/// The other way round: the piece, but at this place in the window and as high as the rectangle. It
+/// holds on to what is nearest there, so that it keeps its place in windows of other shapes: an
+/// edge or the middle of the picture, or of the window if it is not all in the picture.
+Piece Placed(const Space& space, Piece piece, const Rect& rect);
+
+/// Moves a rectangle of the window a little, so that it lies at an edge or in the middle of the
+/// window or the picture, a small gap away from an edge, or in line with one of the others.
+Rect Snapped(const Space& space, const Rect& rect, const std::vector<Rect>& others, float distance);
+
 /// Which page the player has chosen. A new game starts with the first.
 u32 CurrentPage();
 void ShowPage(u32 page);

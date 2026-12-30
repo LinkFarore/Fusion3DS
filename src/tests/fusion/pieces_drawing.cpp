@@ -223,3 +223,38 @@ TEST_CASE("Pieces are drawn in the mixed 3D modes and with sharp pixels", "[.dri
         }
     }
 }
+
+TEST_CASE("The workshop gets both screens without the look, also while paused", "[.driver]") {
+    const Api api = GENERATE(Api::Vulkan, Api::OpenGL, Api::OpenGLES);
+    INFO(NameOf(api));
+    const auto bench = MakeBench(api);
+    bench->ResetSettings();
+    bench->ShowDrawing(2);
+    bench->ApplySettings();
+    bench->Resize(1280, 720);
+    Fusion::Look::Show("off");
+    bench->Refresh();
+    Layout::FramebufferLayout both{};
+    both.width = 1200;
+    both.height = 1440;
+    both.top_screen_enabled = both.bottom_screen_enabled = true;
+    both.top_screen = {0, 0, 1200, 720};
+    both.bottom_screen = {0, 720, 960, 1440};
+    both.render_3d_mode = Stereo::Off;
+    const Picture expected = bench->Capture(both);
+    REQUIRE(expected.width == 1200);
+
+    Fusion::Look::Show("pattern=crt colors=3ds");
+    bench->Refresh();
+    const Picture window = bench->Window();
+    CHECK(Compare(bench->Capture(both, true), expected).largest > 20); // With the look
+    both.is_plain = true;
+    const Picture plain = bench->Capture(both, true);
+    REQUIRE(plain.width == 1200);
+    Save(plain, fmt::format("workshop {}", NameOf(api)));
+    CHECK(Compare(plain, expected).largest <= 1);
+    CHECK(Compare(bench->Capture(both), expected).largest <= 1);
+    // The window keeps its look
+    CHECK(Compare(bench->Window(), window).largest <= 1);
+    Fusion::Look::Show("off");
+}

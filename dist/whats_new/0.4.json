@@ -33,6 +33,13 @@
       }
     },
     {
+      "id": "screen_workshop",
+      "title": "Cut pieces out of the lower screen",
+      "computer": {
+        "text": "Open View > Screen Workshop while you play. Draw a box around a map or a button of the lower screen and drag it onto the big picture, as large and as see-through as you like. You can still click it. Make several pages and switch between them with a key. Every game keeps its own, and a game profile takes them along."
+      }
+    },
+    {
       "id": "game_profile",
       "title": "Share how you set up a game",
       "computer": {

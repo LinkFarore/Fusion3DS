@@ -74,6 +74,9 @@ struct FramebufferLayout {
     /// them, never screenshots or videos.
     Fusion::SmallScreen::Marks marks{};
 
+    /// Fusion3DS: without the player's look, for pictures that something is cut from
+    bool is_plain = false;
+
     /// Fusion3DS: parts of the screens that are drawn over the picture. They lie in this layout
     /// like its screens, so for the 3D modes with two pictures see DrawingsOf.
     Fusion::Pieces::ShownPieces pieces{};

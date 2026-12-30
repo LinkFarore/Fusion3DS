@@ -212,6 +212,62 @@ TEST_CASE("Where a piece lies", "[fusion]") {
     CHECK(Arrange(wide, upper).rect == Rect{720, 0, 1200, 450});
 }
 
+TEST_CASE("A piece that is dragged keeps its place", "[fusion]") {
+    const Space space{.window = {0, 0, 1920, 1080}, .picture = {60, 0, 1860, 1080}};
+    std::mt19937 random{5};
+    u32 wrong = 0;
+    for (int i = 0; i < 20'000; ++i) {
+        const u32 width = 1 + random() % 320;
+        const u32 height = 1 + random() % 240;
+        Piece piece{.from = {0, 0, width, height}};
+        const float scale = 0.45f + static_cast<float>(random() % 100) / 25.0f;
+        const u32 w = std::max(1u, static_cast<u32>(std::lround(width * scale)));
+        const u32 h = std::max(1u, static_cast<u32>(std::lround(height * scale)));
+        if (w > 1920 || h > 1080) {
+            continue;
+        }
+        const u32 left = random() % (1920 - w + 1);
+        const u32 top = random() % (1080 - h + 1);
+        const Rect rect{left, top, left + w, top + h};
+        piece = Placed(space, piece, rect);
+        const Rect got = Arrange(space, piece).rect;
+        const auto away = [](u32 a, u32 b) {
+            return std::abs(static_cast<s32>(a) - static_cast<s32>(b));
+        };
+        // A very low piece can have another width, as its shape stays
+        const s32 most = 1 + static_cast<s32>(width / height);
+        wrong += away(got.left, left) > most || away(got.top, top) > 1 ||
+                 away(got.right, left + w) > most || away(got.bottom, top + h) > 1;
+        // Nothing gets lost in the text
+        const Pages pages{{.name = "A", .pieces = {piece}}};
+        wrong += Parse(ToText(pages)) != pages;
+    }
+    CHECK(wrong == 0);
+
+    // What it holds on to
+    const Piece piece{.from = {0, 0, 40, 20}};
+    const Piece corner = Placed(space, piece, {1660, 990, 1840, 1080});
+    CHECK(corner.corner == Corner::BottomRight);
+    CHECK(!corner.is_in_window);
+    CHECK(corner.size == 10000);
+    CHECK(corner.y == 0);
+    const Piece beside = Placed(space, piece, {0, 500, 180, 590});
+    CHECK(beside.is_in_window);
+    CHECK(beside.corner == Corner::Left);
+    CHECK(Placed(space, piece, {870, 0, 1050, 90}).corner == Corner::Top);
+}
+
+TEST_CASE("A piece snaps to what is near", "[fusion]") {
+    const Space space{.window = {0, 0, 1920, 1080}, .picture = {60, 0, 1860, 1080}};
+    CHECK(Snapped(space, {65, 300, 165, 400}, {}, 10) == Rect{60, 300, 160, 400});
+    CHECK(Snapped(space, {1755, 985, 1855, 1085 - 9}, {}, 10) == Rect{1760, 989, 1860, 1080});
+    CHECK(Snapped(space, {75, 16, 175, 116}, {}, 10) == Rect{78, 18, 178, 118}); // The gap
+    CHECK(Snapped(space, {913, 494, 1013, 594}, {}, 10) == Rect{910, 490, 1010, 590});
+    CHECK(Snapped(space, {300, 300, 400, 400}, {}, 10) == Rect{300, 300, 400, 400});
+    CHECK(Snapped(space, {304, 595, 404, 695}, {{300, 500, 380, 600}}, 10) ==
+          Rect{300, 600, 400, 700});
+}
+
 TEST_CASE("Taps on the pieces reach the right place", "[fusion]") {
     const KeptLayout kept;
     const Stereo stereo = GENERATE(Stereo::Off, Stereo::SideBySide, Stereo::SideBySideFull,

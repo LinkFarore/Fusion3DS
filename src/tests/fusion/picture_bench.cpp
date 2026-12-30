@@ -555,7 +555,7 @@ void Bench::PlayTo(u64 refresh) {
     }
 }
 
-Picture Bench::Capture(const Layout::FramebufferLayout& layout) {
+Picture Bench::Capture(const Layout::FramebufferLayout& layout, bool is_paused) {
     std::vector<u8> bytes(static_cast<std::size_t>(layout.width) * layout.height * 4);
     bool done = false;
     bool upside_down = false;
@@ -566,7 +566,11 @@ Picture Bench::Capture(const Layout::FramebufferLayout& layout) {
             upside_down = invert_y;
         },
         layout);
-    Refresh();
+    if (is_paused) {
+        impl->system.GPU().Renderer().Redraw();
+    } else {
+        Refresh();
+    }
     Picture picture;
     if (!done) {
         return picture;

@@ -86,6 +86,7 @@
 #include "citra_qt/qt_swizzle.h"
 #include "citra_qt/recompile_dialog.h"
 #include "citra_qt/screen_look.h"
+#include "citra_qt/screen_workshop.h"
 #include "citra_qt/sun_window.h"
 #include "citra_qt/uisettings.h"
 #include "common/play_time_manager.h"
@@ -953,6 +954,7 @@ void GMainWindow::InitializeHotkeys() {
     link_action_shortcut(ui->action_Stop, QStringLiteral("Stop Emulation"));
     link_action_shortcut(ui->action_Fast_Forward, QStringLiteral("Toggle Turbo Mode"));
     link_action_shortcut(ui->action_Configure, QStringLiteral("Configure"));
+    link_action_shortcut(ui->action_Next_Screen_Page, QStringLiteral("Next Screen Page"));
     link_action_shortcut(ui->action_Show_Lower_Screen, QStringLiteral("Show Lower Screen Large"));
     link_action_shortcut(ui->action_Configure_Current_Game,
                          QStringLiteral("Configure Current Application"));
@@ -990,7 +992,6 @@ void GMainWindow::InitializeHotkeys() {
 
     connect_shortcut(QStringLiteral("Toggle Screen Layout"), &GMainWindow::ToggleScreenLayout);
     connect_shortcut(QStringLiteral("Next Screen Look"), &GMainWindow::OnNextScreenLook);
-    connect_shortcut(QStringLiteral("Next Screen Page"), &GMainWindow::OnNextScreenPage);
     connect_shortcut(QStringLiteral("Toggle Overlay Screen"), [&] {
         if (Settings::values.layout_option.GetValue() == Settings::LayoutOption::Overlay) {
             Settings::values.hide_overlay = !Settings::values.hide_overlay.GetValue();
@@ -1385,6 +1386,18 @@ void GMainWindow::ConnectMenuEvents() {
     connect(ui->action_Show_Status_Bar, &QAction::triggered, this, &GMainWindow::UpdateHomeChrome);
     connect_menu(ui->action_Home_Screen, &GMainWindow::OnToggleHomeScreen);
     connect_menu(ui->action_Screen_Look, &GMainWindow::OnScreenLook);
+    connect_menu(ui->action_Screen_Workshop, &GMainWindow::OnScreenWorkshop);
+    connect_menu(ui->action_Next_Screen_Page, &GMainWindow::OnNextScreenPage);
+    connect(ui->menu_View, &QMenu::aboutToShow, this, [this] {
+        // Only with more than one page is there a next one
+        const auto pages = Fusion::Pieces::Parse(Settings::values.screen_pieces.GetValue());
+        ui->action_Next_Screen_Page->setEnabled(emulation_running && Layout::ShownPage() &&
+                                                pages->size() > 1);
+    });
+    connect(ui->menu_View, &QMenu::aboutToHide, this, [this] {
+        // Its key would not work either while it is grey
+        ui->action_Next_Screen_Page->setEnabled(emulation_running);
+    });
     connect_menu(ui->action_Show_Lower_Screen, [this] {
         // Closes it also if a key holds it open
         const bool opens = !lower_screen_open && !lower_screen_held;
@@ -1504,6 +1517,8 @@ void GMainWindow::UpdateMenuState() {
         ui->action_Screen_Look,
         ui->action_Sun_Shadows,
         ui->action_Show_Lower_Screen,
+        ui->action_Screen_Workshop,
+        ui->action_Next_Screen_Page,
     };
 
     for (QAction* action : running_actions) {
@@ -2100,6 +2115,7 @@ void GMainWindow::ShutdownGame() {
     notification_led->setColor(QColor(0, 0, 0));
 
     emulation_running = false;
+    workshop_is_opening = false; // Its picture does not come any more
     ShowLowerScreen(false, false);
     if (recompile_dialog) {
         recompile_dialog->SetGameRunning(false);
@@ -5615,6 +5631,7 @@ void GMainWindow::OnSmallScreenMenu(const QPoint& position) {
         });
     }
     menu.addAction(ui->action_Screen_Layout_Swap_Screens);
+    menu.addAction(ui->action_Screen_Workshop);
     menu.addSeparator();
     QAction* const for_all = menu.addAction(tr("Use This Place in All Games"));
     for_all->setEnabled(!Settings::values.small_screen_place.UsingGlobal());
@@ -5654,6 +5671,116 @@ void GMainWindow::OnNextScreenPage() {
     const auto next = Fusion::Pieces::FindPage(*pages, *now + 1, is_lower_big);
     Fusion::Pieces::ShowPage(*next);
     render_window->OnFramebufferSizeChanged();
+}
+
+void GMainWindow::OnScreenWorkshop() {
+    if (!emulation_running || workshop_is_opening) {
+        return;
+    }
+    if (Settings::GetWorkingGraphicsAPI() == Settings::GraphicsAPI::Software) {
+        Popups::Information(this, tr("Screen Workshop"),
+                            tr("This does not work with the Software renderer. Choose Vulkan or "
+                               "OpenGL in the graphics settings."));
+        return;
+    }
+    const auto powered_on = system.KeepPoweredOn();
+    if (!powered_on || system.GPU().Renderer().IsScreenshotPending()) {
+        return;
+    }
+    // Both screens below each other, three times as large as the console's
+    constexpr u32 Scale = 3;
+    const u32 upper_width = Settings::GetTopScreenWidth() * Scale;
+    const u32 upper_height = Core::kScreenTopHeight * Scale;
+    Layout::FramebufferLayout layout{};
+    layout.width = upper_width;
+    layout.height = upper_height + Core::kScreenBottomHeight * Scale;
+    layout.top_screen_enabled = layout.bottom_screen_enabled = true;
+    layout.top_screen = {0, 0, upper_width, upper_height};
+    layout.bottom_screen = {0, upper_height, Core::kScreenBottomWidth * Scale, layout.height};
+    layout.is_plain = true;
+    switch (layout.render_3d_mode) {
+    case Settings::StereoRenderOption::Anaglyph:
+    case Settings::StereoRenderOption::Interlaced:
+    case Settings::StereoRenderOption::ReverseInterlaced:
+        break; // The renderer draws everything with their shader
+    default:
+        layout.render_3d_mode = Settings::StereoRenderOption::Off;
+        break;
+    }
+    const auto image = std::make_shared<QImage>(
+        QSize(static_cast<int>(layout.width), static_cast<int>(layout.height)),
+        QImage::Format_RGB32);
+    workshop_is_opening = true;
+    workshop_has_paused = !system.frame_limiter.IsFrameAdvancing();
+    if (workshop_has_paused) {
+        OnPauseGame();
+    }
+    system.GPU().Renderer().RequestScreenshot(
+        image->bits(),
+        [this, image](bool invert_y) {
+            // This is the emulation thread
+            QMetaObject::invokeMethod(this, [this, image, invert_y] {
+                OpenScreenWorkshop(GetMirroredImage(*image, false, invert_y));
+            });
+        },
+        layout);
+}
+
+void GMainWindow::OpenScreenWorkshop(const QImage& screens) {
+    workshop_is_opening = false;
+    if (!emulation_running) {
+        return;
+    }
+    const std::string game = RunningConfigName();
+    const auto now = render_window->GetFramebufferLayout();
+    const bool is_upright = Settings::values.upright_screen.GetValue();
+    const bool is_doubled = now.render_3d_mode == Settings::StereoRenderOption::SideBySideFull;
+    const u32 width = is_doubled ? now.width / 2 : now.width;
+    const int upper_height = screens.height() / 2;
+    ScreenWorkshop::Dialog dialog(
+        {
+            .upper = screens.copy(0, 0, screens.width(), upper_height),
+            .lower = screens.copy(0, upper_height, upper_height * 4 / 3, upper_height),
+            .width = is_upright ? now.height : width,
+            .height = is_upright ? width : now.height,
+            .pages = Fusion::Pieces::Parse(Settings::values.screen_pieces.GetValue())
+                         .value_or(Fusion::Pieces::Pages{}),
+            .page = Fusion::Pieces::CurrentPage(),
+        },
+        this);
+    const bool is_kept = Popups::Exec(dialog, Popups::Shape::Page) == QDialog::Accepted;
+    // The game can have ended meanwhile, or another one can run
+    if (!emulation_running || RunningConfigName() != game) {
+        return;
+    }
+    if (is_kept) {
+        const auto pages = dialog.Made();
+        auto& pieces = Settings::values.screen_pieces;
+        pieces.SetGlobal(false);
+        pieces.SetValue(Fusion::Pieces::ToText(pages));
+        if (!pages.empty()) {
+            const auto& page = pages[dialog.MadePage()];
+            Settings::values.layout_option.SetGlobal(false);
+            Settings::values.layout_option = Settings::LayoutOption::Overlay;
+            Settings::values.swap_screen.SetGlobal(false);
+            Settings::values.swap_screen = page.is_lower_big;
+            Settings::values.hide_overlay = false;
+            Fusion::Pieces::ShowPage(dialog.MadePage());
+        }
+        SyncMenuUISettings();
+        system.ApplySettings();
+        UpdateSecondaryWindowVisibility();
+        render_window->OnFramebufferSizeChanged();
+        if (!game.empty() && !QtConfig::SaveScreensOfGame(game)) {
+            Popups::Warning(this, tr("Screen Workshop"),
+                            tr("Your pieces could not be written to the settings of this game. "
+                               "They stay until the game ends. Look for a full disk or a folder "
+                               "that cannot be written to."));
+        }
+    }
+    if (workshop_has_paused) {
+        OnResumeGame(false);
+    }
 }
 
 void GMainWindow::OpenPerGameConfiguration(u64 title_id, const QString& file_name) {

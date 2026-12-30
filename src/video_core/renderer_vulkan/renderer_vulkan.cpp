@@ -193,7 +193,7 @@ void RendererVulkan::PrepareRendertarget() {
 // Fusion3DS: whether the screens of a layout are drawn with a look, for which it then has all it
 // needs
 bool RendererVulkan::PrepareLook(const Layout::FramebufferLayout& layout) {
-    if (!look_drawer.IsOn() || current_pipeline != 0) {
+    if (!look_drawer.IsOn() || current_pipeline != 0 || layout.is_plain) {
         return false;
     }
     std::array<bool, 3> is_shown{};
@@ -1326,8 +1326,14 @@ bool RendererVulkan::Redraw() {
         return false;
     }
     const bool layout_changed = render_window.TakeLayoutChange();
-    if (!look_drawer.Update(main_present_window.Renderpass(), present_vertex_shader) &&
-        !layout_changed) {
+    const bool changes =
+        look_drawer.Update(main_present_window.Renderpass(), present_vertex_shader) ||
+        layout_changed;
+    if (settings.screenshot_requested) {
+        PrepareRendertarget();
+        RenderScreenshot();
+    }
+    if (!changes) {
         return false;
     }
     // "Skip duplicate frames" must neither hold this one back nor take it for the game's next one.

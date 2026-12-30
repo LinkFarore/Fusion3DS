@@ -171,7 +171,8 @@ bool RendererOpenGL::Redraw() {
         return false;
     }
     const bool layout_changed = render_window.TakeLayoutChange();
-    if (!look_drawer.Update() && !layout_changed) {
+    const bool changes = look_drawer.Update() || layout_changed;
+    if (!changes && !settings.screenshot_requested) {
         return false;
     }
     const OpenGLState prev_state = OpenGLState::GetCurState();
@@ -179,6 +180,11 @@ bool RendererOpenGL::Redraw() {
 
     // Saving a state or another resolution may have freed the screens since the last refresh.
     PrepareRendertarget();
+    RenderScreenshot();
+    if (!changes) {
+        prev_state.Apply();
+        return false;
+    }
     RenderToMailbox(render_window.GetFramebufferLayout(), render_window.mailbox, false);
 #ifdef ANDROID
     const bool has_second_window = secondary_window != nullptr;
@@ -749,7 +755,7 @@ void RendererOpenGL::DrawSingleScreenStereo(const ScreenInfo& screen_info_l,
  * needs. Changes the viewport.
  */
 bool RendererOpenGL::PrepareLook(const Layout::FramebufferLayout& layout) {
-    if (!look_drawer.IsOn()) {
+    if (!look_drawer.IsOn() || layout.is_plain) {
         return false;
     }
     std::array<bool, 3> is_shown{};

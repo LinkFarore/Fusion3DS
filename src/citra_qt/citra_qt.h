@@ -69,6 +69,7 @@ class ProfilerWidget;
 class QFileOpenEvent;
 template <typename>
 class QFutureWatcher;
+class QImage;
 class QLabel;
 class QProgressBar;
 class QPushButton;
@@ -340,6 +341,8 @@ private slots:
     void OnScreenLook();
     void OnNextScreenLook();
     void OnNextScreenPage();
+    void OnScreenWorkshop();
+    void OpenScreenWorkshop(const QImage& screens);
     void OnSunShadows();
     void OnSmallScreenMoved(const Fusion::SmallScreen::Place& place);
     void OnSmallScreenMenu(const QPoint& position);
@@ -576,6 +579,8 @@ private:
     bool settings_are_open = false;
 
     bool auto_paused = false;
+    bool workshop_is_opening = false; ///< The renderer still draws the picture for it
+    bool workshop_has_paused = false;
     bool auto_muted = false;
     QTimer mouse_hide_timer;
 

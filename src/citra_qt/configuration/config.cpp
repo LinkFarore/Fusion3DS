@@ -1706,6 +1706,18 @@ bool QtConfig::SaveSmallScreenPlaceOfGame(const std::string& config_name) {
     return config.SaveSmallScreenPlace();
 }
 
+bool QtConfig::SaveScreensOfGame(const std::string& config_name) {
+    QtConfig config{ConfigType::PerGameConfig};
+    config.OpenFile(config_name);
+    config.qt_config->beginGroup(QStringLiteral("Layout"));
+    config.WriteGlobalSetting(Settings::values.layout_option);
+    config.WriteGlobalSetting(Settings::values.swap_screen);
+    config.WriteGlobalSetting(Settings::values.screen_pieces);
+    config.qt_config->endGroup();
+    config.qt_config->sync();
+    return config.qt_config->status() == QSettings::NoError;
+}
+
 bool QtConfig::SaveEffectsOfGame(const std::string& config_name) {
     QtConfig config{ConfigType::PerGameConfig};
     config.OpenFile(config_name);

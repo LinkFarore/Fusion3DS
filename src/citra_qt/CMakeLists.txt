@@ -189,6 +189,8 @@ add_library(citra_qt STATIC EXCLUDE_FROM_ALL
     game_profile.h
     screen_look.cpp
     screen_look.h
+    screen_workshop.cpp
+    screen_workshop.h
     sun_window.cpp
     sun_window.h
     setting_qkeys.h

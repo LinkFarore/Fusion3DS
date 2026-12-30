@@ -1787,7 +1787,11 @@ Large; off at first), and a controller has one hotkey to hold it and one to open
 
 In the Overlay layout, parts of either screen can lie on the big picture, such as a map or a button of the
 lower one. The setting `screen_pieces` has them for each game, and a game profile takes them along.
-`src/fusion/screens/pieces.h` explains the text. There is no window for making them yet.
+`src/fusion/screens/pieces.h` explains the text. On a computer, players make them in View > Screen
+Workshop, while the game is paused: they draw a box on one of the screens and drag the piece into place. It
+is kept for that game only and switches it to the Overlay layout. The window is
+`src/citra_qt/screen_workshop.cpp`; its picture of both screens comes from the renderer as a screenshot
+without the look (`FramebufferLayout::is_plain`), so it does not work with the software renderer.
 
 - A piece has a place in the picture or in the window, a size, an opacity and a switch for taps. It keeps its
   place in windows of every shape. With an opacity of 0 it is only a place to tap.

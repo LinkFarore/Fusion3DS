@@ -282,6 +282,87 @@ Shown Arrange(const Space& space, const Piece& piece) {
     };
 }
 
+Piece Placed(const Space& space, Piece piece, const Rect& rect) {
+    const float unit = static_cast<float>(space.picture.GetHeight()) / space.picture_height;
+    const auto size = std::lround(static_cast<float>(rect.GetHeight()) /
+                                  (static_cast<float>(piece.from.GetHeight()) * unit) * 10000.0f);
+    piece.size = static_cast<s32>(std::clamp<long>(size, LeastSize, MostSize));
+    piece.is_in_window = rect.left < space.picture.left || rect.right > space.picture.right ||
+                         rect.top < space.picture.top || rect.bottom > space.picture.bottom;
+    const Rect& in = piece.is_in_window ? space.window : space.picture;
+    // The step, and how far away from there
+    const auto along = [unit](u32 start, u32 end, u32 from, u32 to) {
+        const s32 before = static_cast<s32>(from) - static_cast<s32>(start);
+        const s32 after = static_cast<s32>(to) - static_cast<s32>(end);
+        const float middle = static_cast<float>(before + after) / 2.0f;
+        const auto away = [unit](float pixels) {
+            return static_cast<s32>(std::lround(pixels / unit * 100.0f));
+        };
+        if (std::abs(middle) < static_cast<float>(std::min(std::abs(before), std::abs(after)))) {
+            return std::pair{1u, away(middle)};
+        }
+        return std::abs(before) <= std::abs(after) ? std::pair{0u, away(static_cast<float>(before))}
+                                                   : std::pair{2u, away(static_cast<float>(after))};
+    };
+    const auto [step_x, x] = along(in.left, in.right, rect.left, rect.right);
+    const auto [step_y, y] = along(in.top, in.bottom, rect.top, rect.bottom);
+    piece.corner = static_cast<Corner>(step_y * 3 + step_x);
+    piece.x = std::clamp(x, -MostAway, MostAway);
+    piece.y = std::clamp(y, -MostAway, MostAway);
+    return piece;
+}
+
+Rect Snapped(const Space& space, const Rect& rect, const std::vector<Rect>& others,
+             float distance) {
+    const s32 gap = static_cast<s32>(space.picture.GetHeight()) / 60;
+    // How far to go for the best of all lines. Each one is for the start or the end of the
+    // rectangle, or for its middle.
+    const auto along = [&](s32 start, s32 end, s32 most, auto&& lines_of) {
+        float best = distance;
+        s32 move = 0;
+        const auto offer = [&](s32 away) {
+            if (static_cast<float>(std::abs(away)) < best && start + away >= 0 &&
+                end + away <= most) {
+                best = static_cast<float>(std::abs(away));
+                move = away;
+            }
+        };
+        const auto offer_area = [&](const Rect& area) {
+            const auto [from, to] = lines_of(area);
+            offer(from - start);
+            offer(from + gap - start);
+            offer(to - end);
+            offer(to - gap - end);
+            offer((from + to) / 2 - (start + end) / 2);
+        };
+        offer_area(space.picture);
+        offer_area(space.window);
+        for (const Rect& other : others) {
+            const auto [from, to] = lines_of(other);
+            offer(from - start);
+            offer(to - end);
+            offer(to - start);
+            offer(from - end);
+            offer(to + gap - start);
+            offer(from - gap - end);
+        }
+        return move;
+    };
+    const auto signs = [](u32 a, u32 b) {
+        return std::pair{static_cast<s32>(a), static_cast<s32>(b)};
+    };
+    const s32 x = along(static_cast<s32>(rect.left), static_cast<s32>(rect.right),
+                        static_cast<s32>(space.window.right),
+                        [&](const Rect& area) { return signs(area.left, area.right); });
+    const s32 y = along(static_cast<s32>(rect.top), static_cast<s32>(rect.bottom),
+                        static_cast<s32>(space.window.bottom),
+                        [&](const Rect& area) { return signs(area.top, area.bottom); });
+    return {static_cast<u32>(static_cast<s32>(rect.left) + x),
+            static_cast<u32>(static_cast<s32>(rect.top) + y),
+            static_cast<u32>(static_cast<s32>(rect.right) + x),
+            static_cast<u32>(static_cast<s32>(rect.bottom) + y)};
+}
+
 u32 CurrentPage() {
     return current_page;
 }
