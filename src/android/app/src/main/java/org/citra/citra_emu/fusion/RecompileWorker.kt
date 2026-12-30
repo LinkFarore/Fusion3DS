@@ -12,6 +12,8 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import androidx.core.app.NotificationCompat
 import androidx.work.ForegroundInfo
 import androidx.work.Worker
@@ -260,9 +262,10 @@ class RecompileWorker(private val context: Context, params: WorkerParameters) :
             current?.holdBack()
         }
 
+        /** The page also goes for a moment when the device is turned, so this waits a little. */
         fun onGameHidden() {
             gamesInSight.decrementAndGet()
-            current?.holdBack()
+            Handler(Looper.getMainLooper()).postDelayed({ current?.holdBack() }, 3000)
         }
 
         private val COMPILED = Regex("compiled (\\d+) of (\\d+)")

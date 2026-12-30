@@ -15,9 +15,16 @@ object RecompiledSign {
     /** The start that the player was told about. The page can be made anew while its game goes on. */
     private var toldRun = 0
 
+    /** The start that the player was told about because another game was being recompiled. */
+    private var toldRecompiling = 0
+
     /** For a game that has begun. `line` is in the menu beside it, and `run` numbers the start. */
     fun show(line: TextView, game: Game, run: Int) {
         val context = line.context
+        if (run != 0 && run != toldRecompiling && RecompileWorker.isRunning) {
+            toldRecompiling = run
+            Toast.makeText(context, R.string.recompile_beside_game, Toast.LENGTH_LONG).show()
+        }
         val isRecompiled = Recompiler.isUsed()
         val canBe = Recompiler.canRecompile(context, game) || Recompiler.hasLibrary(game.titleId)
         if (isRecompiled == null || !canBe || run == 0) {
@@ -42,9 +49,6 @@ object RecompiledSign {
             Toast.makeText(context, R.string.runs_recompiled, Toast.LENGTH_SHORT).show()
         } else if (refusal == Recompiler.REFUSED_DOES_NOT_FIT) {
             Toast.makeText(context, R.string.recompiled_refused_short, Toast.LENGTH_LONG).show()
-        }
-        if (RecompileWorker.isRunning) {
-            Toast.makeText(context, R.string.recompile_beside_game, Toast.LENGTH_LONG).show()
         }
     }
 }
