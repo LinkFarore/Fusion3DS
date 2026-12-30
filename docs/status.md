@@ -1353,7 +1353,7 @@ version comes back complete.
 
 - On GitHub's Intel Mac (`mac.yml`, step "Update it"): the packed app of this version put the real 0.2.0 in its own
   place, and 0.2.0 was running afterwards.
-- On a PC with Windows 11, with our download in a folder: 0.2.0 was fetched, checked, put in place and opened in 6 to
+- On a PC with Windows 10, with our download in a folder: 0.2.0 was fetched, checked, put in place and opened in 6 to
   12 seconds. The save, the save state, the note and the setting in the folder were still there. Folders with é,
   日本 and ü work. A folder without the right to write is refused and nothing changes. A Qt file that another program holds
   open ends in "cannot replace", with all files as before.
@@ -1412,7 +1412,7 @@ folder needs `src/citra_qt/citra_qt_autogen/timestamp` removed after a change of
   name: "Update now" fetched the public 0.2.0, and 0.2.0 opened by itself. The file was the public one byte for byte,
   and a note, the log and a changed setting were still there.
 
-- On a PC with Windows 11, a download packed like a release but called 0.1.9: "Update now" closed the window after about
+- On a PC with Windows 10, a download packed like a release but called 0.1.9: "Update now" closed the window after about
   5 seconds, 0.2.0 opened by itself, and all 143 files, a save and a setting were right. Also "Cancel" at five moments,
   the X at three, the same copy open twice, a game before and during it, a game that is recompiled, a folder without
   the right to write, no internet, 640x480 and 150 %. If Windows does not start the new version, the page says so and

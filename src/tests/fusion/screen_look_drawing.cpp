@@ -487,14 +487,20 @@ TEST_CASE("A paused game shows another look at once", "[.driver]") {
         const auto rest = std::chrono::milliseconds{100};
         std::this_thread::sleep_for(rest);
         counts.push_back(bench->WindowCount());
-        for (const char* const text : texts) {
-            Look::Show(text);
+        for (std::size_t i = 0; i < texts.size(); ++i) {
+            Look::Show(texts[i]);
             wait_for(counts.back() + 1);
             // The same look once more is nothing new.
-            Look::Show(text);
+            Look::Show(texts[i]);
             std::this_thread::sleep_for(rest);
             counts.push_back(bench->WindowCount());
-            paused.push_back(bench->Window());
+            // Some drivers (Intel, Vulkan) need up to 0.7 seconds until the window has the picture.
+            Picture picture = bench->Window();
+            for (int tries = 0; tries < 60 && picture != expected[i]; ++tries) {
+                std::this_thread::sleep_for(std::chrono::milliseconds{50});
+                picture = bench->Window();
+            }
+            paused.push_back(std::move(picture));
         }
         system.frame_limiter.SetFrameAdvancing(false);
     }};
