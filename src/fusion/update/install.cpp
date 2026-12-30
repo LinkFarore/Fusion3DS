@@ -50,9 +50,10 @@ bool HasSpace(const fs::path& folder, u64 bytes) {
     return error || space.available >= bytes + Reserve; // Not every drive tells
 }
 
-/// Removes what is in the work folder, except for its lock. Never what is needed to go back.
-bool Empty(const fs::path& work) {
-    if (Import::IsThere(work / "steps")) {
+/// Removes what is in the work folder, except for its lock. Not while the old version could be
+/// needed: see replace.h for the steps, and InstallBundle for an app that is not in its place.
+bool Empty(const Place& place, const fs::path& work) {
+    if (!IsGone(work / "steps") || IsGone(Import::Root(place.root))) {
         return false;
     }
     bool is_empty = true;
@@ -85,7 +86,7 @@ Problem Alone(const Place& place, const std::function<Problem(const fs::path& wo
         if (!lock.IsBusy()) {
             problem = action(work);
             if (problem != Problem::None) {
-                Empty(work);
+                Empty(place, work);
             }
         }
     }
@@ -93,8 +94,10 @@ Problem Alone(const Place& place, const std::function<Problem(const fs::path& wo
     return problem;
 }
 
+/// Makes sure that the program is whole. Before that, nothing of an earlier update may be removed.
 bool Settle(const Place& place, const fs::path& work, const MoveFunction& move) {
-    return place.kind != Kind::Folder || SettleSteps(Import::Root(place.root), work, move);
+    const fs::path root = Import::Root(place.root);
+    return !IsGone(root) && (place.kind != Kind::Folder || SettleSteps(root, work, move));
 }
 
 /// Whether it is what the list promised
@@ -231,14 +234,17 @@ Problem InstallBundle(const Place& place, const fs::path& work, u64 size,
         LOG_ERROR(Frontend, "Could not exchange the app: {}", errno);
         return Problem::CannotReplace;
     }
-    // Not every drive can do both at once. If the computer ends right between these two, the old
-    // app is still in .Fusion3DS-update/old, and only a person can bring it back.
+    // Not every drive can do both at once. If the computer ends right between these two, or it
+    // cannot go back, the old app is still in .Fusion3DS-update/old, and only a person can bring it
+    // back.
     const fs::path old = work / "old";
     if (!move(place.root, old)) {
         return Problem::CannotReplace;
     }
     if (!move(fresh, place.root)) {
-        move(old, place.root);
+        if (!move(old, place.root)) {
+            LOG_CRITICAL(Frontend, "The app is in {} now", Import::ToText(old));
+        }
         return Problem::CannotReplace;
     }
     Import::SyncFolder(place.root.parent_path());
@@ -255,6 +261,11 @@ Problem ProblemOf(int error) {
     }
 #endif
     return error == ENOSPC ? Problem::NoSpace : Problem::NotWritable;
+}
+
+bool IsGone(const fs::path& path) {
+    std::error_code error;
+    return fs::symlink_status(path, error).type() == fs::file_type::not_found;
 }
 
 fs::path Inside(const fs::path& folder, std::string_view name) {
@@ -320,7 +331,7 @@ Problem Download(Network& network, const Release& release, const Place& place,
     }
     return Alone(place, [&](const fs::path& work) {
         // Before anything of an earlier try is removed
-        if (!Settle(place, work, Move) || !Empty(work)) {
+        if (!Settle(place, work, Move) || !Empty(place, work)) {
             return Problem::CannotReplace;
         }
         if (!HasSpace(work, release.size)) {
@@ -422,10 +433,11 @@ void CleanUp(const Place& place, const MoveFunction& move) {
     {
         const Import::Lock lock(LockFile(work));
         if (lock.IsBusy() || !Settle(place, work, move)) {
-            return; // Another copy of the program is updating it right now
+            return; // Another copy of the program updates it right now, or the next start tries
+                    // again
         }
         // The old program may still be ending, and Windows does not remove one that runs
-        for (int i = 0; i < 40 && !Empty(work); ++i) {
+        for (int i = 0; i < 40 && !Empty(place, work); ++i) {
             std::this_thread::sleep_for(250ms);
         }
     }

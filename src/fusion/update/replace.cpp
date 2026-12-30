@@ -136,12 +136,6 @@ bool MoveInto(const fs::path& from, const fs::path& to, const MoveFunction& move
     return true;
 }
 
-/// Not if the system cannot tell. What may be there must not be forgotten.
-bool IsGone(const fs::path& path) {
-    std::error_code error;
-    return fs::symlink_status(path, error).type() == fs::file_type::not_found;
-}
-
 /// Undoes the steps, whichever of them were done. What is on the drive tells that, so this can be
 /// cut off itself and done again.
 bool GoBack(const fs::path& root, const fs::path& work, const std::vector<Step>& steps,
@@ -193,7 +187,7 @@ bool Replace(const fs::path& root, const fs::path& work, const std::vector<std::
 }
 
 bool SettleSteps(const fs::path& root, const fs::path& work, const MoveFunction& move) {
-    if (!Import::IsThere(List(work))) {
+    if (IsGone(List(work))) {
         return true;
     }
     const auto text = Import::ReadText(List(work));

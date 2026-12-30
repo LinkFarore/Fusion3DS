@@ -916,6 +916,28 @@ TEST_CASE("A second copy of the program leaves an update alone", "[update]") {
     CHECK(world.Picture() == UpdatedProgram());
 }
 
+TEST_CASE("The only copy of an app is never removed", "[update]") {
+    // As it is on a Mac if the computer ends between two moves, on a drive that cannot exchange
+    const Temporary folder;
+    const fs::path root = folder.path / "Fusion3DS.app";
+    const Place place{Kind::Bundle, root, root / "Contents" / "MacOS" / "fusion3ds"};
+    const fs::path old =
+        folder.path / ".Fusion3DS-update" / "old" / "Contents" / "MacOS" / "fusion3ds";
+    Write(old, "old");
+    CleanUp(place);
+    CHECK(Read(old) == "old");
+    FakeNetwork network;
+    CHECK(Download(network, {"9.0.0", "file", "https://github.com/x", 1, ""}, place, {}) ==
+          Problem::CannotReplace);
+    CHECK(Install({"9.0.0", "file", "https://github.com/x", 1, ""}, place) != Problem::None);
+    CHECK(Read(old) == "old");
+
+    Write(place.program, "back");
+    CleanUp(place);
+    CHECK_FALSE(fs::exists(WorkFolder(place)));
+    CHECK(Read(place.program) == "back");
+}
+
 TEST_CASE("Moving a file waits for a moment", "[update]") {
     const Temporary folder;
     Write(folder.path / "from", "x");
