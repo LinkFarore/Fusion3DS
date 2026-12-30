@@ -37,12 +37,23 @@
     },
     {
       "id": "freezes",
-      "title": "Fewer freezes with Vulkan",
+      "title": "The loading screen waits for shaders",
       "computer": {
-        "text": "With Vulkan, the loading screen waits up to 10 seconds for the shaders that a game used the last time. Before, the game could stop for a moment for each of them. When something appears for the first time ever, it can still stop."
+        "text": "With Vulkan, the loading screen waits up to 10 seconds for the shaders that a game used the last time. Before, the game could stop for a moment for each of them. Windows and Linux start with OpenGL. You can choose Vulkan under Graphics > Advanced in the settings."
       },
       "android": {
-        "text": "With Vulkan, the loading screen waits up to 10 seconds for the shaders that a game used the last time. Before, the game could stop for a moment for each of them. When something appears for the first time ever, it can still stop."
+        "text": "With Vulkan, the loading screen waits up to 10 seconds for the shaders that a game used the last time. Before, the game could stop for a moment for each of them."
+      }
+    },
+    {
+      "id": "processor_first",
+      "title": "Fewer freezes (experimental)",
+      "computer": {
+        "text": "When something appears for the first time ever, a game can stop for a moment. This new switch makes that much shorter. It works with Vulkan, is off at first, and is in the settings under Graphics > Advanced."
+      },
+      "android": {
+        "open": "graphics",
+        "text": "When something appears for the first time ever, a game can stop for a moment. This new switch makes that much shorter. It works with Vulkan, is off at first, and is in the graphics settings."
       }
     },
     {

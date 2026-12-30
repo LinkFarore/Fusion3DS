@@ -1178,7 +1178,7 @@
     <string name="runs_recompiled">Runs as recompiled code</string>
     <string name="runs_emulated">Runs without recompiled code</string>
     <string name="recompiled_before">Runs as recompiled code. Recompile it again for the newest repairs.</string>
-    <string name="recompiled_refused">The recompiled code does not fit any more, so the game runs without it. Recompile it again.</string>
+    <string name="recompiled_refused">The recompiled code does not fit anymore, so the game runs without it. Recompile it again.</string>
     <string name="recompiled_refused_short">Runs without recompiled code. Recompile it again.</string>
     <string name="recompiled_modded">A mod changes much of the game\'s code, so it runs without recompiled code.</string>
     <string name="game_page_emulated">Not recompiled yet</string>
@@ -1218,7 +1218,7 @@
     <string name="sun_height">Sun: Height</string>
     <string name="sun_height_description">Raises or lowers the sun, in degrees. A low sun throws long shadows.</string>
     <string name="sun_darkness">Sun: Darkness</string>
-    <string name="sun_darkness_description">How dark the shadows are. 100 % is what Normal or Strong gives.</string>
+    <string name="sun_darkness_description">How dark the shadows are. 100% is what Normal or Strong gives.</string>
     <string name="smooth_models">Smooth Models</string>
     <string name="smooth_models_description">Rounds the outlines of models that are near. Uses more of the processor.</string>
     <string name="screen_look">Screen look</string>

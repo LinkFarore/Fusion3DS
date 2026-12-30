@@ -83,7 +83,8 @@ Until then the game runs on Azahar's JIT.
 ## Pictures
 
 Emulation > Configure > Graphics > Enhancements has effects that work in many 3D games. All are experimental
-and off at first.
+and off at first. **Enhanced** turns on all but Widescreen with one click, together with a higher resolution, and
+**Original** turns them off again.
 
 - **Smooth Motion** draws pictures between the game's own, so that 30 a second look like 60.
 - **Widescreen** shows more of the scene at the sides, in 16:9 or 21:9.

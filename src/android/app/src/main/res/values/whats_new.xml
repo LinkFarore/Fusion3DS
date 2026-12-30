@@ -6,8 +6,10 @@
     <string name="news_0_3_enhanced_button">Choose...</string>
     <string name="news_0_3_sun_title">Sliders for the sun</string>
     <string name="news_0_3_sun_text">Sun Shadows now have sliders for where the sun stands and how dark the shadows are. They are in the graphics settings, under Fusion3DS Effects.</string>
-    <string name="news_0_3_freezes_title">Fewer freezes with Vulkan</string>
-    <string name="news_0_3_freezes_text">With Vulkan, the loading screen waits up to 10 seconds for the shaders that a game used the last time. Before, the game could stop for a moment for each of them. When something appears for the first time ever, it can still stop.</string>
+    <string name="news_0_3_freezes_title">The loading screen waits for shaders</string>
+    <string name="news_0_3_freezes_text">With Vulkan, the loading screen waits up to 10 seconds for the shaders that a game used the last time. Before, the game could stop for a moment for each of them.</string>
+    <string name="news_0_3_processor_first_title">Fewer freezes (experimental)</string>
+    <string name="news_0_3_processor_first_text">When something appears for the first time ever, a game can stop for a moment. This new switch makes that much shorter. It works with Vulkan, is off at first, and is in the graphics settings.</string>
     <string name="news_0_3_recompile_again_title">Recompile your games again</string>
     <string name="news_0_3_recompile_again_text">Recompiled games now calculate and keep time more exactly, like a 3DS does. A game that you already recompiled goes on working, and gets this once you recompile it again. When a game starts as recompiled code, it now says so, and also when that code no longer fits. The menu of the running game shows it too.</string>
     <string name="news_0_3_news_title">This page</string>

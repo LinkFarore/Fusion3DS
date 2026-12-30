@@ -812,7 +812,7 @@ void Window::AddLook(Area& area) {
     QStringList notes;
     if (!host.can_enhance) {
         notes << tr("Enhanced needs Vulkan or OpenGL. You can choose one in the settings, under "
-                    "Graphics > Graphics.");
+                    "Graphics > Advanced.");
     } else {
         if (host.card == Presets::Card::Integrated) {
             notes << tr("Your graphics chip is built into the processor. Some games may run slowly "
@@ -827,7 +827,7 @@ void Window::AddLook(Area& area) {
         }
         if (!host.has_hardware_shaders) {
             notes << tr("The shadows of the sun need the hardware shader, which is off in the "
-                        "settings, under Graphics > Graphics.");
+                        "settings, under Graphics > Advanced.");
         }
     }
     if (!notes.isEmpty()) {

@@ -61,8 +61,9 @@ Picture effects
 ---------------
 
 Menu > Emulation > Configure > Graphics > Enhancements has Smooth Motion, Widescreen, Ambient
-Occlusion, Rim Light, Sun Shadows and Smooth Models. All are off at first. Menu > View > Screen
-Layout > Overlay shows one screen large with the other on top of it.
+Occlusion, Rim Light, Sun Shadows and Smooth Models. All are off at first. Enhanced turns on all but
+Widescreen with one click, together with a higher resolution, and Original turns them off again.
+Menu > View > Screen Layout > Overlay shows one screen large with the other on top of it.
 
 
 Report a problem

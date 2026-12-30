@@ -107,7 +107,7 @@ void GameList::SetHomeScreen(bool enabled) {
                 if (!game.isValid()) {
                     ShowOnHomeScreen(
                         populating ? tr("Your games are being read again. Try again in a moment.")
-                                   : tr("The file of this game is not there any more."));
+                                   : tr("The file of this game is not there anymore."));
                     return;
                 }
                 QMenu menu;
@@ -277,7 +277,7 @@ GameDetails GameList::LookUpDetails(const Game& game) const {
 void GameList::LaunchFromHome(const QString& path) {
     const QFileInfo file(path);
     if (!file.exists() || file.isDir()) {
-        home_screen->ShowMessage(tr("The file of this game is not there any more."));
+        home_screen->ShowMessage(tr("The file of this game is not there anymore."));
         return;
     }
     emit GameChosen(path);

@@ -47,6 +47,12 @@ object WhatsNewEntries {
                     null
                 ),
                 NewsEntry(
+                    R.string.news_0_3_processor_first_title,
+                    R.string.news_0_3_processor_first_text,
+                    null,
+                    NewsTarget.GRAPHICS
+                ),
+                NewsEntry(
                     R.string.news_0_3_recompile_again_title,
                     R.string.news_0_3_recompile_again_text,
                     null,
