@@ -44,6 +44,9 @@
       "title": "Three games ready for one screen",
       "computer": {
         "text": "Mario Kart 7, Xenoblade Chronicles 3D and A Link Between Worlds come with a screen layout that we made: the big picture, with the map and other useful parts of the lower screen on it. Fusion3DS asks once when you start the game. Later, you find it in View > Screen Layout > Made for This Game."
+      },
+      "android": {
+        "text": "Mario Kart 7, Xenoblade Chronicles 3D and A Link Between Worlds come with a screen layout that we made: the big picture, with the map and other useful parts of the lower screen on it. In the game's menu, open Landscape Screen Layout > Made for This Game. With a controller, Fusion3DS asks when you start the game."
       }
     },
     {

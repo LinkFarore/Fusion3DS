@@ -183,6 +183,10 @@ Fusion::SmallScreen::Space OverlaySpace(u32 width, u32 height, bool is_swapped, 
 /// Fusion3DS: the page of the setting screen_pieces that the Overlay layout shows now, if any
 std::optional<Fusion::Pieces::Page> ShownPage();
 
+/// Goes on to the next page for the screen that is the big one now. The layout has to be made anew
+/// afterwards. Returns whether there is another one.
+bool ShowNextPage();
+
 /// Fusion3DS: whether the Overlay layout leaves the small screen out
 bool IsSmallScreenHidden();
 

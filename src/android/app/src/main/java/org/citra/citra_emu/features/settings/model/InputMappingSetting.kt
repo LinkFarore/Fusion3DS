@@ -201,6 +201,11 @@ enum class InputMappingSetting(
         SettingKeys.hotkey_lower_screen_toggle(),
         CitraSettings.SECTION_CONTROLS,
         outKey = Hotkey.LOWER_SCREEN_TOGGLE.button
+    ),
+    HOTKEY_NEXT_SCREEN_PAGE(
+        SettingKeys.hotkey_next_screen_page(),
+        CitraSettings.SECTION_CONTROLS,
+        outKey = Hotkey.NEXT_SCREEN_PAGE.button
     );
 
     /** Parse a configuration string into an input binding */

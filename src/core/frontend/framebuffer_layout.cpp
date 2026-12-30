@@ -420,6 +420,18 @@ std::optional<Fusion::Pieces::Page> ShownPage() {
     return index ? std::optional{std::move((*pages)[*index])} : std::nullopt;
 }
 
+bool ShowNextPage() {
+    if (!ShownPage()) {
+        return false;
+    }
+    const auto pages = Fusion::Pieces::Parse(Settings::values.screen_pieces.GetValue());
+    const bool is_lower_big = Settings::values.swap_screen.GetValue();
+    const auto now = Fusion::Pieces::FindPage(*pages, Fusion::Pieces::CurrentPage(), is_lower_big);
+    const auto next = Fusion::Pieces::FindPage(*pages, *now + 1, is_lower_big);
+    Fusion::Pieces::ShowPage(*next);
+    return *next != *now;
+}
+
 bool IsSmallScreenHidden() {
     if (Settings::values.hide_overlay.GetValue()) {
         return true;

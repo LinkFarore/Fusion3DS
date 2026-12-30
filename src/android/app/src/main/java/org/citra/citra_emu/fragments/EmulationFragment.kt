@@ -77,6 +77,7 @@ import org.citra.citra_emu.fusion.LowerScreen
 import org.citra.citra_emu.fusion.NewGames
 import org.citra.citra_emu.fusion.Question
 import org.citra.citra_emu.fusion.RecompiledSign
+import org.citra.citra_emu.fusion.ScreenPieces
 import org.citra.citra_emu.fusion.SlowGameWatch
 import org.citra.citra_emu.fusion.SmallScreen
 import org.citra.citra_emu.model.Game
@@ -1111,6 +1112,9 @@ class EmulationFragment :
             else -> R.id.menu_screen_layout_largescreen
         }
         popupMenu.menu.findItem(layoutOptionMenuItem).setChecked(true)
+        val titleId = NativeLibrary.getRunningTitleId()
+        popupMenu.menu.findItem(R.id.menu_ready_pieces).isVisible = ScreenPieces.hasReady(titleId)
+        popupMenu.menu.findItem(R.id.menu_next_screen_page).isVisible = ScreenPieces.hasNextPage()
 
         popupMenu.setOnMenuItemClickListener {
             when (it.itemId) {
@@ -1151,6 +1155,16 @@ class EmulationFragment :
                         Toast.LENGTH_LONG
                     ).show()
                     screenAdjustmentUtil.changeScreenOrientation(ScreenLayout.CUSTOM_LAYOUT.int)
+                    true
+                }
+
+                R.id.menu_ready_pieces -> {
+                    ScreenPieces.useReady(requireContext(), titleId)
+                    true
+                }
+
+                R.id.menu_next_screen_page -> {
+                    NativeLibrary.showScreenPage(-1)
                     true
                 }
 

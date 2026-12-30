@@ -25,15 +25,9 @@
 // that come with Fusion3DS. They belong to one game.
 
 void GMainWindow::OnNextScreenPage() {
-    if (!emulation_running || !Layout::ShownPage()) {
-        return;
+    if (emulation_running && Layout::ShowNextPage()) {
+        render_window->OnFramebufferSizeChanged();
     }
-    const auto pages = Fusion::Pieces::Parse(Settings::values.screen_pieces.GetValue());
-    const bool is_lower_big = Settings::values.swap_screen.GetValue();
-    const auto now = Fusion::Pieces::FindPage(*pages, Fusion::Pieces::CurrentPage(), is_lower_big);
-    const auto next = Fusion::Pieces::FindPage(*pages, *now + 1, is_lower_big);
-    Fusion::Pieces::ShowPage(*next);
-    render_window->OnFramebufferSizeChanged();
 }
 
 void GMainWindow::OnScreenWorkshop() {

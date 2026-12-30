@@ -753,6 +753,21 @@ void Java_org_citra_citra_1emu_NativeLibrary_showLowerScreenLarge([[maybe_unused
     }
 }
 
+void Java_org_citra_citra_1emu_NativeLibrary_showScreenPage([[maybe_unused]] JNIEnv* env,
+                                                            [[maybe_unused]] jobject obj,
+                                                            jint page) {
+    if (page >= 0) {
+        Fusion::Pieces::ShowPage(static_cast<u32>(page));
+    } else {
+        Layout::ShowNextPage();
+    }
+    auto& system = Core::System::GetInstance();
+    if (const auto powered_on = system.KeepPoweredOn()) {
+        system.GPU().Renderer().UpdateCurrentFramebufferLayout(AndroidUtils::IsPortraitMode());
+        WakeForLook();
+    }
+}
+
 jboolean Java_org_citra_citra_1emu_NativeLibrary_editSmallScreen([[maybe_unused]] JNIEnv* env,
                                                                  [[maybe_unused]] jobject obj,
                                                                  jboolean is_editing,

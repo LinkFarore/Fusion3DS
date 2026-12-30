@@ -205,4 +205,5 @@ object SettingKeys {
     external fun hotkey_combo_button(): String
     external fun hotkey_lower_screen_hold(): String
     external fun hotkey_lower_screen_toggle(): String
+    external fun hotkey_next_screen_page(): String
 }

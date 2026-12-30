@@ -186,6 +186,7 @@
     <string name="turbo_hold_hotkey">Fast Forward (Hold)</string>
     <string name="lower_screen_hold_hotkey">Lower Screen Large (Hold)</string>
     <string name="lower_screen_toggle_hotkey">Lower Screen Large (Toggle)</string>
+    <string name="next_screen_page">Next Screen Page</string>
     <string name="turbo_enabled_toast">Fast forward on</string>
     <string name="turbo_disabled_toast">Fast forward off</string>
     <string name="combo_button_settings">Configure Combo Button</string>
@@ -1310,6 +1311,14 @@
     <string name="recompile_start">Start</string>
     <string name="recompile_done">%1$s has been recompiled.</string>
     <string name="recompile_done_playing">%1$s has been recompiled. It now changes over to its new code, and you can go on playing.</string>
+    <string name="ready_pieces">Made for This Game</string>
+    <string name="ready_pieces_title">Play on One Screen</string>
+    <string name="ready_pieces_question">We made a screen layout for this game: a large picture, with the most useful parts of the lower screen on it.\n\nWould you like to use it? You can find it later in the menu of the running game, under Landscape Screen Layout > Made for This Game.</string>
+    <string name="ready_pieces_replace">This replaces your own pieces for this game. Go on?</string>
+    <string name="ready_pieces_yes">Yes</string>
+    <string name="ready_pieces_no">No</string>
+    <string name="ready_pieces_not_saved">The screen layout could not be saved for this game.</string>
+
     <string name="recompile_new_games">Recompile New Games</string>
     <string name="recompile_new_games_description">A game that you play for the first time starts right away. Fusion3DS recompiles it in the background, and the game changes over to its new code as soon as that is ready.</string>
     <string name="recompile_new_games_ask">Ask Once</string>
