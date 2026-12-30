@@ -247,23 +247,36 @@ constexpr auto Groups = std::to_array<GroupInfo>({
      }},
     {"Jump",
      [](PicaProgram& p) {
+         // The smallest program that Intel's driver for Windows gets wrong with an endless loop
          using Compare = nihstro::Instruction::Common::CompareOpType;
          constexpr u32 IfNotY = 3;
          constexpr u32 IfX = 10;
          p.Add(Op::MOV, ToTemp(0, "zw"), In(0, "zzxy"));
-         p.Flow(Op::CALLC, 0, 0, IfX);
-         p.Compare(Compare::GreaterThan, Compare::NotEqual, Uniform(40, "yzwx"), In(1, "wzyx"));
-         p.Flow(Op::JMPC, 0, 0, IfNotY);
-         p.Add(Op::MOV, ToTemp(2, "xy"), In(2, "wzyx"));
-         p.SetFlow(3, p.Here(), 0);
-         p.Add(Op::MAX, ToTemp(1), Temp(0), In(2));
-         p.Add(Op::MIN, ToTemp(1), Temp(1), In(1));
-         p.Add(Op::ADD, ToTemp(1), Temp(1), Temp(2));
-         p.Add(Op::ADD, Out(0), Temp(1), In(0));
+         p.Flow(Op::IFC, 3, 0, IfX);
+         p.Add(Op::DPH, ToTemp(0), -Temp(0, "xxyy"), Temp(1));
+         p.Compare(Compare::GreaterThan, Compare::NotEqual, Uniform(12, "yzwx"), In(1, "wzyx"));
+         p.Flow(Op::JMPC, 6, 0, IfNotY);
+         p.Add(Op::ADD, ToTemp(2), In(1), In(2));
+         p.Add(Op::ADD, Out(0), Temp(0), Temp(2));
          p.Flow(Op::END);
-         p.SetFlow(1, p.Here(), 2);
-         p.Mad(ToTemp(0), In(1), In(2), In(0));
-         p.Add(Op::ADD, ToTemp(2), Temp(0), In(1));
+     }},
+    {"Jumps and a call",
+     [](PicaProgram& p) {
+         // About half of the vertices go each way
+         using Compare = nihstro::Instruction::Common::CompareOpType;
+         constexpr u32 IfNotY = 3;
+         constexpr u32 IfX = 10;
+         p.Add(Op::MOV, ToTemp(0), In(0));
+         p.Compare(Compare::LessThan, Compare::GreaterEqual, In(0), In(2));
+         p.Flow(Op::JMPC, 4, 0, IfX);
+         p.Add(Op::ADD, ToTemp(0), Temp(0, "yzwx"), In(1));
+         p.Compare(Compare::LessEqual, Compare::GreaterThan, In(1), In(2));
+         p.Flow(Op::JMPC, 7, 0, IfNotY);
+         p.Add(Op::MUL, ToTemp(0), Temp(0), In(1, "wzyx"));
+         p.Flow(Op::CALLC, 10, 1, IfX);
+         p.Add(Op::ADD, Out(0), Temp(0), In(2));
+         p.Flow(Op::END);
+         p.Add(Op::ADD, ToTemp(0), Temp(0, "wxyz"), -In(0));
      }},
     {"Reciprocal of zero",
      [](PicaProgram& p) {

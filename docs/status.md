@@ -1101,8 +1101,8 @@ driver has built the right one in the background. The small one also has to be b
   graphics card puts it, bit for bit, and in the same order. So with this on, the vertex shaders add, multiply and
   divide in the same steps as the processor does. A division and a root are corrected with whole numbers to the
   nearest result, which is what the processor gives.
-- **The card is asked first.** When a game starts, 18 kinds of calculations and two meshes are drawn both ways and
-  compared (0.4 to 0.8 s with Mesa's software Vulkan, once in each run of the program). If one of the 4,608
+- **The card is asked first.** When a game starts, 19 kinds of calculations and two meshes are drawn both ways and
+  compared (0.4 to 0.8 s with Mesa's software Vulkan, once in each run of the program). If one of the 4,864
   positions or one pixel is not the same, nothing changes. The log says which: "Fewer freezes: the graphics card
   is exact enough", or "not exact enough, so nothing changes".
 - `tests "[.exact]"` asks each card of a computer without a game and prints a line that begins with "ANSWER".
