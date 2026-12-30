@@ -361,8 +361,9 @@ On the computer one thing opens after the other: the message that the folder for
 window about Azahar, and then the first steps or the page "What's new", or neither. If a game was named on the
 command line or opened from the Finder, neither of those two opens, and they come at the next start without
 one. If the whole program is closed while one of them is open, it counts as not seen. Both are also in the
-menu Help, "First steps..." and "What's new...", and off while a game runs. The question about a new
-version waits until nothing else is open and no game runs, and asks again every second whether that is so.
+menu Help, "First steps..." and "What's new...", and off while a game runs. The offer of a new version
+waits until nothing else is open and no game runs, and asks again every second whether that is so. What it
+does is under "Updates".
 
 The page (`src/citra_qt/whats_new.*`) has a card for each thing that is new, newest version first. "Show me"
 and the other buttons open the settings, the window about Azahar or the first steps over it, and afterwards
@@ -388,11 +389,11 @@ the page is there again. "All changes" opens the list of versions in the browser
 - `Start:` in the log says what opened: `first steps`, `news` or `nothing to show`. There is no such line if
   a game was started or the program was closed before.
 - `fusion_start_preview` (`-DENABLE_LAUNCHER_PREVIEW=ON`, source in `tools/start-preview`) starts the program
-  as each of the players in the table and some more, 46 starts in all. It checks what opens, what is stored
-  then, every button of the page at three sizes, that a controller gets to everything, and when the question
-  about a new version comes. With `--pictures`, it saves the page in every theme.
-- Not tried yet: a real Mac, where the game to start with is named only after the program is there, a real
-  controller, and the question about a new version with a real release.
+  as each of the players in the table and some more, 59 starts in all. It checks what opens, what is stored
+  then, every button of the page at three sizes, that a controller gets to everything, and the page for
+  updates with a made-up GitHub. With `--pictures`, it saves the page in every theme.
+- Not tried yet: a real Mac, where the game to start with is named only after the program is there, and a real
+  controller.
 - On Android `NewsSeen` is beside `FirstApplicationLaunch`, which has the part of `setup_seen`.
 - On Android `NewsSeen` is beside `FirstApplicationLaunch`, which has the part of `setup_seen`. The page is
   built there, see "What's New and the choice of the picture" under Android.
@@ -1324,6 +1325,40 @@ same works for the AppImage on Linux and for the zip files on a Mac. What it ref
 **On a real computer:** put `tests` into an unpacked download in the place of `fusion3ds.exe` (`fusion3ds` on a Mac)
 and start it with `"[.update-self]"`. It does everything that the button does and ends with the start of the new
 version.
+
+### The window on computers
+
+The page (`src/citra_qt/update_dialog.*`) opens by itself when the check at the start has found something, or
+with Help > "Check for updates...". It looks for a new version, offers it, downloads it with a bar, puts it in
+place and closes the program on the usual way. The new version starts at the very end of `LaunchQtFrontend`, when
+the window is gone and the settings are written. `ENABLE_QT_UPDATE_CHECKER` switches all of it. An older build
+folder needs `src/citra_qt/citra_qt_autogen/timestamp` removed after a change of it.
+
+- "Update now" is off while a game runs, is recompiled, installed or converted, and a sentence says why. This is
+  asked again after the download.
+- An offer that came by itself starts with "Later" chosen, so that a key pressed for something else does not start
+  an update.
+- "Cancel" ends the page at once. Nothing stops the replacing, which takes a moment. If the whole program is closed
+  meanwhile, it ends after that and does not start again.
+- A game that was opened from outside meanwhile waits behind the page. After an update it does not start by itself,
+  and neither does a game that the old version was started with.
+- If the program is closed while the server says nothing, its window goes at once, and the program itself up to
+  15 seconds later.
+- A copy that cannot replace itself says why and has a button for the page with the downloads.
+- Without an answer at the start nobody is told. Whoever asked in the menu gets the reason and "Try again".
+
+**Tried**
+
+- `fusion_start_preview` goes through all of it with a made-up GitHub (`--cases update-menu,update-closed` and so on):
+  every problem, closing the program in each state, a game before, during and after, a made-up controller. The case
+  `update-pictures` saves the page in three themes and at 1280x720, 900x600 and 480x320, also looked at with 150 %.
+- On Linux without a graphics card, a build called 0.1.9 inside a made-up AppImage offered the real 0.2.0, downloaded
+  it, replaced the file and started it, also after a start with a game. "Cancel" in a real download left nothing
+  behind. With a server that says nothing, the program ended 11 seconds after its window. Without the AppImage it
+  offered the downloads. "Update now" in two windows at the same moment: one was updated, the other said that the
+  files are in use, and "Try again" worked there afterwards.
+
+**Not tried:** the window on Windows and on a Mac, a real controller, and an update while a real game is recompiled.
 
 ## Mac
 
