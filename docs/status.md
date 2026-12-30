@@ -361,8 +361,9 @@ On the computer one thing opens after the other: the message that the folder for
 window about Azahar, and then the first steps or the page "What's new", or neither. If a game was named on the
 command line or opened from the Finder, neither of those two opens, and they come at the next start without
 one. If the whole program is closed while one of them is open, it counts as not seen. Both are also in the
-menu Help, "First steps..." and "What's new...", and off while a game runs. The question about a new
-version waits until nothing else is open and no game runs, and asks again every second whether that is so.
+menu Help, "First steps..." and "What's new...", and off while a game runs. The offer of a new version
+waits until nothing else is open and no game runs, and asks again every second whether that is so. What it
+does is under "Updates".
 
 The page (`src/citra_qt/whats_new.*`) has a card for each thing that is new, newest version first. "Show me"
 and the other buttons open the settings, the window about Azahar or the first steps over it, and afterwards
@@ -388,11 +389,11 @@ the page is there again. "All changes" opens the list of versions in the browser
 - `Start:` in the log says what opened: `first steps`, `news` or `nothing to show`. There is no such line if
   a game was started or the program was closed before.
 - `fusion_start_preview` (`-DENABLE_LAUNCHER_PREVIEW=ON`, source in `tools/start-preview`) starts the program
-  as each of the players in the table and some more, 46 starts in all. It checks what opens, what is stored
-  then, every button of the page at three sizes, that a controller gets to everything, and when the question
-  about a new version comes. With `--pictures`, it saves the page in every theme.
-- Not tried yet: a real Mac, where the game to start with is named only after the program is there, a real
-  controller, and the question about a new version with a real release.
+  as each of the players in the table and some more, 59 starts in all. It checks what opens, what is stored
+  then, every button of the page at three sizes, that a controller gets to everything, and the page for
+  updates with a made-up GitHub. With `--pictures`, it saves the page in every theme.
+- Not tried yet: a real Mac, where the game to start with is named only after the program is there, and a real
+  controller.
 - On Android `NewsSeen` is beside `FirstApplicationLaunch`, which has the part of `setup_seen`.
 - On Android `NewsSeen` is beside `FirstApplicationLaunch`, which has the part of `setup_seen`. The page is
   built there, see "What's New and the choice of the picture" under Android.
@@ -1260,6 +1261,106 @@ On a PC with an RTX 4070 Ti the looks were seen with Vulkan and OpenGL in Mario 
 2560x1440: sharp, in the right colors and without flicker, also when they were changed during a pause. With both
 screens and Vulkan the card takes 0.1 ms to draw the window without a look, 1.1 with the grid, 1.2 with the 3DS
 panel, 2.1 with the CRT and 0.2 to 1.0 with the others. One screen alone takes up to 0.3 ms more.
+
+## Updates
+
+Fusion3DS updates itself with one click on Windows, Linux and Mac. `src/fusion/update` does the work, without
+Qt, and `update.h` is all that the window needs. Whatever goes wrong, the old version stays complete.
+
+**What is trusted**
+
+- Only https with checked certificates. The list comes from `api.github.com/repos/LinkFarore/Fusion3DS/releases`,
+  the file from exactly `github.com/LinkFarore/Fusion3DS/releases/download/TAG/NAME`. Redirects are looked at
+  before they are followed: only to `github.com` and `*.githubusercontent.com`, for the list also `api.github.com`.
+- The list gives each file a size and a SHA-256 (`digest`). Without them, or with another name than our downloads
+  have, a new version is still offered, but only as a page. The file is checked after the download and again
+  before it is unpacked.
+- Nothing about the player is sent. On Linux and Mac a proxy in `https_proxy` or `HTTPS_PROXY` is used, as
+  `http://host:port` without a password.
+- A program that does not come from one of our downloads is never replaced. A folder on Windows has to have
+  `recompiler/3dsrecomp.exe`, `licences` and `plugins/platforms/qwindows.dll`, an AppImage has to run from its own
+  mount, an app has to have the licences in it. A copy that was built by hand has none.
+
+**What happens to the files**
+
+- Windows: the zip file is unpacked to `update.tmp` in the program's folder. Then each old file is moved to
+  `update.tmp/old` and the new one to its place, because a program that runs can be moved but not overwritten.
+  Files that did not change stay. `fusion3ds.exe` comes last. Old files in `licences`, `plugins` and `recompiler`
+  go too, everything else in the folder stays, and a package with anything in `user` is refused.
+- If a file cannot be moved within two seconds, all go back in reverse. `update.tmp/steps` lists them before the
+  first one is moved. After a crash or a power cut the next start reads it and goes back. If somebody unpacked
+  another version by hand in between, that one stays.
+- What that cannot save: a power cut in the moment when `fusion3ds.exe` itself is moved, or when Qt has a new
+  version and only some of its files are exchanged. Then the program may not start. Unpacking the download over
+  the folder helps, and saves and settings are not touched.
+- Linux: the new AppImage is written beside the old one, in a folder with `.update` at the end of its name, and
+  takes its place in one step. It keeps the name and the rights, so shortcuts and Steam go on working.
+- Mac: `ditto` unpacks the app beside the old one, `codesign` checks it, and macOS exchanges both in one step. On a
+  drive that cannot do this there are two steps, and a power cut between them leaves the old app in
+  `.Fusion3DS-update/old`. An app that macOS runs from a hidden copy (App Translocation) has to be moved to
+  another folder first.
+- The new version starts with the environment from before the AppImage, without open files of the old one. It
+  removes what is left of the old version. If two copies of Fusion3DS are open, only one can update.
+
+**Tried**
+
+- `src/tests/fusion/update.cpp`: odd lists, addresses and packages; every byte of a small package damaged; a fault
+  and an end of the program at each of 20 moves, also while going back; a killed process, a read-only folder, a
+  drive that gets full. After each of them all files are the same as before, byte for byte. 36,000 packages with
+  random damage, read with the address and undefined behavior sanitizers, showed no fault.
+- On Linux, `tests "[.update]"` asked GitHub as version 0.1.0 and put the real 0.2.0 in the place of made-up
+  programs, the Windows package too (143 files). `tests "[.update-self]"` did the whole way from the search for its
+  own place to the start of the real 0.2.0, which opened its window.
+- A server with a certificate of its own got no request.
+- The exchange on a Mac ran on Linux with stand-ins for `ditto`, `codesign` and the exchange of macOS: a bad
+  signature, the wrong processor, a drive without the exchange, and a fault while going back.
+
+**Not tried:** Windows. That part is only checked for its types here, the renames themselves are the same code that
+the tests run on Linux. Mac: `mac.yml` does it on GitHub's Macs from the next run on. Also not tried: a real power cut,
+a virus scanner that holds files, `Program Files`, and whether macOS asks before an app in `/Applications` may
+exchange itself.
+
+**Before a release**, check that the version before it can take the new downloads:
+`FUSION3DS_UPDATE_FILE=Fusion3DS-0.4.0-windows-x64.zip tests "[.update]"`, with the tests of that older version. The
+same works for the AppImage on Linux and for the zip files on a Mac. What it refuses, players could only get by hand.
+
+**On a real computer:** put `tests` into an unpacked download in the place of `fusion3ds.exe` (`fusion3ds` on a Mac)
+and start it with `"[.update-self]"`. It does everything that the button does and ends with the start of the new
+version.
+
+### The window on computers
+
+The page (`src/citra_qt/update_dialog.*`) opens by itself when the check at the start has found something, or
+with Help > "Check for updates...". It looks for a new version, offers it, downloads it with a bar, puts it in
+place and closes the program on the usual way. The new version starts at the very end of `LaunchQtFrontend`, when
+the window is gone and the settings are written. `ENABLE_QT_UPDATE_CHECKER` switches all of it. An older build
+folder needs `src/citra_qt/citra_qt_autogen/timestamp` removed after a change of it.
+
+- "Update now" is off while a game runs, is recompiled, installed or converted, and a sentence says why. This is
+  asked again after the download.
+- An offer that came by itself starts with "Later" chosen, so that a key pressed for something else does not start
+  an update.
+- "Cancel" ends the page at once. Nothing stops the replacing, which takes a moment. If the whole program is closed
+  meanwhile, it ends after that and does not start again.
+- A game that was opened from outside meanwhile waits behind the page. After an update it does not start by itself,
+  and neither does a game that the old version was started with.
+- If the program is closed while the server says nothing, its window goes at once, and the program itself up to
+  15 seconds later.
+- A copy that cannot replace itself says why and has a button for the page with the downloads.
+- Without an answer at the start nobody is told. Whoever asked in the menu gets the reason and "Try again".
+
+**Tried**
+
+- `fusion_start_preview` goes through all of it with a made-up GitHub (`--cases update-menu,update-closed` and so on):
+  every problem, closing the program in each state, a game before, during and after, a made-up controller. The case
+  `update-pictures` saves the page in three themes and at 1280x720, 900x600 and 480x320, also looked at with 150 %.
+- On Linux without a graphics card, a build called 0.1.9 inside a made-up AppImage offered the real 0.2.0, downloaded
+  it, replaced the file and started it, also after a start with a game. "Cancel" in a real download left nothing
+  behind. With a server that says nothing, the program ended 11 seconds after its window. Without the AppImage it
+  offered the downloads. "Update now" in two windows at the same moment: one was updated, the other said that the
+  files are in use, and "Try again" worked there afterwards.
+
+**Not tried:** the window on Windows and on a Mac, a real controller, and an update while a real game is recompiled.
 
 ## Mac
 

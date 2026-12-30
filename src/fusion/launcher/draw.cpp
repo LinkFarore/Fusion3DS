@@ -192,6 +192,13 @@ void Symbol(QPainter& painter, Glyph glyph, const QRectF& area, const QColor& co
         polyline({{0.50, 0.66}, {0.50, 0.14}});
         polyline({{0.32, 0.31}, {0.50, 0.13}, {0.68, 0.31}});
         break;
+    case Glyph::Download:
+        // An arrow into a tray
+        line(0.10);
+        polyline({{0.16, 0.62}, {0.16, 0.86}, {0.84, 0.86}, {0.84, 0.62}});
+        polyline({{0.50, 0.12}, {0.50, 0.64}});
+        polyline({{0.32, 0.47}, {0.50, 0.65}, {0.68, 0.47}});
+        break;
     case Glyph::Play: {
         painter.setPen(QPen(color, 0.12, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
         painter.setBrush(color);

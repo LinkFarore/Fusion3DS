@@ -1,4 +1,5 @@
 add_subdirectory(import)
+add_subdirectory(update)
 if (ENABLE_QT)
     add_subdirectory(launcher)
 endif()

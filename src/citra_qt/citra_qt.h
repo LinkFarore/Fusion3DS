@@ -28,6 +28,9 @@
 #include "citra_qt/compatibility_list.h"
 #include "citra_qt/hotkeys.h"
 #include "citra_qt/notification_led.h"
+#ifdef ENABLE_QT_UPDATE_CHECKER
+#include "citra_qt/update_work.h"
+#endif
 #include "core/core.h"
 #include "core/savestate.h"
 #include "fusion/launcher/guide.h"
@@ -155,6 +158,13 @@ public:
 
     explicit GMainWindow(Core::System& system);
     ~GMainWindow();
+
+#ifdef ENABLE_QT_UPDATE_CHECKER
+    /// What has to be started once this window is gone, after an update
+    const std::optional<Fusion::Update::Place>& UpdatedPlace() const {
+        return updated_place;
+    }
+#endif
 
     /// Opens what is due at the start, as soon as the event loop runs. Before that, nothing in
     /// those pages could end the program.
@@ -390,10 +400,11 @@ private slots:
     void OnIncreaseVolume();
     void OnMute();
 #ifdef ENABLE_QT_UPDATE_CHECKER
-    void OnEmulatorUpdateAvailable();
+    /// Looks for a new version beside everything else, and offers it if there is one.
+    void CheckForUpdateAtStart();
+    /// Offers the version that has been found, as soon as nothing else is going on.
+    void OfferUpdate();
 #endif
-    /// Asks whether to download a new version, as soon as nothing else is going on.
-    void OfferUpdate(const QString& version);
     void OnSwitchDiskResources(VideoCore::LoadCallbackStage stage, std::size_t value,
                                std::size_t total, const std::string& object);
 #ifdef ENABLE_DEVELOPER_OPTIONS
@@ -447,6 +458,13 @@ private:
     /// The page about what is new in these releases
     void ShowNews(std::span<const Fusion::News::Release> releases);
     void OpenNewsTarget(Fusion::News::Target target);
+#ifdef ENABLE_QT_UPDATE_CHECKER
+    /// The page that looks for a new version, or offers the one that has been found, and puts it
+    /// in place. Then the program closes.
+    void ShowUpdate(std::optional<UpdateFound> found = {});
+    /// Why the program cannot be replaced right now. Empty if it can.
+    QString UpdateHindrance() const;
+#endif
     /// The settings, at one of their pages and at the control or the hotkey with this name in it
     void OpenSettings(std::optional<SettingsPage> page = {}, const char* name = nullptr);
     /// The graphics card that draws the games with the settings as they are
@@ -521,8 +539,6 @@ private:
     bool holds_games = false;
     QString held_game;
     QTimer held_game_timer;
-    QString offered_update; ///< Is asked about once `offer_timer` finds a good moment
-    QTimer offer_timer;
     // The title id of the game currently running
     u64 game_title_id;
     // Fusion3DS: the file with the settings of the game currently running, as in QtConfig. Empty if
@@ -617,9 +633,12 @@ private:
     std::shared_ptr<Camera::QtMultimediaCameraHandlerFactory> qt_cameras;
 
 #ifdef ENABLE_QT_UPDATE_CHECKER
-    // Prompt shown when update check succeeds
-    QFuture<QString> update_future;
-    QFutureWatcher<QString> update_watcher;
+    /// The check at the start, and what it has found until `offer_timer` finds a good moment
+    QFutureWatcher<UpdateFound> update_watcher;
+    std::optional<UpdateFound> found_update;
+    QTimer offer_timer;
+    /// The new version, if the program closes only to start it
+    std::optional<Fusion::Update::Place> updated_place;
 #endif
 
 #ifdef __unix__

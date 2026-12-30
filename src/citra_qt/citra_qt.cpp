@@ -90,7 +90,7 @@
 #include "citra_qt/uisettings.h"
 #include "common/play_time_manager.h"
 #ifdef ENABLE_QT_UPDATE_CHECKER
-#include "citra_qt/update_checker.h"
+#include "citra_qt/update_dialog.h"
 #endif
 #include "citra_qt/util/clickable_label.h"
 #include "citra_qt/util/graphics_device_info.h"
@@ -554,14 +554,7 @@ GMainWindow::GMainWindow(Core::System& system_)
 
 #ifdef ENABLE_QT_UPDATE_CHECKER
     if (UISettings::values.check_for_update_on_start) {
-        update_future = QtConcurrent::run([]() -> QString {
-            const std::optional<std::string> release = UpdateChecker::GetNewerRelease(
-                Common::g_build_fullname, ShouldCheckForPrereleaseUpdates());
-            return release ? QString::fromStdString(*release) : QString{};
-        });
-        QObject::connect(&update_watcher, &QFutureWatcher<QString>::finished, this,
-                         &GMainWindow::OnEmulatorUpdateAvailable);
-        update_watcher.setFuture(update_future);
+        CheckForUpdateAtStart();
     }
 #endif
 
@@ -1259,8 +1252,10 @@ void GMainWindow::ConnectAppEvents() {
     connect(filter, &GApplicationEventFilter::FileOpen, this, &GMainWindow::OnFileOpen);
     held_game_timer.setSingleShot(true);
     connect(&held_game_timer, &QTimer::timeout, this, &GMainWindow::StartHeldGame);
+#ifdef ENABLE_QT_UPDATE_CHECKER
     offer_timer.setSingleShot(true);
-    connect(&offer_timer, &QTimer::timeout, this, [this] { OfferUpdate(offered_update); });
+    connect(&offer_timer, &QTimer::timeout, this, &GMainWindow::OfferUpdate);
+#endif
 }
 
 void GMainWindow::ConnectWidgetEvents() {
@@ -1444,6 +1439,11 @@ void GMainWindow::ConnectMenuEvents() {
     connect_menu(ui->action_First_Steps, [this] { HoldGames([this] { OpenFirstSteps(); }); });
     connect_menu(ui->action_Whats_New,
                  [this] { HoldGames([this] { ShowNews(Fusion::News::All()); }); });
+#ifdef ENABLE_QT_UPDATE_CHECKER
+    connect_menu(ui->action_Check_For_Updates, [this] { HoldGames([this] { ShowUpdate(); }); });
+#else
+    ui->action_Check_For_Updates->setVisible(false);
+#endif
     connect_menu(ui->action_Open_Log_Folder, []() {
         QString path = QString::fromStdString(FileUtil::GetUserPath(FileUtil::UserPath::LogDir));
         QDesktopServices::openUrl(QUrl::fromLocalFile(path));
@@ -5124,6 +5124,9 @@ void GMainWindow::closeEvent(QCloseEvent* event) {
                 exit_state = ExitState::None;
             } else {
                 QtConfig::SetResetOnExit(false);
+#ifdef ENABLE_QT_UPDATE_CHECKER
+                updated_place.reset();
+#endif
             }
         });
         return;
@@ -5510,31 +5513,67 @@ void GMainWindow::OnMoviePlaybackCompleted() {
 }
 
 #ifdef ENABLE_QT_UPDATE_CHECKER
-void GMainWindow::OnEmulatorUpdateAvailable() {
-    QString version_string = update_future.result();
-    if (version_string.isEmpty())
-        return;
-
-    OfferUpdate(version_string);
+void GMainWindow::CheckForUpdateAtStart() {
+    connect(
+        &update_watcher, &QFutureWatcherBase::finished, this,
+        [this] {
+            // Without an answer nobody is told, because nobody has asked
+            if (UpdateFound found = update_watcher.result(); found.release) {
+                found_update = std::move(found);
+                OfferUpdate();
+            }
+        },
+        Qt::SingleShotConnection);
+    update_watcher.setFuture(
+        QtConcurrent::run(TheUpdateWork().check, ShouldCheckForPrereleaseUpdates()));
 }
-#endif
 
-void GMainWindow::OfferUpdate(const QString& version) {
+void GMainWindow::OfferUpdate() {
     // Not over a game, nor over another page or a menu, nor before one that opens at the start
     if (IsAsking() || emulation_running || emu_thread || !held_game.isEmpty() ||
         !next_game_path.isEmpty() || QApplication::activePopupWidget()) {
-        offered_update = version;
         offer_timer.start(1000);
         return;
     }
-    if (Popups::Information(
-            this, tr("Update Available"),
-            tr("Update %1 for Fusion3DS is available.\nWould you like to download it?")
-                .arg(version),
-            QMessageBox::Yes | QMessageBox::Ignore) == QMessageBox::Yes) {
-        QDesktopServices::openUrl(QUrl(QStringLiteral(FUSION3DS_LINK_RELEASES)));
+    HoldGames([this] { ShowUpdate(std::exchange(found_update, {})); });
+}
+
+void GMainWindow::ShowUpdate(std::optional<UpdateFound> found) {
+    // Whoever has asked gets no second offer from the check at the start
+    update_watcher.disconnect(this);
+    offer_timer.stop();
+    UpdateDialog dialog(
+        this, TheUpdateWork(), ShouldCheckForPrereleaseUpdates(),
+        [this] { return UpdateHindrance(); }, std::move(found));
+    if (Popups::Exec(dialog, Popups::Shape::Page) != QDialog::Accepted) {
+        return;
+    }
+    held_game.clear(); // It must not start in the old version any more
+    if (dialog.StartsAgain()) {
+        updated_place = dialog.GetPlace();
+    }
+    close();
+}
+
+QString GMainWindow::UpdateHindrance() const {
+    if (emulation_running || emu_thread) {
+        return tr("Close the game first.");
+    }
+    if (recompile_dialog && recompile_dialog->IsWorking()) {
+        return tr("Wait until recompiling is done.");
+    }
+    return IsConverting() ? tr("Wait until your files are installed or converted.") : QString{};
+}
+
+/// After an update, once the window is gone and everything is saved
+static void StartUpdatedProgram(const Fusion::Update::Place& place) {
+    if (!TheUpdateWork().start(place)) {
+        Popups::Information(
+            nullptr, QStringLiteral("Fusion3DS"),
+            GMainWindow::tr("The new version is in place. Please start Fusion3DS again."));
     }
 }
+#endif
 
 void GMainWindow::OnSwitchDiskResources(VideoCore::LoadCallbackStage stage, std::size_t value,
                                         std::size_t total, const std::string& object) {
@@ -5807,6 +5846,16 @@ int LaunchQtFrontend(int argc, char* argv[]) {
 
     auto& system{Core::System::GetInstance()};
 
+#ifdef ENABLE_QT_UPDATE_CHECKER
+    // Before the window, so that it happens after the end of it
+    std::optional<Fusion::Update::Place> updated_place;
+    SCOPE_EXIT({
+        if (updated_place) {
+            StartUpdatedProgram(*updated_place);
+        }
+    });
+#endif
+
     // Register Qt image interface
     system.RegisterImageInterface(std::make_shared<QtImageInterface>());
 
@@ -5835,6 +5884,14 @@ int LaunchQtFrontend(int argc, char* argv[]) {
     }
     main_window.Begin();
 
+#ifdef ENABLE_QT_UPDATE_CHECKER
+    // The end of the program waits for it, as for all others in this pool
+    (void)QtConcurrent::run(TheUpdateWork().clean_up);
+#endif
+
     int result = app.exec();
+#ifdef ENABLE_QT_UPDATE_CHECKER
+    updated_place = main_window.UpdatedPlace();
+#endif
     return result;
 }

@@ -18,7 +18,7 @@
 #include "fusion/import/import_folder.h"
 #include "fusion/import/import_settings.h"
 
-/// What planning and copying have in common. Only for the files of this folder.
+/// What planning and copying have in common. Only for the files of this folder and of ../update.
 namespace Fusion::Import {
 
 /// At the end of the name of what is not finished yet
@@ -104,6 +104,8 @@ public:
         return error;
     }
 
+    /// From the start of the file, below 2 GiB
+    bool Seek(u64 position);
     std::size_t Read(std::vector<u8>& buffer);
     bool Write(const void* data, std::size_t bytes);
     /// Waits until it is on the drive.

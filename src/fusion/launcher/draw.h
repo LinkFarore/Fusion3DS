@@ -29,6 +29,7 @@ enum class Glyph {
     NewFolder,
     Pencil,
     Out,
+    Download,
     Play,
     Lightning,
     More,
