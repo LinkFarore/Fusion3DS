@@ -32,7 +32,8 @@ from the hints Zakuro wrote next to its library or the file given.
 --install installs the library when a dir to work in is given too, and
 --library-dir names the folder it goes to. --background compiles below
 normal priority and leaves a core free. --stop-with-input stops the build
-when standard input ends, for programs that run it.
+when standard input ends, for programs that run it. a 1 there leaves only
+one compiler running, while a game is played, and a 0 brings the others back.
 3dsrecomp source ", env!("RECOMP_SOURCE"));
 
 /// what the cli options ask for
@@ -152,7 +153,11 @@ fn build(path: &str, given: Option<&Path>, options: &Options) {
     if options.stop_with_input {
         compile::end_with_this_process();
         std::thread::spawn(|| {
-            let _ = std::io::copy(&mut std::io::stdin(), &mut std::io::sink());
+            // whoever runs this writes 1 when a game starts and 0 when it ends
+            for byte in std::io::Read::bytes(std::io::stdin()).map_while(Result::ok) {
+                let most = if byte == b'1' { 1 } else { usize::MAX };
+                compile::AT_MOST.store(most, Ordering::Relaxed);
+            }
             CANCEL.store(true, Ordering::Relaxed);
             compile::ABORT.store(true, Ordering::SeqCst);
             // writing the C of a big game takes a while and never looks up
@@ -161,6 +166,12 @@ fn build(path: &str, given: Option<&Path>, options: &Options) {
                 exit(1);
             }
         });
+    }
+    // writing the C and linking are no more urgent than the compilers
+    #[cfg(unix)]
+    if options.background {
+        // safe bc it only changes the priority of this thread and of those it starts
+        unsafe { libc::setpriority(libc::PRIO_PROCESS, 0, 19) };
     }
     let update = options.update.as_deref().map(|path| {
         Update::load(path).unwrap_or_else(|error| {

@@ -5,6 +5,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, ExitStatus, Stdio};
 use std::sync::{Condvar, Mutex};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::time::Duration;
 
 /// floats must round exactly like the interpreter, so nothing gets fused into a multiply add
 const FLAGS: &[&str] = &["-O2", "-ffp-contract=off", "-fno-math-errno", "-w"];
@@ -33,6 +34,9 @@ pub type Progress<'a> = &'a (dyn Fn(usize, usize) -> bool + Sync);
 /// set to end the compilers that run right now and start no more, for a program that wants to quit
 pub static ABORT: AtomicBool = AtomicBool::new(false);
 
+/// how many compilers may run at once, less while a game is played. one always may
+pub static AT_MOST: AtomicUsize = AtomicUsize::new(usize::MAX);
+
 /// whether compilers may run by now, before that a program that wants to quit leaves nothing behind
 /// set before ABORT is read, and read after ABORT is set, so one of the two always notices
 pub static STARTED: AtomicBool = AtomicBool::new(false);
@@ -48,7 +52,7 @@ fn wait(command: &mut Command) -> std::io::Result<ExitStatus> {
             let _ = child.kill();
             return child.wait();
         }
-        std::thread::sleep(std::time::Duration::from_millis(20));
+        std::thread::sleep(Duration::from_millis(20));
     }
 }
 
@@ -66,7 +70,7 @@ fn killed(_: &std::io::Result<ExitStatus>) -> bool {
 
 /// how often something the system ended gets another go, and how long to wait before
 const RETRIES: usize = 5;
-const RETRY_PAUSE: std::time::Duration = std::time::Duration::from_secs(3);
+const RETRY_PAUSE: Duration = Duration::from_secs(3);
 
 /// runs what command makes, again when the system ended it
 fn wait_again(mut command: impl FnMut() -> Command) -> std::io::Result<ExitStatus> {
@@ -189,7 +193,7 @@ fn lower(command: &mut Command) {
     // safe bc setpriority is fine to call between fork and exec
     unsafe {
         command.pre_exec(|| {
-            libc::setpriority(libc::PRIO_PROCESS, 0, 10);
+            libc::setpriority(libc::PRIO_PROCESS, 0, 19);
             Ok(())
         });
     }
@@ -357,11 +361,14 @@ pub fn objects(
                             break None;
                         }
                         let index = order[next];
-                        if running == 0 || budget.is_none_or(|budget| using + needs[index] <= budget) {
+                        let may_run = running < AT_MOST.load(Ordering::Relaxed)
+                            && budget.is_none_or(|budget| using + needs[index] <= budget);
+                        if running == 0 || may_run {
                             *state = (next + 1, using + needs[index], running + 1);
                             break Some(index);
                         }
-                        state = freed.wait(state).unwrap();
+                        // not only until one ends, AT_MOST can change too
+                        state = freed.wait_timeout(state, Duration::from_secs(1)).unwrap().0;
                     }
                 };
                 let Some(index) = index else { break };

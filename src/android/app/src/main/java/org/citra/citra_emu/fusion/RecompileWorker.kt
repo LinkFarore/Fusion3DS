@@ -21,6 +21,7 @@ import java.io.File
 import java.io.IOException
 import java.util.Date
 import java.util.UUID
+import java.util.concurrent.atomic.AtomicInteger
 import org.citra.citra_emu.BuildConfig
 import org.citra.citra_emu.R
 import org.citra.citra_emu.utils.Log
@@ -100,6 +101,19 @@ class RecompileWorker(private val context: Context, params: WorkerParameters) :
         }
     }
 
+    /** The recompiler runs only one compiler after a 1, and as many as it can after a 0. */
+    @Synchronized
+    private fun holdBack() {
+        try {
+            process?.outputStream?.run {
+                write(if (gamesInSight.get() > 0) '1'.code else '0'.code)
+                flush()
+            }
+        } catch (_: IOException) {
+            // It has just ended
+        }
+    }
+
     /** Returns what went wrong, or nothing. */
     private fun run(workFolder: File): String {
         val path = inputData.getString(Recompiler.KEY_PATH)!!
@@ -126,6 +140,7 @@ class RecompileWorker(private val context: Context, params: WorkerParameters) :
         if (isEnded()) {
             onStopped()
         }
+        holdBack()
 
         val report = CrashReport.recompiling(context)
         val memory = ActivityManager.MemoryInfo()
@@ -234,6 +249,20 @@ class RecompileWorker(private val context: Context, params: WorkerParameters) :
         /** Ends the recompiler if it works for this one. */
         fun onStop(id: UUID) {
             current?.takeIf { it.id == id }?.onStopped()
+        }
+
+        /** Pages with a game. For a moment there can be two, when one follows another. */
+        private val gamesInSight = AtomicInteger()
+
+        /** A game that is played gets most of the processor. */
+        fun onGameShown() {
+            gamesInSight.incrementAndGet()
+            current?.holdBack()
+        }
+
+        fun onGameHidden() {
+            gamesInSight.decrementAndGet()
+            current?.holdBack()
         }
 
         private val COMPILED = Regex("compiled (\\d+) of (\\d+)")

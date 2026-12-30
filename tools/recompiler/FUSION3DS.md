@@ -22,7 +22,7 @@ This is a copy of [3dsrecomp](https://github.com/fearkov/3dsrecomp) by fearkov, 
 - `abi/recomp.h` has the prices of the library's divisions as the JIT counts them.
 - `abi/recomp.h` keeps the slow ways to reach memory out of the generated functions.
 - `src/compile.rs` turns off checks some systems' compilers add, takes more flags from
-  `RECOMP_CFLAGS`, and can end the compilers it runs.
+  `RECOMP_CFLAGS`, can end the compilers it runs, and runs fewer while a game is played.
 - `src/build.rs` leaves out the list of hints when `RECOMP_NO_LIST` is set.
 - `src/main.rs` has options for the application: `--update`, `--install`, `--library-dir`,
   `--background` and `--stop-with-input`.

@@ -43,5 +43,8 @@ object RecompiledSign {
         } else if (refusal == Recompiler.REFUSED_DOES_NOT_FIT) {
             Toast.makeText(context, R.string.recompiled_refused_short, Toast.LENGTH_LONG).show()
         }
+        if (RecompileWorker.isRunning) {
+            Toast.makeText(context, R.string.recompile_beside_game, Toast.LENGTH_LONG).show()
+        }
     }
 }

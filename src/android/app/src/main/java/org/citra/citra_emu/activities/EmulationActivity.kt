@@ -47,6 +47,7 @@ import org.citra.citra_emu.features.settings.utils.SettingsFile
 import org.citra.citra_emu.fragments.EmulationFragment
 import org.citra.citra_emu.fragments.MessageDialogFragment
 import org.citra.citra_emu.fusion.Question
+import org.citra.citra_emu.fusion.RecompileWorker
 import org.citra.citra_emu.model.Game
 import org.citra.citra_emu.ui.main.MainActivity
 import org.citra.citra_emu.utils.BuildUtil
@@ -366,7 +367,13 @@ class EmulationActivity : AppCompatActivity() {
         }
     }
 
+    override fun onStart() {
+        super.onStart()
+        RecompileWorker.onGameShown()
+    }
+
     override fun onStop() {
+        RecompileWorker.onGameHidden()
         secondaryDisplayManager.releasePresentation()
         super.onStop()
     }

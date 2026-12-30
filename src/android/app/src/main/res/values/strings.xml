@@ -19,7 +19,7 @@
     <string name="install_game_content">Install CIA file</string>
     <string name="install_game_content_description">Install applications, updates or DLC</string>
     <string name="share_log">Share Log</string>
-    <string name="share_log_description">Share Fusion3DS\'s log file to debug issues</string>
+    <string name="share_log_description">Share Fusion3DS\'s log files to debug issues. They are in the folder \"log\" of your user folder.</string>
     <string name="gpu_driver_manager">GPU Driver Manager</string>
     <string name="install_gpu_driver">Install GPU driver</string>
     <string name="install_gpu_driver_description">Install alternative drivers for potentially better performance or accuracy</string>
@@ -28,7 +28,7 @@
     <string name="custom_driver_not_supported_description">Custom driver loading isn\'t currently supported for this device.\nCheck this option again in the future to see if support was added!</string>
     <string name="custom_driver_non_adreno_warning">Non Adreno GPU detected</string>
     <string name="custom_driver_non_adreno_warning_description">Most custom drivers are built for Qualcomm Adreno GPUs, only install a driver made for your GPU. If a driver fails to load, Fusion3DS will fall back to the system driver. If applications crash, select \"System GPU driver\".</string>
-    <string name="share_log_not_found">No log file found</string>
+    <string name="share_log_not_found">No log file found. Restart Fusion3DS and try again.</string>
     <string name="select_games_folder">Select Games Folder</string>
     <string name="select_games_folder_description">Allows Fusion3DS to fill the list of games</string>
     <string name="about">About</string>
@@ -342,7 +342,7 @@
     <string name="swap_eyes_3d">Swap Eyes</string>
     <string name="swap_eyes_3d_description">Swaps which eye is shown in which side. Combined with Side by Side mode makes it possible to see 3D by crossing your eyes!</string>
     <string name="render_3d_which_display">Render Stereoscopic 3D</string>
-    <string name="render_3d_which_display_description">Whether to enable stereoscopic 3D, and on which displays. The single display options are only relevant when multiple displays are connected.</string>
+    <string name="render_3d_which_display_description">Whether to enable stereoscopic 3D, and on which displays. The single display options are only relevant when multiple displays are connected. Games with 3D draw the top screen twice, which can make them much slower.</string>
     <string name="render_3d_which_display_both">On (All Displays)</string>
     <string name="render_3d_which_display_primary">On (Primary Display Only)</string>
     <string name="render_3d_which_display_secondary">On (Secondary Display Only)</string>
@@ -385,6 +385,7 @@
     <string name="hw_shaders">Enable Hardware Shader</string>
     <string name="hw_shaders_description">Uses hardware to emulate 3DS shaders. When enabled, game performance will be significantly improved.</string>
     <string name="cpu_clock_speed">CPU Clock Speed</string>
+    <string name="cpu_clock_speed_description">Games made for the New 3DS run at 804 MHz with 100%. If one of them is slow, 33% gives it the 268 MHz of the old 3DS.</string>
     <string name="vsync">Enable V-Sync</string>
     <string name="vsync_description">Synchronizes the game frame rate to the refresh rate of your device. Can cause additional input latency but may reduce tearing in some cases.</string>
     <string name="renderer_debug">Debug Renderer</string>
@@ -1236,7 +1237,7 @@
     <string name="effect_normal">Normal</string>
     <string name="effect_strong">Strong</string>
     <string name="smooth_motion">Smooth Motion</string>
-    <string name="smooth_motion_description">Makes games that run at 30 pictures a second or less move as smoothly as at 60, by drawing pictures between the game\'s own. The speed of the game does not change. Pictures show up to one refresh later.</string>
+    <string name="smooth_motion_description">Makes games that run at 30 pictures a second or less move as smoothly as at 60, by drawing pictures between the game\'s own. The speed of the game does not change. Pictures show up to one refresh later. It rests while a game is too slow for it.</string>
     <string name="widescreen">Widescreen</string>
     <string name="widescreen_description">Makes the top screen wider and shows more of a 3D scene at its sides. Games without a 3D scene are stretched. Some games leave out objects at the sides.</string>
     <string name="ambient_occlusion">Ambient Occlusion</string>
@@ -1279,12 +1280,13 @@
     <string name="recompile">Recompile</string>
     <string name="recompile_again">Recompile Again</string>
     <string name="recompile_delete">Delete Recompiled Code</string>
-    <string name="recompile_description">Fusion3DS translates the code of %1$s into code for this device. The game\'s own code then runs faster and uses less power. This takes several minutes, so it is best to connect the charger. You can keep using other apps meanwhile.</string>
-    <string name="recompile_exists">%1$s has been recompiled. Do it again after you installed an update of the game or of Fusion3DS.</string>
+    <string name="recompile_description">Fusion3DS translates the code of %1$s into code for this device. The game\'s own code then runs faster and uses less power. This takes several minutes, so it is best to connect the charger. You can keep using other apps meanwhile. Games can be slower until it is done.</string>
+    <string name="recompile_exists">%1$s has been recompiled. Do it again after you installed an update of the game or of Fusion3DS. Games can be slower until it is done.</string>
     <string name="recompile_waiting">Waiting to recompile…</string>
     <string name="recompile_percent">Recompiling… %1$d%%</string>
     <string name="recompile_starting">Recompiling…</string>
     <string name="recompile_running">Recompiling %1$s</string>
+    <string name="recompile_beside_game">A game is still being recompiled. Until that is done, games can be slower.</string>
     <string name="recompile_stop">Stop</string>
     <string name="recompile_start">Start</string>
     <string name="recompile_done">%1$s has been recompiled.</string>
