@@ -463,7 +463,7 @@
          <string>Smooth Motion (experimental)</string>
         </property>
         <property name="toolTip">
-         <string>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Makes games that run at 30 pictures a second or less move as smoothly as at 60, by drawing pictures between the game's own. The speed of the game does not change. Pictures show up to one refresh later. Works with OpenGL and Vulkan.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</string>
+         <string>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Makes games that run at 30 pictures a second or less move as smoothly as at 60, by drawing pictures between the game's own. The speed of the game does not change. Pictures show up to one refresh later. It rests while a game is too slow for it. Works with OpenGL and Vulkan.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</string>
         </property>
        </widget>
       </item>

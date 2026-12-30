@@ -3,6 +3,9 @@
 // Refer to the LICENSE.txt file included.
 
 #include <algorithm>
+#include "common/logging/log.h"
+#include "common/settings.h"
+#include "core/core_timing.h"
 #include "core/perf_stats.h"
 #include "fusion/gfx/smoother.h"
 #include "video_core/gpu.h"
@@ -11,9 +14,68 @@
 
 namespace Fusion::Scene {
 
-Smoother::Smoother(VideoCore::GPU& gpu_) : gpu{gpu_}, recorder{gpu_} {
-    recorder.SetFrameHandler(
+namespace {
+
+/// How long a refresh may take on average, as a part of what it should. Slower than this for some
+/// seconds, the game gets all the time there is.
+constexpr double Slow = 1.05;
+constexpr u64 Window = 60; ///< In refreshes, like all that follow
+constexpr u32 SlowInARow = 3;
+constexpr u64 Hold = 1800;
+constexpr u64 LongestHold = Hold * 8;
+/// A game that shows a picture on each refresh is looked at only now and then.
+constexpr u64 Unused = 300;
+constexpr u64 UnusedHold = 120;
+constexpr u64 Look = 20;
+
+} // namespace
+
+Smoother::Smoother(VideoCore::GPU& gpu_) : gpu{gpu_} {
+    Begin();
+}
+
+Smoother::~Smoother() = default;
+
+void Smoother::Begin() {
+    recorder = std::make_unique<Recorder>(gpu);
+    recorder->SetFrameHandler(
         [this](std::shared_ptr<const Frame> frame) { OnFrame(std::move(frame)); });
+    began = refresh;
+}
+
+void Smoother::Rest(u64 refreshes) {
+    recorder.reset();
+    last.reset();
+    waiting = 0;
+    rests_until = refresh + refreshes;
+}
+
+void Smoother::Watch() {
+    if (refresh % Window == 0) {
+        const auto now = std::chrono::steady_clock::now();
+        const std::chrono::duration<double> passed = now - std::exchange(last_time, now);
+        // A game that is to run faster than normal is not slow while it runs at normal speed.
+        const double limit = std::min(Settings::GetFrameLimit(), 100.0);
+        // All refreshes together, as the work for the pictures in between falls into one of them. A
+        // single long one, such as when a game loads something, says nothing.
+        const double part = passed.count() * SCREEN_REFRESH_RATE * limit / 100.0 / Window;
+        slow = part > Slow ? slow + 1 : 0;
+    }
+
+    if (!recorder) {
+        if (refresh >= rests_until && slow == 0) {
+            Begin();
+        }
+        return;
+    }
+    // Trying again is in vain if it does not last, which one time is enough to tell.
+    if (slow >= (hold_for != 0 && refresh - began <= Hold ? 1 : SlowInARow)) {
+        hold_for = refresh - began > Hold ? Hold : std::clamp(hold_for * 2, Hold, LongestHold);
+        LOG_INFO(Render, "The game is slow, no pictures in between for {} refreshes", hold_for);
+        Rest(hold_for);
+    } else if (refresh - last_use > Unused && refresh - began > Look) {
+        Rest(UnusedHold);
+    }
 }
 
 void Smoother::OnFrame(std::shared_ptr<const Frame> frame) {
@@ -23,10 +85,11 @@ void Smoother::OnFrame(std::shared_ptr<const Frame> frame) {
     if (!older || refreshes < 2 || refreshes > MaxBetween + 1 || frame->draws.empty()) {
         return;
     }
+    last_use = refresh;
     if (!StepsToRepeat(*frame)) {
         return;
     }
-    const auto matches = recorder.Match(*older, *frame);
+    const auto matches = recorder->Match(*older, *frame);
     if (matches.cut) {
         return;
     }
@@ -38,12 +101,12 @@ void Smoother::OnFrame(std::shared_ptr<const Frame> frame) {
         return;
     }
     for (u32 i = 0; i < between; ++i) {
-        recorder.DrawBetween(*older, *frame, matches,
-                             static_cast<float>(i + 1) / static_cast<float>(refreshes));
+        recorder->DrawBetween(*older, *frame, matches,
+                              static_cast<float>(i + 1) / static_cast<float>(refreshes));
         rasterizer.KeepPicture(first + i, picture);
     }
     // The game may go on with anything it drew, so everything has to be as it left it.
-    recorder.DrawBetween(*older, *frame, matches, 1.0f);
+    recorder->DrawBetween(*older, *frame, matches, 1.0f);
     set ^= 1;
     waiting = between + 1;
     next = 0;
@@ -51,6 +114,7 @@ void Smoother::OnFrame(std::shared_ptr<const Frame> frame) {
 
 void Smoother::OnRefresh(PAddr shown) {
     ++refresh;
+    Watch();
     // A picture of the game's that stays is shown from memory after a while, where the processor
     // may have changed it.
     constexpr u64 KeptFor = 8;
