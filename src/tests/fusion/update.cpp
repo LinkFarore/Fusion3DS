@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cstdio>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
@@ -15,7 +16,10 @@
 #include <thread>
 #include <variant>
 #include <vector>
-#ifndef _WIN32
+#ifdef _WIN32
+#include <process.h>
+#include <share.h>
+#else
 #include <csignal>
 #include <fcntl.h>
 #include <sys/stat.h>
@@ -51,6 +55,20 @@ void Write(const fs::path& path, std::string_view text) {
     std::error_code error;
     REQUIRE(Fusion::Import::MakeFolders(path.parent_path(), error));
     std::ofstream(path, std::ios::binary) << text;
+}
+
+std::string FromEnvironment(const char* name) {
+#ifdef _WIN32
+    wchar_t* value = nullptr;
+    std::size_t length = 0;
+    _wdupenv_s(&value, &length, fs::path{name}.c_str());
+    const std::string text = value ? Fusion::Import::ToText(value) : "";
+    std::free(value);
+    return text;
+#else
+    const char* const value = std::getenv(name);
+    return value ? value : "";
+#endif
 }
 
 /// A folder that is gone at the end
@@ -901,43 +919,41 @@ TEST_CASE("A second copy of the program leaves an update alone", "[update]") {
 TEST_CASE("Moving a file waits for a moment", "[update]") {
     const Temporary folder;
     Write(folder.path / "from", "x");
-    std::jthread other([&folder] {
+    std::thread other([&folder] {
         std::this_thread::sleep_for(500ms);
         fs::create_directory(folder.path / "to");
     });
     CHECK(Move(folder.path / "from", folder.path / "to" / "file"));
+    other.join();
     CHECK(Read(folder.path / "to" / "file") == "x");
 }
 
 #ifdef _WIN32
 TEST_CASE("Files that are in use on Windows", "[update]") {
     World world;
-    {
-        // Nobody else may do anything with it
-        std::ofstream lock(world.place.root / "Qt6Core.dll", std::ios::binary | std::ios::app,
-                           _SH_DENYRW);
-        REQUIRE(lock);
-        CHECK(Install(world.release, world.place) == Problem::CannotReplace);
-    }
+    // Nobody else may do anything with it, as if a virus scanner never came to an end
+    std::FILE* const file = _wfsopen((world.place.root / "Qt6Core.dll").c_str(), L"rb", _SH_DENYRW);
+    REQUIRE(file);
+    CHECK(Install(world.release, world.place) == Problem::CannotReplace);
+    std::fclose(file);
     CHECK(world.Picture() == OldProgram());
+    CHECK_FALSE(fs::exists(world.work()));
 
-    // A program that runs can be moved, but not removed
-    wchar_t* system = nullptr;
-    std::size_t length = 0;
-    _wdupenv_s(&system, &length, L"SystemRoot");
-    const fs::path program = fs::path{system} / "System32" / "ping.exe";
-    std::free(system);
-    fs::copy_file(program, world.place.program, fs::copy_options::overwrite_existing);
-    std::jthread run([&world] {
-        _wspawnl(_P_WAIT, world.place.program.c_str(), L"ping", L"-n", L"5", L"127.0.0.1", nullptr);
-    });
-    std::this_thread::sleep_for(1s);
+    // A program that runs can be moved, but not removed. This one ends after some seconds.
+    const fs::path program = Fusion::Import::FromText(Fusion::Import::ToText(world.place.program));
+    fs::copy_file(Fusion::Import::FromText(FromEnvironment("SystemRoot")) / "System32" / "cmd.exe",
+                  program, fs::copy_options::overwrite_existing);
+    const std::intptr_t process = _wspawnl(_P_NOWAIT, program.c_str(), L"fusion3ds", L"/c",
+                                           L"ping -n 5 127.0.0.1 >nul", nullptr);
+    REQUIRE(process != -1);
+    std::this_thread::sleep_for(500ms);
     world.Bring(MakeZip(Pack(NewProgram())));
     CHECK(Install(world.release, world.place) == Problem::None);
     CHECK(world.Picture() == UpdatedProgram());
     CHECK(fs::exists(world.work() / "old" / "fusion3ds.exe"));
     CleanUp(world.place); // Waits until it has ended
     CHECK_FALSE(fs::exists(world.work()));
+    _cwait(nullptr, process, 0);
 }
 #endif
 
@@ -1096,7 +1112,8 @@ TEST_CASE("The new program starts with what the player had", "[update]") {
     fs::permissions(program, fs::perms{0755});
     const int file = open((folder.path / "a file of ours").c_str(), O_CREAT | O_RDWR, 0644);
     REQUIRE(file >= 0);
-    setenv("FUSION3DS_TEST_OWN", "1", 1); // By this program, not by the player
+    // As from an AppImage. On Linux, what the program was started with counts, and not these.
+    setenv("FUSION3DS_TEST_OWN", "1", 1);
     CHECK(Start({Kind::File, program, program}));
     for (int i = 0; i < 100 && !fs::exists(output); ++i) {
         std::this_thread::sleep_for(50ms);
@@ -1127,20 +1144,6 @@ TEST_CASE("This program does not come from a download", "[update]") {
 // With the real GitHub and real downloads, which takes some hundred MB. Only when asked for.
 
 namespace {
-
-std::string FromEnvironment(const char* name) {
-#ifdef _WIN32
-    wchar_t* value = nullptr;
-    std::size_t length = 0;
-    _wdupenv_s(&value, &length, fs::path{name}.c_str());
-    const std::string text = value ? Fusion::Import::ToText(value) : "";
-    std::free(value);
-    return text;
-#else
-    const char* const value = std::getenv(name);
-    return value ? value : "";
-#endif
-}
 
 /// Sees what GitHub's servers answer
 class Watcher final : public Network {
@@ -1334,8 +1337,8 @@ TEST_CASE("A drive that is full", "[.update-full]") {
     network.pages["github.com/x"] = {.body = data};
     release.size = data.size();
     const fs::path filler = folder / "filler";
-    CHECK(Download(network, release, place, [&](u64 done, u64) {
-              if (done > 0 && !fs::exists(filler)) {
+    CHECK(Download(network, release, place, [&](u64, u64) {
+              if (!fs::exists(filler)) {
                   std::ofstream(filler, std::ios::binary) << std::string(100 << 20, 'x');
               }
               return true;
