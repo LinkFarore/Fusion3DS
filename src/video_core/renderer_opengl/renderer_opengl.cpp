@@ -835,7 +835,10 @@ void RendererOpenGL::DrawScreens(const Layout::FramebufferLayout& layout, bool f
     }
 
     glUniform1i(uniform_layer, 0);
-    if (!Settings::values.swap_screen.GetValue()) {
+    if (layout.bottom_screen_is_last || !Settings::values.swap_screen.GetValue()) {
+        if (layout.bottom_screen_is_last) { // Fusion3DS
+            ApplySecondLayerOpacity(layout.top_opacity);
+        }
         DrawTopScreen(layout, top_screen);
         glUniform1i(uniform_layer, 0);
         ApplySecondLayerOpacity(layout.bottom_opacity);

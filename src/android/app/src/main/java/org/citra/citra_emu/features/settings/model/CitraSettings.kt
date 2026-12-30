@@ -71,6 +71,17 @@ class CitraSettings {
      * This should be used by the Settings menus.
      */
     fun <T> setBySettingsContext(setting: AbstractSetting<T>, value: T) {
+        // Fusion3DS: the player may have moved the small screen in a game since. These two say again
+        // where it is.
+        if ((
+                setting == IntSetting.SMALL_SCREEN_POSITION ||
+                    setting == FloatSetting.LARGE_SCREEN_PROPORTION
+                ) &&
+            get(setting) != value
+        ) {
+            val place = StringSetting.SMALL_SCREEN_PLACE
+            setBySettingsContext(place, place.defaultValue)
+        }
         if (isPerApp()) setOverride(setting, value) else setGlobal(setting, value)
     }
 

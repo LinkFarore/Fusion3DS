@@ -173,6 +173,7 @@
     <string name="button_swap">Swap Screens</string>
     <string name="button_turbo">Fast Forward</string>
     <string name="button_combo">Combo Button</string>
+    <string name="button_lower_screen">Lower Screen Large</string>
     <string name="button_x" translatable="false">X</string>
     <string name="button_y" translatable="false">Y</string>
     <string name="button_l" translatable="false">L</string>
@@ -183,6 +184,8 @@
     <string name="input_message_button_only">This control must be bound to a gamepad button!</string>
     <string name="turbo_toggle_hotkey">Fast Forward (Toggle)</string>
     <string name="turbo_hold_hotkey">Fast Forward (Hold)</string>
+    <string name="lower_screen_hold_hotkey">Lower Screen Large (Hold)</string>
+    <string name="lower_screen_toggle_hotkey">Lower Screen Large (Toggle)</string>
     <string name="turbo_enabled_toast">Fast forward on</string>
     <string name="turbo_disabled_toast">Fast forward off</string>
     <string name="combo_button_settings">Configure Combo Button</string>
@@ -538,6 +541,7 @@
     <string name="emulation_overlay_options">Overlay Options</string>
     <string name="emulation_configure_controls">Configure Controls</string>
     <string name="emulation_edit_layout">Edit Layout</string>
+    <string name="small_screen_edit">Drag the small screen to move it. Pull a corner to change its size.</string>
     <string name="emulation_done">Done</string>
     <string name="emulation_button_sliding">Button Sliding</string>
     <string name="emulation_button_sliding_disabled">Hold originally pressed button</string>
@@ -1319,6 +1323,40 @@
     <string name="recompile_no_space">There is not enough free storage. Recompiling needs 2 GB for a while.</string>
     <string name="recompile_channel_name">Recompiling games</string>
     <string name="recompile_channel_description">Shows how far the recompiler is</string>
+    <string name="game_profile">Game Profile</string>
+    <string name="game_profile_description">A profile is a small text with the settings of this game: its screens, its look, the effects and what helps it to run. Nothing about you, your phone or your saves is in it, and nothing from the game. A custom layout stays here.</string>
+    <string name="game_profile_name">Name</string>
+    <string name="game_profile_note">Note</string>
+    <string name="game_profile_send">Send</string>
+    <string name="game_profile_save">Save File</string>
+    <string name="game_profile_get">Do you have a profile from somebody else? You see what it changes before anything happens.</string>
+    <string name="game_profile_open">Open File</string>
+    <string name="game_profile_paste">Paste Text</string>
+    <string name="game_profile_bring_back">Bring Back My Old Settings</string>
+    <string name="game_profile_close">Close</string>
+    <string name="game_profile_saved">Saved. Send the file to a friend or post it.</string>
+    <string name="game_profile_not_saved">The profile could not be written there. Choose another folder.</string>
+    <string name="game_profile_none">There is no game profile in it, or a part is missing.</string>
+    <string name="game_profile_newer">This profile needs a newer version of Fusion3DS.</string>
+    <string name="game_profile_empty">There is nothing in this profile that this version of Fusion3DS can use.</string>
+    <string name="game_profile_other_game">This profile is for another game: %1$s</string>
+    <string name="game_profile_same">This game is already set like this.</string>
+    <string name="game_profile_changes">This is what changes, only for this game. Untick what you do not want.</string>
+    <string name="game_profile_other_region">The profile was made with the game of another region.</string>
+    <string name="game_profile_skipped">Settings left out, because this version or this phone does not have them: %1$d.</string>
+    <string name="game_profile_made_with">Made with %1$s</string>
+    <string name="game_profile_change">%1$s: %2$s (now %3$s)</string>
+    <string name="game_profile_use">Use These Settings</string>
+    <string name="game_profile_used">The settings of this game have changed.</string>
+    <string name="game_profile_not_used">The settings of this game could not be written, so nothing has changed. Is the storage full?</string>
+    <string name="game_profile_is_back">This game has its old settings again.</string>
+    <string name="game_profile_on">On</string>
+    <string name="game_profile_antialiasing">Anti-Aliasing</string>
+    <string name="game_profile_place">Place of the Small Screen</string>
+    <string name="game_profile_place_usual">Not moved</string>
+    <string name="game_profile_place_free">Moved by hand</string>
+    <string name="game_profile_place_left">Left of the picture</string>
+    <string name="game_profile_place_right">Right of the picture</string>
     <string name="widescreen_16_9" translatable="false">16:9</string>
     <string name="widescreen_21_9" translatable="false">21:9</string>
     <string name="recompile_channel_id" translatable="false">fusion3ds-recompile</string>

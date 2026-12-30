@@ -73,10 +73,12 @@ import org.citra.citra_emu.features.settings.model.CitraSettings
 import org.citra.citra_emu.features.settings.model.IntSetting
 import org.citra.citra_emu.features.settings.ui.SettingsActivity
 import org.citra.citra_emu.features.settings.utils.SettingsFile
-import org.citra.citra_emu.fusion.Question
+import org.citra.citra_emu.fusion.LowerScreen
 import org.citra.citra_emu.fusion.NewGames
+import org.citra.citra_emu.fusion.Question
 import org.citra.citra_emu.fusion.RecompiledSign
 import org.citra.citra_emu.fusion.SlowGameWatch
+import org.citra.citra_emu.fusion.SmallScreen
 import org.citra.citra_emu.model.Game
 import org.citra.citra_emu.utils.DirectoryInitialization
 import org.citra.citra_emu.utils.DirectoryInitialization.DirectoryInitializationState
@@ -121,6 +123,7 @@ class EmulationFragment :
     }
     private val onShutdown = Runnable { emulationState.stop() }
     private val onFastForward = Runnable { showFastForward() }
+    private val onLowerScreen = Runnable { _binding?.surfaceInputOverlay?.forgetTouch() }
 
     /** Fusion3DS: asks what to do when "Enhanced" makes the game slow */
     private var slowGameWatch: SlowGameWatch? = null
@@ -259,7 +262,7 @@ class EmulationFragment :
                     MotionEvent.obtain(
                         SystemClock.uptimeMillis(),
                         SystemClock.uptimeMillis() + 100,
-                        MotionEvent.ACTION_UP,
+                        MotionEvent.ACTION_CANCEL,
                         0f,
                         0f,
                         0
@@ -322,6 +325,7 @@ class EmulationFragment :
 
         binding.pausedSign.setOnClickListener { togglePause() }
         TurboHelper.onChange = onFastForward
+        LowerScreen.onChange = onLowerScreen
         showFastForward()
         binding.inGameMenu.setNavigationItemSelectedListener {
             when (it.itemId) {
@@ -663,6 +667,9 @@ class EmulationFragment :
         if (TurboHelper.onChange === onFastForward) {
             TurboHelper.onChange = null
         }
+        if (LowerScreen.onChange === onLowerScreen) {
+            LowerScreen.onChange = null
+        }
         // Fusion3DS: its OK would close the next game
         exitDialog?.dismiss()
         exitDialog = null
@@ -984,6 +991,11 @@ class EmulationFragment :
 
                 R.id.menu_emulation_adjust_scale_button_combo -> {
                     showAdjustScaleDialog("controlScale-" + Hotkey.COMBO_BUTTON.button)
+                    true
+                }
+
+                R.id.menu_emulation_adjust_scale_button_lower_screen -> {
+                    showAdjustScaleDialog("controlScale-" + Hotkey.LOWER_SCREEN_HOLD.button)
                     true
                 }
 
@@ -1374,13 +1386,13 @@ class EmulationFragment :
 
     private fun showToggleControlsDialog() {
         val editor = preferences.edit()
-        val enabledButtons = BooleanArray(17)
+        val enabledButtons = BooleanArray(18)
         enabledButtons.forEachIndexed { i: Int, _: Boolean ->
             // Buttons that are disabled by default
             var defaultValue = true
             when (i) {
                 // TODO: Remove these magic numbers
-                6, 7, 12, 13, 14, 15, 16 -> defaultValue = false
+                6, 7, 12, 13, 14, 15, 16, 17 -> defaultValue = false
             }
             enabledButtons[i] = preferences.getBoolean("buttonToggle$i", defaultValue)
         }
@@ -1559,6 +1571,7 @@ class EmulationFragment :
         resetScale("controlScale-" + NativeLibrary.ButtonType.BUTTON_SWAP)
         resetScale("controlScale-" + NativeLibrary.ButtonType.BUTTON_TURBO)
         resetScale("controlScale-" + Hotkey.COMBO_BUTTON.button)
+        resetScale("controlScale-" + Hotkey.LOWER_SCREEN_HOLD.button)
         binding.surfaceInputOverlay.refreshControls()
     }
 
@@ -1587,16 +1600,17 @@ class EmulationFragment :
 
         val editor = preferences.edit()
         // TODO: This code sucks balls. We need to do this differently. -OS
-        for (i in 0 until 17) {
+        for (i in 0 until 18) {
             var defaultValue = true
             when (i) {
-                6, 7, 12, 13, 14, 15, 16 -> defaultValue = false
+                6, 7, 12, 13, 14, 15, 16, 17 -> defaultValue = false
             }
             editor.putBoolean("buttonToggle$i", defaultValue)
         }
         editor.apply()
 
         binding.surfaceInputOverlay.resetButtonPlacement()
+        SmallScreen.reset()
     }
 
     fun updateShowPerformanceOverlay() {
@@ -1932,6 +1946,7 @@ class EmulationFragment :
         private fun start(surface: Surface) {
             state = State.RUNNING
             TurboHelper.setTurboEnabled(false, false)
+            LowerScreen.close()
             DiskShaderCacheProgress.isComplete = false
 
             // Fusion3DS: this closes the game before, which may be waiting for an answer

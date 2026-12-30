@@ -26,6 +26,7 @@
 #include "core/hle/service/fs/archive.h"
 #include "fusion/cpu/recomp_store.h"
 #include "fusion/launcher/home_screen.h"
+#include "fusion/profile/game_profile.h"
 
 using Fusion::Launcher::Game;
 using Fusion::Launcher::GameDetails;
@@ -126,6 +127,30 @@ void GameList::SetHomeScreen(bool enabled) {
 
     home_filled = false;
     home_timer->start();
+}
+
+QString GameList::FindGameOf(const Fusion::Profile::Profile& profile) const {
+    using Fusion::Profile::Fit;
+    QString other_region;
+    for (int i = 0; i < item_model->rowCount(); ++i) {
+        const QStandardItem* folder = item_model->item(i, 0);
+        for (int j = 0; j < folder->rowCount(); ++j) {
+            const QStandardItem* game = folder->child(j, 0);
+            const QString path = game->data(GameListItemPath::FullPathRole).toString();
+            switch (Fusion::Profile::FitOf(
+                profile, game->data(GameListItemPath::ProgramIdRole).toULongLong(),
+                game->data(GameListItemPath::TitleRole).toString().toStdString())) {
+            case Fit::Same:
+                return path;
+            case Fit::OtherRegion:
+                other_region = path;
+                break;
+            case Fit::OtherGame:
+                break;
+            }
+        }
+    }
+    return other_region;
 }
 
 QModelIndex GameList::FindGameByPath(const QString& path) const {

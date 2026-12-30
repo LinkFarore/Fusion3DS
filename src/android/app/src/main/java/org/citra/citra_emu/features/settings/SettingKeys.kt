@@ -202,4 +202,6 @@ object SettingKeys {
     external fun hotkey_quickload(): String
     external fun hotkey_enable(): String
     external fun hotkey_combo_button(): String
+    external fun hotkey_lower_screen_hold(): String
+    external fun hotkey_lower_screen_toggle(): String
 }

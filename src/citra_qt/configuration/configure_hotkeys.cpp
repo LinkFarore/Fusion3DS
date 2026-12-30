@@ -241,8 +241,8 @@ void ConfigureHotkeys::ApplyConfiguration(HotkeyRegistry& registry) {
                         continue;
                     hotkey.keyseq = QKeySequence(keyseq->text());
                     // It has one by default, and a button of the 3DS on the same key comes first
-                    if (action_name == QStringLiteral("Turbo Mode (Hold)") &&
-                        !hotkey.keyseq.isEmpty() && input_keys_list.contains(hotkey.keyseq)) {
+                    if (HotkeyRegistry::YieldsItsKey(action_name) && !hotkey.keyseq.isEmpty() &&
+                        input_keys_list.contains(hotkey.keyseq)) {
                         hotkey.keyseq = {};
                     }
                 }

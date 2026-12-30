@@ -35,7 +35,8 @@ APP = os.path.join("src", "android", "app", "src", "main")
 
 TARGETS = {
     "computer": {"looks": "Looks", "hotkeys": "Hotkeys", "azahar": "Azahar",
-                 "enhanced": "Enhanced", "first_steps": "FirstSteps", "mii_faces": "MiiFaces"},
+                 "enhanced": "Enhanced", "first_steps": "FirstSteps", "mii_faces": "MiiFaces",
+                 "lower_screen_key": "LowerScreenKey"},
     "android": {"graphics": "GRAPHICS", "general": "GENERAL", "enhanced": "ENHANCED",
                 "system_files": "SYSTEM_FILES"},
 }

@@ -138,6 +138,7 @@
 #include "fusion/import/import_folder.h"
 #include "fusion/launcher/mii_faces.h"
 #include "fusion/launcher/style.h"
+#include "fusion/profile/game_profile.h"
 #include "fusion/setup/console_setup.h"
 #include "fusion/standalone/standalone.h"
 #include "input_common/main.h"
@@ -965,6 +966,7 @@ void GMainWindow::InitializeHotkeys() {
     link_action_shortcut(ui->action_Stop, QStringLiteral("Stop Emulation"));
     link_action_shortcut(ui->action_Fast_Forward, QStringLiteral("Toggle Turbo Mode"));
     link_action_shortcut(ui->action_Configure, QStringLiteral("Configure"));
+    link_action_shortcut(ui->action_Show_Lower_Screen, QStringLiteral("Show Lower Screen Large"));
     link_action_shortcut(ui->action_Configure_Current_Game,
                          QStringLiteral("Configure Current Application"));
     link_action_shortcut(ui->action_Show_Filter_Bar, QStringLiteral("Toggle Filter Bar"));
@@ -1080,6 +1082,9 @@ void GMainWindow::InitializeHotkeys() {
     const QKeySequence turbo_seq = hotkey_registry.GetKeySequence(main_window, turbo_hold);
     auto turbo_callback = [this](bool held) { SetTurboHeld(held); };
     hotkey_registry.SetHoldCallback(main_window, turbo_hold, turbo_callback);
+    hotkey_registry.SetHoldCallback(
+        main_window, QStringLiteral("Show Lower Screen Large (Hold)"),
+        [this](bool held) { ShowLowerScreen(held, lower_screen_open); });
 }
 
 void GMainWindow::SetDefaultUIGeometry() {
@@ -1323,6 +1328,8 @@ void GMainWindow::ConnectWidgetEvents() {
 
     connect(game_list, &GameList::OpenPerGameGeneralRequested, this,
             &GMainWindow::OnGameListOpenPerGameProperties);
+    connect(game_list, &GameList::GameProfileRequested, this,
+            [this](const QString& file) { OnGameProfile(file); });
 
     connect(this, &GMainWindow::EmulationStarting, render_window,
             &GRenderWindow::OnEmulationStarting);
@@ -1387,6 +1394,7 @@ void GMainWindow::ConnectMenuEvents() {
                  []() { QDesktopServices::openUrl(QUrl(QStringLiteral(FUSION3DS_LINK_REPORT))); });
     connect_menu(ui->action_Configure, &GMainWindow::OnConfigure, QAction::PreferencesRole);
     connect_menu(ui->action_Configure_Current_Game, &GMainWindow::OnConfigurePerGame);
+    connect(ui->action_Game_Profile, &QAction::triggered, this, [this] { OnGameProfile(); });
 
     // View
     connect_menu(ui->action_Single_Window_Mode, &GMainWindow::ToggleWindowMode);
@@ -1396,6 +1404,11 @@ void GMainWindow::ConnectMenuEvents() {
     connect(ui->action_Show_Status_Bar, &QAction::triggered, this, &GMainWindow::UpdateHomeChrome);
     connect_menu(ui->action_Home_Screen, &GMainWindow::OnToggleHomeScreen);
     connect_menu(ui->action_Screen_Look, &GMainWindow::OnScreenLook);
+    connect_menu(ui->action_Show_Lower_Screen, [this] {
+        // Closes it also if a key holds it open
+        const bool opens = !lower_screen_open && !lower_screen_held;
+        ShowLowerScreen(false, opens);
+    });
     connect_menu(ui->action_Sun_Shadows, &GMainWindow::OnSunShadows);
 
     // Multiplayer
@@ -1500,6 +1513,7 @@ void GMainWindow::UpdateMenuState() {
         ui->action_Stop,
         ui->action_Restart,
         ui->action_Configure_Current_Game,
+        ui->action_Game_Profile,
         ui->action_Report_Compatibility,
         ui->action_Load_Amiibo,
         ui->action_Remove_Amiibo,
@@ -1508,6 +1522,7 @@ void GMainWindow::UpdateMenuState() {
         ui->action_Advance_Frame,
         ui->action_Screen_Look,
         ui->action_Sun_Shadows,
+        ui->action_Show_Lower_Screen,
     };
 
     for (QAction* action : running_actions) {
@@ -2106,6 +2121,7 @@ void GMainWindow::ShutdownGame() {
     notification_led->setColor(QColor(0, 0, 0));
 
     emulation_running = false;
+    ShowLowerScreen(false, false);
     if (recompile_dialog) {
         recompile_dialog->SetGameRunning(false);
     }
@@ -3007,6 +3023,11 @@ void GMainWindow::OnHomeMenu(const QPoint& position) {
     Popups::ShowMenu(this, menu, position);
 }
 
+/// A file with the settings of a game, see src/fusion/profile
+static bool IsGameProfile(const QString& path) {
+    return QFileInfo(path).suffix().toStdString() == Fusion::Profile::Extension;
+}
+
 void GMainWindow::OnHomeFilesDropped(const QStringList& paths) {
     static const QStringList archives{QStringLiteral("cia"), QStringLiteral("zcia"),
                                       QStringLiteral("bcia")};
@@ -3023,6 +3044,8 @@ void GMainWindow::OnHomeFilesDropped(const QStringList& paths) {
         QFileInfo(paths.front()).suffix().compare(QStringLiteral("bin"), Qt::CaseInsensitive) ==
             0) {
         LoadAmiibo(paths.front());
+    } else if (paths.size() == 1 && IsGameProfile(paths.front())) {
+        OnGameProfileFile(paths.front());
     } else if (!to_install.isEmpty()) {
         if (to_install.size() < paths.size()) {
             game_list->ShowOnHomeScreen(
@@ -3187,6 +3210,9 @@ void GMainWindow::OpenNewsTarget(Fusion::News::Target target) {
         break;
     case Target::Hotkeys:
         OpenSettings(SettingsPage::Hotkeys, "Turbo Mode (Hold)"); // Called Fast Forward (Hold)
+        break;
+    case Target::LowerScreenKey:
+        OpenSettings(SettingsPage::Hotkeys, "Show Lower Screen Large (Hold)");
         break;
     case Target::Azahar:
         ShowAzaharImport(true); // Without HoldGames, which is still waiting for this page
@@ -3905,6 +3931,14 @@ void GMainWindow::SetTurboHeld(bool held) {
     // When the key is let go, it goes on if it was switched on before or in the meantime
     turbo_mode_held = held && emulation_running;
     GMainWindow::ReloadTurbo();
+}
+
+void GMainWindow::ShowLowerScreen(bool is_held, bool is_open) {
+    lower_screen_held = is_held && emulation_running;
+    lower_screen_open = is_open && emulation_running;
+    const bool shows = lower_screen_held || lower_screen_open;
+    render_window->ShowLowerScreenLarge(shows);
+    ui->action_Show_Lower_Screen->setChecked(shows);
 }
 
 void GMainWindow::ReloadTurbo() {
@@ -5409,9 +5443,9 @@ static bool IsSingleFileDropEvent(const QMimeData* mime) {
     return mime->hasUrls() && mime->urls().length() == 1;
 }
 
-static const std::array<std::string, 13> AcceptedExtensions = {
-    "3ds", "3dsx", "app", "axf",  "bcci", "bcxi", "bin",
-    "cci", "cxi",  "elf", "zcci", "zcxi", "z3dsx"};
+static const std::array<std::string, 14> AcceptedExtensions = {
+    "3ds", "3dsx", "app", "axf",  "bcci", "bcxi",  "bin",
+    "cci", "cxi",  "elf", "zcci", "zcxi", "z3dsx", "fusionprofile"};
 
 static bool IsCorrectFileExtension(const QMimeData* mime) {
     const QString& filename = mime->urls().at(0).toLocalFile();
@@ -5442,6 +5476,9 @@ bool GMainWindow::DropAction(QDropEvent* event) {
     if (emulation_running && QFileInfo(filename).suffix() == QStringLiteral("bin")) {
         // Amiibo
         LoadAmiibo(filename);
+    } else if (IsGameProfile(filename)) {
+        // Not inside of the event, because this waits for the player
+        QTimer::singleShot(0, this, [this, filename] { OnGameProfileFile(filename); });
     } else {
         // Game
         if (ConfirmChangeGame()) {

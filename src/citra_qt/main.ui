@@ -131,6 +131,7 @@
     <addaction name="separator"/>
     <addaction name="action_Configure"/>
     <addaction name="action_Configure_Current_Game"/>
+    <addaction name="action_Game_Profile"/>
    </widget>
    <widget class="QMenu" name="menu_View">
     <property name="title">
@@ -181,6 +182,7 @@
     <addaction name="action_Fullscreen"/>
     <addaction name="action_Single_Window_Mode"/>
     <addaction name="menu_Screen_Layout"/>
+    <addaction name="action_Show_Lower_Screen"/>
     <addaction name="action_Screen_Look"/>
     <addaction name="action_Sun_Shadows"/>
     <addaction name="separator"/>
@@ -350,6 +352,17 @@
    </property>
    <property name="text">
     <string>Stop</string>
+   </property>
+  </action>
+  <action name="action_Show_Lower_Screen">
+   <property name="checkable">
+    <bool>true</bool>
+   </property>
+   <property name="enabled">
+    <bool>false</bool>
+   </property>
+   <property name="text">
+    <string>Show Lower Screen Large</string>
    </property>
   </action>
   <action name="action_Fast_Forward">
@@ -867,6 +880,17 @@
   <action name="action_Open_SDMC_Folder">
    <property name="text">
     <string>SDMC Folder</string>
+   </property>
+  </action>
+  <action name="action_Game_Profile">
+   <property name="enabled">
+    <bool>false</bool>
+   </property>
+   <property name="text">
+    <string>Game Profile...</string>
+   </property>
+   <property name="menuRole">
+    <enum>QAction::NoRole</enum>
    </property>
   </action>
   <action name="action_Configure_Current_Game">

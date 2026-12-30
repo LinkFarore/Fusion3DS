@@ -180,6 +180,11 @@ def screens():
     return ImageChops.lighter(outer, second)
 
 
+def screen_in_the_middle():
+    frame = ImageChops.subtract(box(0.17, 0.27, 0.83, 0.73, 0.05), box(0.215, 0.315, 0.785, 0.685, 0.02))
+    return ImageChops.lighter(frame, box(0.31, 0.36, 0.69, 0.64, 0.03))
+
+
 def house():
     roof = shapes([[(0.5, 0.2), (0.82, 0.5), (0.74, 0.5), (0.26, 0.5), (0.18, 0.5)]])
     walls = box(0.28, 0.46, 0.72, 0.76, 0.03)
@@ -236,6 +241,7 @@ def main():
     pair("button_combo", disc, two_buttons())
     pair("button_turbo", disc, shapes([[(0.24, 0.3), (0.5, 0.5), (0.24, 0.7)],
                                        [(0.5, 0.3), (0.78, 0.5), (0.5, 0.7)]]))
+    pair("button_lower_screen", disc, screen_in_the_middle())
     pair("button_swap", box(0.004, 0.004, 0.996, 0.996, 0.2), screens())
     left = shoulder()
     pair("button_l", left, text("L", 0.36, (0.6, 0.5)))

@@ -46,7 +46,7 @@ object SettingsFile {
             InputMappingSetting.values().toList()
     }
 
-    private fun findSettingByKey(key: String): AbstractSetting<*>? =
+    fun findSettingByKey(key: String): AbstractSetting<*>? =
         allSettings.firstOrNull { it.key == key }
 
     /**

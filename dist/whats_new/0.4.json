@@ -16,6 +16,30 @@
       "title": "Put the small screen anywhere",
       "computer": {
         "text": "Choose View > Screen Layout > Overlay, and the lower screen lies on top of the upper one. Now you can drag it anywhere with the mouse and pull its corners to change its size. At the left or right edge of the window, it goes beside the picture. Right-click its bar for more. Every game remembers its own place."
+      },
+      "android": {
+        "text": "In the menu of a running game, choose Landscape Screen Layout > Overlay. The lower screen then lies on top of the upper one. With Overlay Options > Edit Layout, you can drag it anywhere and pull its corners to change its size. At the left or right edge, it goes beside the picture. Every game remembers its own place."
+      }
+    },
+    {
+      "id": "lower_screen_large",
+      "title": "See the lower screen large",
+      "computer": {
+        "open": "lower_screen_key",
+        "text": "Hold C, and the whole lower screen appears large in the middle. Click what you need, let go, and it is gone. View > Show Lower Screen Large opens it until you close it. In the settings, you can choose another key or a button of your controller."
+      },
+      "android": {
+        "text": "A new button shows the whole lower screen large for as long as you hold it. Tap what you need with another finger, then let go. Switch it on in the menu of a running game, under Overlay Options > Toggle Controls > Lower Screen Large. Buttons of a controller can do it too."
+      }
+    },
+    {
+      "id": "game_profile",
+      "title": "Share how you set up a game",
+      "computer": {
+        "text": "Right-click a game and choose Game Profile, or open it from the Emulation menu while you play. Save its screens, look, effects and settings as one small file and send it to a friend. When you open a profile, you see every change first and untick what you do not want. One click brings your old settings back."
+      },
+      "android": {
+        "text": "Tap and hold a game and choose Game Profile. You can send its screens, look, effects and settings as a short text, or save them as a file. When you open or paste a profile, you see every change first and untick what you do not want. One tap brings your old settings back."
       }
     },
     {

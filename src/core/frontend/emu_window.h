@@ -289,8 +289,9 @@ public:
     }
     /// Which handle is there. None if they do not show.
     Fusion::SmallScreen::Grip SmallScreenGripAt(s32 x, s32 y) const;
-    /// Takes the handle that is there. Returns false if there is none.
-    bool HoldSmallScreen(s32 x, s32 y);
+    /// Takes the handle that is there. Returns false if there is none. With `is_whole`, everything
+    /// in the small screen moves it.
+    bool HoldSmallScreen(s32 x, s32 y, bool is_whole = false);
     bool HoldsSmallScreen() const {
         return drag.has_value();
     }
@@ -302,6 +303,11 @@ public:
     void DropSmallScreen();
     /// Beside the picture on this side, or on top of the picture where it is now
     Fusion::SmallScreen::Place SmallScreenPlaceFor(Fusion::SmallScreen::Place::Kind kind) const;
+
+    /// Fusion3DS: shows the whole lower screen large over the picture, for as long as the player
+    /// wants to see or touch it. A touch ends when it comes or goes, because its place is no longer
+    /// there. Only the thread that updates the layout may call this.
+    void ShowLowerScreenLarge(bool shows);
 
     /// Fusion3DS: whether the layout has changed since the last call, but not the size of the
     /// window. A game that is paused draws no new picture by itself.
@@ -402,6 +408,8 @@ private:
     SmallScreen CurrentSmallScreen() const {
         return SmallScreenIn(framebuffer_layout.width, framebuffer_layout.height);
     }
+    /// Whether this window can show the lower screen large at all
+    bool CanShowLowerScreenLarge() const;
     /// With the size that the window has
     void UpdateLayoutAgain();
 
@@ -412,6 +420,7 @@ private:
     std::optional<Fusion::SmallScreen::Drag> drag;
     std::optional<Fusion::SmallScreen::Place> held_place;
     bool shows_handles = false;
+    bool shows_lower_screen_large = false;
     bool is_portrait = false; ///< Of the last update
     float small_screen_scale = 1.0f;
 

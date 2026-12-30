@@ -377,7 +377,9 @@ object GamepadHelper {
         InputMappingSetting.HOTKEY_QUICKLOAD,
         InputMappingSetting.HOTKEY_TURBO_TOGGLE,
         InputMappingSetting.HOTKEY_TURBO_HOLD,
-        InputMappingSetting.HOTKEY_COMBO_BUTTON
+        InputMappingSetting.HOTKEY_COMBO_BUTTON,
+        InputMappingSetting.HOTKEY_LOWER_SCREEN_HOLD,
+        InputMappingSetting.HOTKEY_LOWER_SCREEN_TOGGLE
     )
     val hotkeyTitles = listOf(
         R.string.controller_hotkey_enable_button,
@@ -389,7 +391,9 @@ object GamepadHelper {
         R.string.emulation_quickload,
         R.string.turbo_toggle_hotkey,
         R.string.turbo_hold_hotkey,
-        R.string.button_combo
+        R.string.button_combo,
+        R.string.lower_screen_hold_hotkey,
+        R.string.lower_screen_toggle_hotkey
     )
 
     // These keys are no longer used in active code with new installs. Preserved here solely

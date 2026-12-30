@@ -801,6 +801,7 @@ void GameList::AddGamePopup(QMenu& context_menu, const QString& path, const QStr
 #endif
 
     context_menu.addSeparator();
+    QAction* game_profile = context_menu.addAction(tr("Game Profile..."));
     QAction* properties = context_menu.addAction(tr("Properties"));
 
     const u32 program_id_high = (program_id >> 32) & 0xFFFFFFFF;
@@ -857,6 +858,7 @@ void GameList::AddGamePopup(QMenu& context_menu, const QString& path, const QStr
     open_texture_dump_location->setEnabled(is_application);
     open_texture_load_location->setEnabled(is_application);
     open_mods_location->setEnabled(is_application);
+    game_profile->setEnabled(is_application);
     dump_romfs->setEnabled(is_application);
     recompile->setEnabled(is_application);
     delete_recompiled->setEnabled(has_recompiled);
@@ -943,6 +945,8 @@ void GameList::AddGamePopup(QMenu& context_menu, const QString& path, const QStr
 #endif
     connect(properties, &QAction::triggered, this,
             [this, path]() { emit OpenPerGameGeneralRequested(path); });
+    connect(game_profile, &QAction::triggered, this,
+            [this, path] { emit GameProfileRequested(path); });
     connect(open_shader_cache_location, &QAction::triggered, this, [this, program_id] {
         if (FileUtil::CreateFullPath(FileUtil::GetUserPath(FileUtil::UserPath::ShaderDir))) {
             emit OpenFolderRequested(program_id, GameListOpenTarget::SHADER_CACHE);

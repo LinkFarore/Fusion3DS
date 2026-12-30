@@ -116,6 +116,8 @@ static const char* android_config_default_file_content = (BOOST_HANA_STRING(R"(
 )") DECLARE_KEY(hotkey_turbo_toggle) BOOST_HANA_STRING(R"(
 )") DECLARE_KEY(hotkey_turbo_hold) BOOST_HANA_STRING(R"(
 )") DECLARE_KEY(hotkey_combo_button) BOOST_HANA_STRING(R"(
+)") DECLARE_KEY(hotkey_lower_screen_hold) BOOST_HANA_STRING(R"(
+)") DECLARE_KEY(hotkey_lower_screen_toggle) BOOST_HANA_STRING(R"(
 
 [Core]
 # Whether to use the Just-In-Time (JIT) compiler for CPU emulation

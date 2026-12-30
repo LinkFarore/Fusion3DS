@@ -12,6 +12,7 @@ import kotlin.math.abs
 import org.citra.citra_emu.NativeLibrary
 import org.citra.citra_emu.R
 import org.citra.citra_emu.display.ScreenAdjustmentUtil
+import org.citra.citra_emu.fusion.LowerScreen
 import org.citra.citra_emu.utils.ComboHelper
 import org.citra.citra_emu.utils.EmulationLifecycleUtil
 import org.citra.citra_emu.utils.Log
@@ -143,6 +144,8 @@ class GamepadEventHandler(
         Log.debug("Handling hotkey button release: " + bindedButton)
         if (bindedButton == Hotkey.TURBO_HOLD.button) {
             TurboHelper.setTurboEnabled(false, false)
+        } else if (bindedButton == Hotkey.LOWER_SCREEN_HOLD.button) {
+            LowerScreen.hold(false)
         }
         return true
     }
@@ -161,6 +164,10 @@ class GamepadEventHandler(
             Hotkey.TURBO_TOGGLE.button -> TurboHelper.toggleTurbo(true)
 
             Hotkey.TURBO_HOLD.button -> TurboHelper.setTurboEnabled(true, false)
+
+            Hotkey.LOWER_SCREEN_HOLD.button -> LowerScreen.hold(true)
+
+            Hotkey.LOWER_SCREEN_TOGGLE.button -> LowerScreen.toggle()
 
             Hotkey.QUICKSAVE.button -> {
                 val isTaken = NativeLibrary.saveState(NativeLibrary.QUICKSAVE_SLOT)

@@ -1046,6 +1046,24 @@ A game's own settings end with the game. `src/tests/common/settings.cpp` checks 
   all: the size and the place of the small screen, the gap between the screens, the custom layout, and most of
   the page Debug.
 
+### Game profiles
+
+A profile is one small text file, `.fusionprofile`, with the settings of a game: its screens, look, effects
+and what helps it to run. `src/fusion/profile/game_profile.{h,cpp}` has the list of the settings, reads and
+writes the text and checks every value. It is the same for the computer and Android, and says words instead
+of the numbers in our settings files, which differ between them.
+
+- **Computer:** right-click a game > Game Profile, or Emulation > Game Profile while it runs. A file can also
+  be dropped on the window. **Android:** the page of a game > Game Profile.
+- The player sees what would change and can leave parts out. The resolution is left out at first, because it
+  depends on the device.
+- The settings from before are kept in `config/custom/<title id>.before-profile`, until they are brought back
+  or the next profile is used.
+- A profile for another game is refused. One for the same title from another region is not.
+- Not in it: a custom layout, whose places are kept for all games, and everything of the device, such as the
+  graphics card, sound, folders and buttons.
+- Known limit: while the game runs, some settings only work after its next start.
+
 ## Encrypted files
 
 A game or a CIA file that is still encrypted cannot be played or installed. The message says so, asks to dump
@@ -1762,6 +1780,28 @@ View > Screen Layout > **Overlay** fills the window with one screen and shows th
 it. Its place comes from "Small Screen Position" and its size from the large screen proportion. F12
 hides and shows it, and can be bound to a controller button. "Swap Screens" makes the touch screen
 the large one; clicks on the small top screen then do nothing.
+
+On the computer, the small screen can be dragged with the mouse: by the bar that appears when the mouse
+is near, or by a corner to change its size. At the left or right edge of the window it goes beside the
+picture. A right click on the bar opens a menu. Every game remembers its own place
+(`small_screen_place`; `src/fusion/screens/small_screen.h` explains the text). It cannot be dragged with
+the software renderer, or while both eyes are shown side by side.
+
+On Android, Overlay Options > Edit Layout moves the small screen, together with the buttons: a finger
+drags it, or pulls a corner. Buttons that lie on it come first. "Reset Overlay" puts it back, and so
+does another "Small Screen Position" or large screen proportion.
+
+### The lower screen large
+
+Holding C shows the whole lower screen in the middle, at 90 % of the window, over a darker picture. This
+works in every layout except Separate Windows, and not in Cardboard VR or with the software renderer.
+"Show Lower Screen Large" in the View menu opens it until it is closed, and both can be put on other keys
+or on a controller. The game goes on. A touch ends when the screen comes or goes, and when the window
+loses the focus. Screenshots and videos do not show it. If C already belongs to a button of the 3DS or
+to another hotkey, that stays and the new one has no key.
+
+On Android, a button on the screen does the same (Overlay Options > Toggle Controls > Lower Screen
+Large; off at first), and a controller has one hotkey to hold it and one to open and close it.
 
 ### Measuring
 
