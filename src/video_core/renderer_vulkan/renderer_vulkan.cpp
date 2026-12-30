@@ -1087,7 +1087,13 @@ void RendererVulkan::DrawScreens(Frame* frame, const Layout::FramebufferLayout& 
     // Apply the initial default opacity value; Needed to avoid flickering
     ApplySecondLayerOpacity(1.0f);
 
-    if (!Settings::values.swap_screen.GetValue()) {
+    if (layout.bottom_screen_is_last) { // Fusion3DS
+        ApplySecondLayerOpacity(layout.top_opacity);
+        DrawTopScreen(layout, top_screen);
+        draw_info.layer = 0;
+        ApplySecondLayerOpacity(layout.bottom_opacity);
+        DrawBottomScreen(layout, bottom_screen);
+    } else if (!Settings::values.swap_screen.GetValue()) {
         DrawTopScreen(layout, top_screen);
         draw_info.layer = 0;
         if (layout.bottom_opacity < 1) {

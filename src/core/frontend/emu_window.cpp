@@ -290,6 +290,9 @@ void EmuWindow::UpdateCurrentFramebufferLayout(u32 width, u32 height, bool is_po
     }
 #endif
 
+    if (shows_lower_screen_large && CanShowLowerScreenLarge()) {
+        layout = Layout::WithLargeBottomScreen(layout);
+    }
     if (render_full_stereo) {
         layout.width = width * 2;
     }
@@ -316,7 +319,8 @@ void EmuWindow::NotifyFramebufferLayoutChanged(const Layout::FramebufferLayout& 
     const auto parts = [](const Layout::FramebufferLayout& of) {
         return std::tie(of.top_screen_enabled, of.bottom_screen_enabled, of.top_screen,
                         of.bottom_screen, of.is_rotated, of.additional_screen_enabled,
-                        of.additional_screen, of.top_opacity, of.bottom_opacity, of.marks);
+                        of.additional_screen, of.top_opacity, of.bottom_opacity, of.marks,
+                        of.bottom_screen_is_last);
     };
     std::scoped_lock lock{layout_mutex};
     if (framebuffer_layout.width == layout.width && framebuffer_layout.height == layout.height &&
@@ -331,8 +335,28 @@ void EmuWindow::UpdateLayoutAgain() {
                                    is_portrait);
 }
 
+bool EmuWindow::CanShowLowerScreenLarge() const {
+    return !is_secondary &&
+           Settings::values.layout_option.GetValue() != Settings::LayoutOption::SeparateWindows &&
+           Settings::GetWorkingGraphicsAPI() != Settings::GraphicsAPI::Software &&
+           Settings::values.render_3d.GetValue() != Settings::StereoRenderOption::CardboardVR;
+}
+
+void EmuWindow::ShowLowerScreenLarge(bool shows) {
+    if (shows_lower_screen_large == shows) {
+        return;
+    }
+    DropSmallScreen();
+    shows_lower_screen_large = shows;
+    const auto before = framebuffer_layout.bottom_screen;
+    UpdateLayoutAgain();
+    if (framebuffer_layout.bottom_screen != before) {
+        TouchReleased();
+    }
+}
+
 bool EmuWindow::CanMoveSmallScreen() const {
-    if (is_secondary || is_portrait ||
+    if (is_secondary || is_portrait || shows_lower_screen_large ||
         Settings::values.layout_option.GetValue() != Settings::LayoutOption::Overlay ||
         Settings::values.hide_overlay.GetValue() ||
         Settings::GetWorkingGraphicsAPI() == Settings::GraphicsAPI::Software) {

@@ -392,6 +392,28 @@ Fusion::SmallScreen::Place SmallScreenPlace() {
         .value_or(Fusion::SmallScreen::Place{});
 }
 
+FramebufferLayout WithLargeBottomScreen(FramebufferLayout layout) {
+    const Common::Rectangle<u32> most{0, 0, std::max(layout.width * 9 / 10, 1u),
+                                      std::max(layout.height * 9 / 10, 1u)};
+    Common::Rectangle<u32> screen{0, 0, Core::kScreenBottomWidth, Core::kScreenBottomHeight};
+    if (!layout.is_rotated) {
+        std::swap(screen.right, screen.bottom);
+    }
+    const auto large = MaxRectangle(most, screen, Settings::values.use_integer_scaling.GetValue());
+    if (layout.bottom_screen_enabled && layout.bottom_screen.GetWidth() >= large.GetWidth()) {
+        return layout;
+    }
+    layout.bottom_screen = large.TranslateX((layout.width - large.GetWidth()) / 2)
+                               .TranslateY((layout.height - large.GetHeight()) / 2);
+    layout.bottom_screen_enabled = true;
+    layout.bottom_screen_is_last = true;
+    layout.bottom_opacity = 1.0f;
+    layout.top_opacity = 0.55f;
+    layout.top_screen_covers = false;
+    layout.additional_screen_enabled = false;
+    return layout;
+}
+
 FramebufferLayout HybridScreenLayout(u32 width, u32 height, bool swapped, bool upright) {
     ASSERT(width > 0);
     ASSERT(height > 0);

@@ -65,6 +65,10 @@ struct FramebufferLayout {
     /// Fusion3DS: the top screen is drawn on top of the bottom one, so it takes the clicks there
     bool top_screen_covers = false;
 
+    /// Fusion3DS: the bottom screen is drawn after the top one, even if the screens are swapped.
+    /// Only then the top_opacity counts for a top screen that has nothing behind it.
+    bool bottom_screen_is_last = false;
+
     /// Fusion3DS: drawn over the screens, with which the small one can be moved. Only windows have
     /// them, never screenshots or videos.
     Fusion::SmallScreen::Marks marks{};
@@ -158,6 +162,10 @@ Fusion::SmallScreen::Space OverlaySpace(u32 width, u32 height, bool is_swapped, 
 
 /// Fusion3DS: turns a rectangle of such a space into one of a layout that reverseLayout has turned
 Common::Rectangle<u32> TurnedToUpright(const Common::Rectangle<u32>& rect, u32 layout_height);
+
+/// Fusion3DS: the layout with the whole bottom screen large in the middle and the top screen darker
+/// behind it. A layout that shows the bottom screen as large already stays as it is.
+FramebufferLayout WithLargeBottomScreen(FramebufferLayout layout);
 
 /**
  * Factory method for constructing a frame with 2.5 times bigger top screen on the right,

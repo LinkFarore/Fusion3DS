@@ -178,3 +178,71 @@ TEST_CASE("The small screen can be dragged while the game is paused", "[.driver]
     CHECK(layouts[3].top_screen.right == layouts[3].bottom_screen.left);
     CHECK(window.GetFramebufferLayout().bottom_screen.right > 1270);
 }
+
+TEST_CASE("The whole lower screen is drawn large over the picture", "[.driver]") {
+    const Api api = GENERATE(Api::Vulkan, Api::OpenGL, Api::OpenGLES);
+    const std::string look = GENERATE("off", "pattern=lcd");
+    const auto bench = MakeBench(api);
+    INFO(NameOf(api) << ", " << look);
+    bench->ResetSettings();
+    bench->ShowDrawing(2);
+    auto& window = bench->EmuWindow();
+
+    using Option = Settings::LayoutOption;
+    for (const Option option :
+         {Option::Overlay, Option::SingleScreen, Option::HybridScreen, Option::LargeScreen}) {
+        for (const bool is_swapped : {false, true}) {
+            for (const bool is_upright : {false, true}) {
+                INFO("layout " << static_cast<int>(option) << (is_swapped ? ", swapped" : "")
+                               << (is_upright ? ", upright" : ""));
+                values.layout_option = option;
+                values.swap_screen = is_swapped;
+                values.upright_screen = is_upright;
+                values.small_screen_place = std::string{"x=5000 y=3000 size=5000 opacity=60"};
+                bench->ApplySettings();
+                Fusion::Look::Show(look);
+                is_upright ? bench->Resize(720, 1280) : bench->Resize(1280, 720);
+                bench->Refresh();
+                const Picture without = bench->Window();
+                const auto before = bench->WindowLayout();
+
+                window.ShowLowerScreenLarge(true);
+                const auto layout = bench->WindowLayout();
+                bench->Refresh();
+                const Picture with = bench->Window();
+                Save(with, fmt::format("large lower screen {} {} {}{}{}", NameOf(api), look,
+                                       static_cast<int>(option), is_swapped ? " swapped" : "",
+                                       is_upright ? " upright" : ""));
+                CHECK(Compare(bench->Capture(layout), with).largest <= 1);
+                if (!layout.bottom_screen_is_last) { // It is as large already
+                    CHECK(is_swapped);
+                    CHECK(with == without);
+                    window.ShowLowerScreenLarge(false);
+                    continue;
+                }
+
+                // Nothing covers it or shines through: it is as if it were alone there
+                auto alone = layout;
+                alone.top_screen_enabled = false;
+                const Picture only = bench->Capture(alone);
+                int largest = 0;
+                const auto& large = layout.bottom_screen;
+                for (u32 y = large.top; y < large.bottom; ++y) {
+                    for (u32 x = large.left; x < large.right; ++x) {
+                        const auto difference = with.At(x, y) - only.At(x, y);
+                        largest = std::max({largest, std::abs(static_cast<int>(difference.x)),
+                                            std::abs(static_cast<int>(difference.y)),
+                                            std::abs(static_cast<int>(difference.z))});
+                    }
+                }
+                CHECK(largest <= 1);
+
+                window.ShowLowerScreenLarge(false);
+                CHECK(bench->WindowLayout().bottom_screen == before.bottom_screen);
+                bench->Refresh();
+                CHECK(bench->Window() == without);
+            }
+        }
+    }
+    Fusion::Look::Show("off");
+}

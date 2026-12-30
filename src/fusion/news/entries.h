@@ -13,13 +13,14 @@ namespace Fusion::News {
 
 /// What the button of an entry opens
 enum class Target {
-    None,       ///< There is no button
-    Looks,      ///< The list "Screen look" in the settings
-    Hotkeys,    ///< The keyboard hotkeys in the settings
-    Azahar,     ///< The page "Bring over from Azahar"
-    Enhanced,   ///< The choice between Original and Enhanced
-    FirstSteps, ///< The first steps
-    MiiFaces,   ///< The page "Mii Faces"
+    None,           ///< There is no button
+    Looks,          ///< The list "Screen look" in the settings
+    Hotkeys,        ///< The keyboard hotkeys in the settings
+    Azahar,         ///< The page "Bring over from Azahar"
+    Enhanced,       ///< The choice between Original and Enhanced
+    FirstSteps,     ///< The first steps
+    MiiFaces,       ///< The page "Mii Faces"
+    LowerScreenKey, ///< The hotkey that shows the lower screen large
 };
 
 struct Entry {

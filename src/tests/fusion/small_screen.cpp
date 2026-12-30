@@ -4,12 +4,14 @@
 
 #include <cmath>
 #include <string>
+#include <tuple>
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>
 #include <fmt/format.h>
 #include "common/settings.h"
 #include "core/frontend/emu_window.h"
 #include "core/frontend/framebuffer_layout.h"
+#include "core/frontend/input.h"
 #include "fusion/screens/small_screen.h"
 
 using namespace Fusion::SmallScreen;
@@ -474,4 +476,109 @@ TEST_CASE("The window lets the player drag the small screen", "[fusion]") {
         CHECK(!window.CanMoveSmallScreen());
         CHECK(!window.IsNearSmallScreen(x, y));
     }
+}
+
+TEST_CASE("The whole lower screen large over the picture", "[fusion]") {
+    const KeptLayout kept;
+    // 90 % of the window, as far as its shape allows
+    const auto plain = Layout::LargeFrameLayout(1920, 1080, false, false, 4.0f,
+                                                Settings::SmallScreenPosition::BottomRight);
+    const auto large = Layout::WithLargeBottomScreen(plain);
+    CHECK(large.top_screen == plain.top_screen);
+    CHECK(large.GetScalingRatio() == plain.GetScalingRatio());
+    CHECK(large.bottom_screen == Rect{312, 54, 1608, 1026});
+    CHECK(large.bottom_screen_is_last);
+    CHECK(large.top_opacity < 1.0f);
+    // A narrow window, where 90 % of the height would be wider than the window
+    const auto narrow =
+        Layout::WithLargeBottomScreen(Layout::DefaultFrameLayout(400, 480, false, false));
+    CHECK(narrow.bottom_screen == Rect{20, 105, 380, 375});
+    // Held by its side
+    const auto upright =
+        Layout::WithLargeBottomScreen(Layout::DefaultFrameLayout(1080, 1920, false, true));
+    CHECK(upright.bottom_screen == Rect{54, 312, 1026, 1608});
+    // The small copy of the Hybrid layout would lie on top of it
+    CHECK(!Layout::WithLargeBottomScreen(Layout::HybridScreenLayout(1920, 1080, false, false))
+               .additional_screen_enabled);
+    // It is there as well where the layout has none
+    CHECK(Layout::WithLargeBottomScreen(Layout::SingleFrameLayout(1920, 1080, false, false))
+              .bottom_screen_enabled);
+    // Already as large
+    const auto swapped = Layout::SingleFrameLayout(1920, 1080, true, false);
+    const auto same = Layout::WithLargeBottomScreen(swapped);
+    CHECK(same.bottom_screen == swapped.bottom_screen);
+    CHECK(!same.bottom_screen_is_last);
+}
+
+TEST_CASE("The window shows the whole lower screen large", "[fusion]") {
+    const KeptLayout kept;
+    const bool is_hidden = GENERATE(false, true);
+    Settings::values.hide_overlay = is_hidden;
+    Window window;
+    window.UpdateCurrentFramebufferLayout(1920, 1080);
+    const auto touch = Input::CreateDevice<Input::TouchDevice>("engine:emu_window");
+    const auto is_touched = [&] {
+        touch->GetStatus(); // A short touch is seen once, also if it is over already
+        return std::get<2>(touch->GetStatus());
+    };
+    const auto before = window.GetFramebufferLayout();
+    window.ShowSmallScreenHandles(true);
+    window.TakeLayoutChange();
+
+    window.ShowLowerScreenLarge(true);
+    CHECK(window.TakeLayoutChange());
+    const auto large = window.GetFramebufferLayout();
+    CHECK(large.bottom_screen == Rect{312, 54, 1608, 1026});
+    CHECK(large.top_screen == before.top_screen);
+    CHECK(large.marks.count == 0);
+    CHECK(!window.CanMoveSmallScreen());
+    // The middle of the screen is the middle of the touch screen
+    REQUIRE(window.TouchPressed(960, 540));
+    const auto [x, y, pressed] = touch->GetStatus();
+    CHECK(pressed);
+    CHECK(std::abs(x - 0.5f) < 0.001f);
+    CHECK(std::abs(y - 0.5f) < 0.001f);
+    CHECK(!window.TouchPressed(300, 540));
+    // It stays in another window size
+    window.UpdateCurrentFramebufferLayout(1280, 720);
+    CHECK(window.GetFramebufferLayout().bottom_screen == Rect{208, 36, 1072, 684});
+    window.UpdateCurrentFramebufferLayout(1920, 1080);
+
+    // No touch stays when it goes, and moving on with the button down makes none
+    CHECK(is_touched());
+    window.ShowLowerScreenLarge(false);
+    CHECK(!is_touched());
+    window.TouchMoved(960, 540);
+    CHECK(!is_touched());
+    const auto after = window.GetFramebufferLayout();
+    CHECK(after.bottom_screen == before.bottom_screen);
+    CHECK(after.bottom_screen_enabled == !is_hidden);
+    CHECK(after.top_opacity == before.top_opacity);
+    CHECK(!after.bottom_screen_is_last);
+
+    if (!is_hidden) {
+        // One on the small screen ends when it comes
+        const auto at = after.bottom_screen;
+        REQUIRE(window.TouchPressed(at.left + 9, at.top + 9));
+        CHECK(is_touched());
+        window.ShowLowerScreenLarge(true);
+        CHECK(!is_touched());
+        window.ShowLowerScreenLarge(false);
+        // And so does moving the small screen
+        const s32 bar_x = static_cast<s32>(at.left) + 100;
+        const s32 bar_y = static_cast<s32>(at.top) - 5;
+        window.ShowSmallScreenHandles(true);
+        REQUIRE(window.HoldSmallScreen(bar_x, bar_y));
+        window.DragSmallScreen(bar_x - 300, bar_y - 200);
+        window.ShowLowerScreenLarge(true);
+        CHECK(!window.HoldsSmallScreen());
+        window.ShowLowerScreenLarge(false);
+        CHECK(window.GetFramebufferLayout().bottom_screen == at);
+    }
+
+    // The lower screen has a window of its own
+    Settings::values.layout_option = Settings::LayoutOption::SeparateWindows;
+    window.UpdateCurrentFramebufferLayout(1920, 1080);
+    window.ShowLowerScreenLarge(true);
+    CHECK(!window.GetFramebufferLayout().bottom_screen_is_last);
 }

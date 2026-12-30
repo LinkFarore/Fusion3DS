@@ -1743,6 +1743,21 @@ it. Its place comes from "Small Screen Position" and its size from the large scr
 hides and shows it, and can be bound to a controller button. "Swap Screens" makes the touch screen
 the large one; clicks on the small top screen then do nothing.
 
+On the computer, the small screen can be dragged with the mouse: by the bar that appears when the mouse
+is near, or by a corner to change its size. At the left or right edge of the window it goes beside the
+picture. A right click on the bar opens a menu. Every game remembers its own place
+(`small_screen_place`; `src/fusion/screens/small_screen.h` explains the text). It cannot be dragged with
+the software renderer, or while both eyes are shown side by side.
+
+### The lower screen large
+
+Holding C shows the whole lower screen in the middle, at 90 % of the window, over a darker picture. This
+works in every layout except Separate Windows, and not in Cardboard VR or with the software renderer.
+"Show Lower Screen Large" in the View menu opens it until it is closed, and both can be put on other keys
+or on a controller. The game goes on. A touch ends when the screen comes or goes, and when the window
+loses the focus. Screenshots and videos do not show it. If C already belongs to a button of the 3DS or
+to another hotkey, that stays and the new one has no key.
+
 ### Measuring
 
 ```

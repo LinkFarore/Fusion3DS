@@ -366,6 +366,8 @@ private slots:
     void SetTurboEnabled(bool);
     void SetTurboHeld(bool);
     void ReloadTurbo();
+    /// The whole lower screen large over the picture, while a key is held or until it is closed
+    void ShowLowerScreen(bool is_held, bool is_open);
     void AdjustSpeedLimit(bool increase);
     void UpdateSecondaryWindowVisibility();
     void ToggleScreenLayout();
@@ -540,6 +542,10 @@ private:
     // Fast forward: on until it is switched off, and on while a key is held
     bool turbo_mode_active = false;
     bool turbo_mode_held = false;
+
+    // The same for the lower screen, large over the picture
+    bool lower_screen_open = false;
+    bool lower_screen_held = false;
 
     // Whether emulation is currently running in Citra.
     bool emulation_running = false;

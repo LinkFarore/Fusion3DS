@@ -181,6 +181,7 @@
     <addaction name="action_Fullscreen"/>
     <addaction name="action_Single_Window_Mode"/>
     <addaction name="menu_Screen_Layout"/>
+    <addaction name="action_Show_Lower_Screen"/>
     <addaction name="action_Screen_Look"/>
     <addaction name="action_Sun_Shadows"/>
     <addaction name="separator"/>
@@ -350,6 +351,17 @@
    </property>
    <property name="text">
     <string>Stop</string>
+   </property>
+  </action>
+  <action name="action_Show_Lower_Screen">
+   <property name="checkable">
+    <bool>true</bool>
+   </property>
+   <property name="enabled">
+    <bool>false</bool>
+   </property>
+   <property name="text">
+    <string>Show Lower Screen Large</string>
    </property>
   </action>
   <action name="action_Fast_Forward">

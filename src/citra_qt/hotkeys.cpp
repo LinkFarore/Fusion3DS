@@ -136,3 +136,8 @@ QString HotkeyRegistry::DisplayName(const QString& action) {
     }
     return action;
 }
+
+bool HotkeyRegistry::YieldsItsKey(const QString& action) {
+    return action == QStringLiteral("Turbo Mode (Hold)") ||
+           action == QStringLiteral("Show Lower Screen Large (Hold)");
+}

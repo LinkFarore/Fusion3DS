@@ -115,6 +115,10 @@ public:
      */
     static QString DisplayName(const QString& action);
 
+    /// Fusion3DS: whether this hotkey has a key by default that a player may already use otherwise.
+    /// A button of the 3DS or another hotkey on the same key comes first.
+    static bool YieldsItsKey(const QString& action);
+
     /**
      * Sets a callback function for "Hold" shortcuts. The callback function takes
      * a boolean input - true means the shortcut as pressed, false means it was released

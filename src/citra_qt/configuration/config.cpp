@@ -9,6 +9,7 @@
 #include <QVariant>
 #include <QVector>
 #include "citra_qt/configuration/config.h"
+#include "citra_qt/hotkeys.h"
 #include "citra_qt/setting_qkeys.h"
 #include "common/file_util.h"
 #include "common/param_package.h"
@@ -139,6 +140,8 @@ const std::vector<UISettings::Shortcut> QtConfig::default_hotkeys{ {
      {QStringLiteral("Restart Emulation"),        QStringLiteral("Main Window"), {QStringLiteral("F6"),     QStringLiteral(""), Qt::ApplicationShortcut}},
      {QStringLiteral("Rotate Screens Upright"),   QStringLiteral("Main Window"), {QStringLiteral("F8"),     QStringLiteral(""), Qt::ApplicationShortcut}},
      {QStringLiteral("Save to Oldest Non-Quicksave Slot"),  QStringLiteral("Main Window"), {QStringLiteral("Ctrl+C"), QStringLiteral(""), Qt::ApplicationShortcut}},
+     {QStringLiteral("Show Lower Screen Large"),  QStringLiteral("Main Window"), {QStringLiteral(""),       QStringLiteral(""), Qt::ApplicationShortcut}},
+     {QStringLiteral("Show Lower Screen Large (Hold)"),       QStringLiteral("Main Window"), {QStringLiteral("C"),      QStringLiteral(""), Qt::ApplicationShortcut}},
      {QStringLiteral("Stop Emulation"),           QStringLiteral("Main Window"), {QStringLiteral("F5"),     QStringLiteral(""), Qt::ApplicationShortcut}},
      {QStringLiteral("Swap Screens"),             QStringLiteral("Main Window"), {QStringLiteral("F9"),     QStringLiteral(""), Qt::ApplicationShortcut}},
      {QStringLiteral("Toggle 3D"),                QStringLiteral("Main Window"), {QStringLiteral("Ctrl+3"), QStringLiteral(""), Qt::ApplicationShortcut}},
@@ -858,16 +861,17 @@ void QtConfig::ReadShortcutValues() {
 
     qt_config->endGroup();
 
-    // The key to hold for fast forward came later than the others. Whatever the player has put on
-    // it stays there.
+    // The keys to hold came later than the others. Whatever the player has put on one of them stays
+    // there.
     auto& shortcuts = UISettings::values.shortcuts;
-    const auto hold = std::ranges::find(shortcuts, QStringLiteral("Turbo Mode (Hold)"),
-                                        &UISettings::Shortcut::name);
-    const QString key = hold->shortcut.keyseq;
-    const auto uses_key = [&key](const auto& entry) { return entry.shortcut.keyseq == key; };
-    if (!key.isEmpty() && (IsKeyOfInput(QKeySequence::fromString(key)) ||
-                           std::ranges::count_if(shortcuts, uses_key) > 1)) {
-        hold->shortcut.keyseq.clear();
+    for (UISettings::Shortcut& hold : shortcuts) {
+        const QString key = hold.shortcut.keyseq;
+        const auto uses_key = [&key](const auto& entry) { return entry.shortcut.keyseq == key; };
+        if (HotkeyRegistry::YieldsItsKey(hold.name) && !key.isEmpty() &&
+            (IsKeyOfInput(QKeySequence::fromString(key)) ||
+             std::ranges::count_if(shortcuts, uses_key) > 1)) {
+            hold.shortcut.keyseq.clear();
+        }
     }
 }
 

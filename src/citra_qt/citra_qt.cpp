@@ -951,6 +951,7 @@ void GMainWindow::InitializeHotkeys() {
     link_action_shortcut(ui->action_Stop, QStringLiteral("Stop Emulation"));
     link_action_shortcut(ui->action_Fast_Forward, QStringLiteral("Toggle Turbo Mode"));
     link_action_shortcut(ui->action_Configure, QStringLiteral("Configure"));
+    link_action_shortcut(ui->action_Show_Lower_Screen, QStringLiteral("Show Lower Screen Large"));
     link_action_shortcut(ui->action_Configure_Current_Game,
                          QStringLiteral("Configure Current Application"));
     link_action_shortcut(ui->action_Show_Filter_Bar, QStringLiteral("Toggle Filter Bar"));
@@ -1062,6 +1063,9 @@ void GMainWindow::InitializeHotkeys() {
     const QKeySequence turbo_seq = hotkey_registry.GetKeySequence(main_window, turbo_hold);
     auto turbo_callback = [this](bool held) { SetTurboHeld(held); };
     hotkey_registry.SetHoldCallback(main_window, turbo_hold, turbo_callback);
+    hotkey_registry.SetHoldCallback(
+        main_window, QStringLiteral("Show Lower Screen Large (Hold)"),
+        [this](bool held) { ShowLowerScreen(held, lower_screen_open); });
 }
 
 void GMainWindow::SetDefaultUIGeometry() {
@@ -1375,6 +1379,11 @@ void GMainWindow::ConnectMenuEvents() {
     connect(ui->action_Show_Status_Bar, &QAction::triggered, this, &GMainWindow::UpdateHomeChrome);
     connect_menu(ui->action_Home_Screen, &GMainWindow::OnToggleHomeScreen);
     connect_menu(ui->action_Screen_Look, &GMainWindow::OnScreenLook);
+    connect_menu(ui->action_Show_Lower_Screen, [this] {
+        // Closes it also if a key holds it open
+        const bool opens = !lower_screen_open && !lower_screen_held;
+        ShowLowerScreen(false, opens);
+    });
     connect_menu(ui->action_Sun_Shadows, &GMainWindow::OnSunShadows);
 
     // Multiplayer
@@ -1487,6 +1496,7 @@ void GMainWindow::UpdateMenuState() {
         ui->action_Advance_Frame,
         ui->action_Screen_Look,
         ui->action_Sun_Shadows,
+        ui->action_Show_Lower_Screen,
     };
 
     for (QAction* action : running_actions) {
@@ -2081,6 +2091,7 @@ void GMainWindow::ShutdownGame() {
     notification_led->setColor(QColor(0, 0, 0));
 
     emulation_running = false;
+    ShowLowerScreen(false, false);
     if (recompile_dialog) {
         recompile_dialog->SetGameRunning(false);
     }
@@ -2985,6 +2996,9 @@ void GMainWindow::OpenNewsTarget(Fusion::News::Target target) {
     case Target::Hotkeys:
         OpenSettings(SettingsPage::Hotkeys, "Turbo Mode (Hold)"); // Called Fast Forward (Hold)
         break;
+    case Target::LowerScreenKey:
+        OpenSettings(SettingsPage::Hotkeys, "Show Lower Screen Large (Hold)");
+        break;
     case Target::Azahar:
         ShowAzaharImport(true); // Without HoldGames, which is still waiting for this page
         break;
@@ -3702,6 +3716,14 @@ void GMainWindow::SetTurboHeld(bool held) {
     // When the key is let go, it goes on if it was switched on before or in the meantime
     turbo_mode_held = held && emulation_running;
     GMainWindow::ReloadTurbo();
+}
+
+void GMainWindow::ShowLowerScreen(bool is_held, bool is_open) {
+    lower_screen_held = is_held && emulation_running;
+    lower_screen_open = is_open && emulation_running;
+    const bool shows = lower_screen_held || lower_screen_open;
+    render_window->ShowLowerScreenLarge(shows);
+    ui->action_Show_Lower_Screen->setChecked(shows);
 }
 
 void GMainWindow::ReloadTurbo() {

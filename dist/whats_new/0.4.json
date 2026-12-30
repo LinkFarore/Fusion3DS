@@ -19,6 +19,14 @@
       }
     },
     {
+      "id": "lower_screen_large",
+      "title": "Hold C to see the lower screen",
+      "computer": {
+        "open": "lower_screen_key",
+        "text": "Hold C, and the whole lower screen appears large in the middle. Click what you need, let go, and it is gone. View > Show Lower Screen Large opens it until you close it. In the settings, you can choose another key or a button of your controller."
+      }
+    },
+    {
       "id": "mii_faces",
       "title": "Miis have faces",
       "computer": {
