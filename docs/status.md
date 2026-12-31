@@ -1951,9 +1951,11 @@ without the look (`FramebufferLayout::is_plain`), so it does not work with the s
   place in windows of every shape. With an opacity of 0 it is only a place to tap.
 - A tap reaches the game where the piece comes from. The finger can slide off the piece.
 - A page is a set of pieces, with or without the whole small screen, and with the upper or the lower screen as
-  the big one. The hotkey "Next Screen Page" goes to the next one (no key at first).
+  the big one. The hotkey "Next Screen Page" goes to the next one (E, unless the
+  player already uses that key).
 - A tap on a piece can lead to another page, once the finger is lifted. So "Items" in A Link Between Worlds
-  brings the whole lower screen along.
+  brings the whole lower screen along. A place with an opacity of 0 can do that too, also one of the upper
+  screen: a tap beside the large lower screen brings the small pieces back.
 - Mario Kart 7, Xenoblade Chronicles 3D and A Link Between Worlds have ready-made pieces
   (`src/fusion/screens/ready_pieces.cpp`). Players are asked once, before such a game starts for the first
   time, and find them later in View > Screen Layout > Made for This Game and in the workshop. The answer "No"
