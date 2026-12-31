@@ -69,9 +69,7 @@
 #endif
 #include "citra_qt/debugger/registers.h"
 #include "citra_qt/debugger/wait_tree.h"
-#ifdef ENABLE_DISCORD_RPC
-#include "citra_qt/discord.h"
-#endif
+#include "citra_qt/discord_presence.h"
 #ifdef ENABLE_FFMPEG
 #include "citra_qt/dumping/dumping_dialog.h"
 #endif
@@ -153,10 +151,6 @@
 #include "common/apple_authorization.h"
 #include "common/apple_utils.h"
 Q_IMPORT_PLUGIN(QDarwinCameraPermissionPlugin);
-#endif
-
-#ifdef ENABLE_DISCORD_RPC
-#include "citra_qt/discord_impl.h"
 #endif
 
 #ifdef QT_STATICPLUGIN
@@ -475,10 +469,8 @@ GMainWindow::GMainWindow(Core::System& system_, std::optional<Fusion::Standalone
     default_theme_paths = QStringList{QStringLiteral(":/icons")} + QIcon::themeSearchPaths();
     UpdateUITheme();
 
-#ifdef ENABLE_DISCORD_RPC
-    SetDiscordEnabled(UISettings::values.enable_discord_presence.GetValue());
-    discord_rpc->Update(false);
-#endif
+    discord = new DiscordPresence(this);
+    discord->SetEnabled(UISettings::values.enable_discord_presence.GetValue());
 
     play_time_manager = std::make_unique<PlayTime::PlayTimeManager>();
 
@@ -2067,10 +2059,6 @@ void GMainWindow::ShutdownGame() {
 
     AllowOSSleep();
 
-#ifdef ENABLE_DISCORD_RPC
-    discord_rpc->Pause();
-#endif
-
     emu_thread->RequestStop();
 
     // Release emu threads from any breakpoints
@@ -2110,9 +2098,7 @@ void GMainWindow::ShutdownGame() {
     ui->action_Close_Movie->setEnabled(movie_record_on_start);
     ui->action_Save_Movie->setEnabled(false);
 
-#ifdef ENABLE_DISCORD_RPC
-    discord_rpc->Update(false);
-#endif
+    discord->EndGame();
 #ifdef __unix__
     Common::Linux::StopGamemode();
 #endif
@@ -3358,9 +3344,6 @@ void GMainWindow::ShowAzaharImport(bool asked) {
 
 void GMainWindow::ChangeSettingsFile(const std::function<void()>& change) {
     const QString old_language = UISettings::values.language;
-#ifdef ENABLE_DISCORD_RPC
-    const bool old_discord_presence = UISettings::values.enable_discord_presence.GetValue();
-#endif
     config->ChangeFile(change);
 
     if (const QString language = UISettings::values.language; language != old_language) {
@@ -3369,12 +3352,7 @@ void GMainWindow::ChangeSettingsFile(const std::function<void()>& change) {
     }
     hotkey_registry.ForgetKeys();
     InitializeHotkeys();
-#ifdef ENABLE_DISCORD_RPC
-    if (UISettings::values.enable_discord_presence.GetValue() != old_discord_presence) {
-        SetDiscordEnabled(UISettings::values.enable_discord_presence.GetValue());
-        discord_rpc->Update(system.IsPoweredOn());
-    }
-#endif
+    discord->SetEnabled(UISettings::values.enable_discord_presence.GetValue());
     system.ApplySettings();
     Settings::LogSettings();
     ui->action_Single_Window_Mode->setChecked(UISettings::values.single_window_mode.GetValue());
@@ -3746,9 +3724,7 @@ void GMainWindow::OnResumeGame(bool first_start) {
     play_time_manager->Start();
 
     if (first_start) {
-#ifdef ENABLE_DISCORD_RPC
-        discord_rpc->Update(true);
-#endif
+        discord->StartGame(only_game ? QString::fromStdString(only_game->name) : game_title);
     }
 
 #ifdef __unix__
@@ -4196,9 +4172,6 @@ void GMainWindow::OpenSettings(std::optional<SettingsPage> page, const char* nam
     const int old_input_profile_index = Settings::values.current_input_profile_index;
     const auto old_input_profiles = Settings::values.input_profiles;
     const auto old_touch_from_button_maps = Settings::values.touch_from_button_maps;
-#ifdef ENABLE_DISCORD_RPC
-    const bool old_discord_presence = UISettings::values.enable_discord_presence.GetValue();
-#endif
 #ifdef __unix__
     const bool old_gamemode = Settings::values.enable_gamemode.GetValue();
 #endif
@@ -4212,12 +4185,7 @@ void GMainWindow::OpenSettings(std::optional<SettingsPage> page, const char* nam
         if (UISettings::values.theme != old_theme) {
             UpdateUITheme();
         }
-#ifdef ENABLE_DISCORD_RPC
-        if (UISettings::values.enable_discord_presence.GetValue() != old_discord_presence) {
-            SetDiscordEnabled(UISettings::values.enable_discord_presence.GetValue());
-            discord_rpc->Update(system.IsPoweredOn());
-        }
-#endif
+        discord->SetEnabled(UISettings::values.enable_discord_presence.GetValue());
 #ifdef __unix__
         if (Settings::values.enable_gamemode.GetValue() != old_gamemode) {
             SetGamemodeEnabled(Settings::values.enable_gamemode.GetValue());
@@ -5073,9 +5041,11 @@ void GMainWindow::UpdateStatusBar() {
     }
     // While a save state is loaded, there is no processor to ask
     if (const auto powered_on = system.KeepPoweredOn()) {
-        cpu_label->setText(Fusion::Recomp::IsRunning(system) ? tr("CPU: Recompiled")
-                           : Settings::values.use_cpu_jit    ? tr("CPU: JIT")
-                                                             : tr("CPU: Interpreter"));
+        const bool is_recompiled = Fusion::Recomp::IsRunning(system);
+        cpu_label->setText(is_recompiled                  ? tr("CPU: Recompiled")
+                           : Settings::values.use_cpu_jit ? tr("CPU: JIT")
+                                                          : tr("CPU: Interpreter"));
+        discord->SetRecompiled(is_recompiled);
     }
     cpu_label->setVisible(true);
     emu_speed_label->setVisible(true);
@@ -6145,16 +6115,6 @@ void GMainWindow::RetranslateStatusBar() {
 
     multiplayer_state->retranslateUi();
 }
-
-#ifdef ENABLE_DISCORD_RPC
-void GMainWindow::SetDiscordEnabled([[maybe_unused]] bool state) {
-    if (state) {
-        discord_rpc = std::make_unique<DiscordRPC::DiscordImpl>(system);
-    } else {
-        discord_rpc = std::make_unique<DiscordRPC::NullImpl>();
-    }
-}
-#endif
 
 #ifdef __unix__
 void GMainWindow::SetGamemodeEnabled(bool state) {

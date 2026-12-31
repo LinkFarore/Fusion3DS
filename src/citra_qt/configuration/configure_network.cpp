@@ -6,6 +6,7 @@
 #include <QMessageBox>
 #include <QtConcurrent/QtConcurrentRun>
 #include "citra_qt/configuration/configure_network.h"
+#include "citra_qt/discord_presence.h"
 #include "citra_qt/uisettings.h"
 #include "ui_configure_network.h"
 
@@ -13,9 +14,7 @@ ConfigureWeb::ConfigureWeb(QWidget* parent)
     : QWidget(parent), ui(std::make_unique<Ui::ConfigureWeb>()) {
     ui->setupUi(this);
 
-#ifndef ENABLE_DISCORD_RPC
-    ui->discord_group->setEnabled(false);
-#endif
+    ui->discord_group->setVisible(DiscordPresence::IsAvailable());
 #ifndef ENABLE_WEB_SERVICE
     ui->web_api_url_lineedit->setEnabled(false);
     ui->token_lineedit->setEnabled(false);
@@ -31,15 +30,11 @@ void ConfigureWeb::SetConfiguration() {
         QString::fromStdString(Settings::values.web_api_url.GetValue()));
     ui->token_lineedit->setText(QString::fromStdString(Settings::values.network_token.GetValue()));
 
-#ifdef ENABLE_DISCORD_RPC
     ui->toggle_discordrpc->setChecked(UISettings::values.enable_discord_presence.GetValue());
-#endif
 }
 
 void ConfigureWeb::ApplyConfiguration() {
-#ifdef ENABLE_DISCORD_RPC
     UISettings::values.enable_discord_presence = ui->toggle_discordrpc->isChecked();
-#endif
 
     Settings::values.web_api_url = ui->web_api_url_lineedit->text().toStdString();
     Settings::values.network_token = ui->token_lineedit->text().toStdString();

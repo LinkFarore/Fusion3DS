@@ -153,7 +153,7 @@ CMAKE_DEPENDENT_OPTION(ENABLE_OPENGL "Enables the OpenGL renderer" ${DEFAULT_ENA
 # NetBSD doesn't support Vulkan yet, remove this check when it does.
 CMAKE_DEPENDENT_OPTION(ENABLE_VULKAN "Enables the Vulkan renderer" ON "NOT (BSD MATCHES \"NetBSD\")" OFF)
 
-option(ENABLE_DISCORD_RPC "Enables Discord Rich Presence" OFF)
+set(FUSION3DS_DISCORD_ID "" CACHE STRING "The ID of our application at Discord, which shows the game in the player's status. Empty: not shown")
 
 option(ENABLE_MICROPROFILE "Enables microprofile capabilities" OFF)
 
@@ -415,7 +415,7 @@ if (ENABLE_QT)
         download_qt(6.10.3)
     endif()
 
-    find_package(Qt6 REQUIRED COMPONENTS Widgets Multimedia Concurrent)
+    find_package(Qt6 REQUIRED COMPONENTS Widgets Multimedia Concurrent Network)
 
     if (UNIX AND NOT APPLE)
         find_package(Qt6 REQUIRED COMPONENTS DBus)

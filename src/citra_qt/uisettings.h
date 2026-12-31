@@ -121,10 +121,8 @@ struct Values {
 
     Settings::Setting<std::string> inserted_cartridge{"", Settings::Keys::inserted_cartridge};
 
-#ifdef ENABLE_DISCORD_RPC
-    // Discord RPC
+    // Discord
     Settings::Setting<bool> enable_discord_presence{true, Settings::Keys::enable_discord_presence};
-#endif
 
     // Game List
     Settings::Setting<GameListIconSize> game_list_icon_size{GameListIconSize::LargeIcon,

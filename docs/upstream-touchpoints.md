@@ -259,6 +259,7 @@ new Azahar release can be merged by going through this list.
 | `src/video_core/renderer_opengl/gl_texture_runtime.cpp` (`Surface::ScaleUp`) | The copy of a surface is dropped when its scale changes | Bug: Ambient Occlusion and Rim Light read a copy with the old size, and most of the picture was black |
 | `src/citra_meta/version.rc.in` (new), `src/citra_meta/CMakeLists.txt` | The program for Windows says its name, version and address in its properties | It said nothing about itself, which looks suspicious to virus scanners |
 | `src/citra_qt/bootmanager.{h,cpp}` | On Windows, the picture of OpenGL ends one line above the end of a full screen window (`LeaveLineFree`) | Windows otherwise shows only the picture, and the menus on top of it stay invisible |
+| `src/citra_qt/discord{,_impl}.{h,cpp}` (removed), `src/citra_qt/discord_presence.{h,cpp}` (new), `src/citra_qt/citra_qt.{h,cpp}`, `src/citra_qt/configuration/{config,configure_network}.*`, `src/citra_qt/uisettings.h`, `CMakeLists.txt`, `externals/CMakeLists.txt`, `src/{citra_meta,citra_qt}/CMakeLists.txt` | The Discord status has a client of its own with our ID, and no `ENABLE_DISCORD_RPC` | It would have shown Azahar, and its library downloads another one during the build |
 
 Nothing from here is to be submitted to Azahar. Its policy does not accept larger contributions
 written with AI, and parts of Fusion3DS are.

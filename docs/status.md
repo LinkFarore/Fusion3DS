@@ -1526,6 +1526,22 @@ That makes a folder that starts only this game (`src/fusion/standalone`).
   that is tried with games, the export and the exported game also refuse more than 110 (`IsTooLong`).
 - Known limit: an exported game runs only on the kind of system that it was exported on.
 
+## The game in the Discord status
+
+On computers, Discord can show the game that is played (`src/citra_qt/discord_presence.cpp`): "Fusion3DS", the name
+of the game, how long it has run, "Recompiled" while its recompiled code runs, and a button "Get Fusion3DS" to the
+website. In the game list it says "Choosing a game".
+
+- It is on by default, and off with *Emulation > Configure > General > Network > Discord*. An exported game takes the
+  setting along.
+- The program only talks to the Discord app on the same computer, through its pipe or socket `discord-ipc-0` to `9`.
+  Without the app it looks again every 30 seconds.
+- Discord needs an ID of ours, `FUSION3DS_DISCORD_ID` in CMake. It is public. Without it the setting is hidden and
+  nothing is sent. Azahar's ID is not used. The picture there must have the name `logo`.
+- The old library `externals/discord-rpc` is not used. It downloaded another one while it was built.
+- Tried on Linux with a program that answers like Discord: both kinds of status, an answer in two pieces, a ping,
+  Discord ending and starting again, and the setting. Not yet with Discord itself.
+
 ## Updates
 
 Fusion3DS updates itself with one click on Windows, Linux and Mac. `src/fusion/update` does the work, without

@@ -130,7 +130,8 @@ add_library(citra_qt STATIC EXCLUDE_FROM_ALL
     debugger/registers.ui
     debugger/wait_tree.cpp
     debugger/wait_tree.h
-    discord.h
+    discord_presence.cpp
+    discord_presence.h
     auto_recompile.cpp
     one_screen.cpp
     first_steps.cpp
@@ -396,14 +397,8 @@ target_compile_definitions(citra_qt PRIVATE
     -DQT_NO_CAST_TO_ASCII
 )
 
-if (ENABLE_DISCORD_RPC)
-    target_sources(citra_qt PUBLIC
-        discord_impl.cpp
-        discord_impl.h
-    )
-    target_link_libraries(citra_qt PRIVATE discord-rpc)
-    target_compile_definitions(citra_qt PRIVATE -DENABLE_DISCORD_RPC)
-endif()
+target_link_libraries(citra_qt PRIVATE Qt6::Network)
+target_compile_definitions(citra_qt PRIVATE FUSION3DS_DISCORD_ID="${FUSION3DS_DISCORD_ID}")
 
 if (ENABLE_WEB_SERVICE)
     target_link_libraries(citra_qt PRIVATE web_service)

@@ -85,12 +85,6 @@ namespace Camera {
 class QtMultimediaCameraHandlerFactory;
 }
 
-#ifdef ENABLE_DISCORD_RPC
-namespace DiscordRPC {
-class DiscordInterface;
-}
-#endif
-
 namespace PlayTime {
 class PlayTimeManager;
 }
@@ -139,6 +133,7 @@ private:
     std::set<Hotkey*> hotkeys_currently_held{};
 };
 
+class DiscordPresence;
 class RecompileDialog;
 
 namespace ScreenLooks {
@@ -184,9 +179,7 @@ public:
     bool starts_with_game = false;                    ///< The program was started with a game
     QPointer<ScreenLooks::Window> screen_look_window; ///< Only while a game runs
     QPointer<SunWindow::Window> sun_window;           ///< The same
-#ifdef ENABLE_DISCORD_RPC
-    std::unique_ptr<DiscordRPC::DiscordInterface> discord_rpc;
-#endif
+    DiscordPresence* discord = nullptr;
 
     bool DropAction(QDropEvent* event);
     void AcceptDropEvent(QDropEvent* event);
@@ -254,9 +247,6 @@ private:
     /// Until its thread has ended, after it was asked to
     void WaitForEmulation();
 
-#ifdef ENABLE_DISCORD_RPC
-    void SetDiscordEnabled(bool state);
-#endif
     void LoadAmiibo(const QString& filename);
 
     /**
