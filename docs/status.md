@@ -1573,8 +1573,9 @@ website. In the game list it says "Choosing a game".
   setting along.
 - The program only talks to the Discord app on the same computer, through its pipe or socket `discord-ipc-0` to `9`.
   Without the app it looks again every 30 seconds.
-- Discord needs an ID of ours, `FUSION3DS_DISCORD_ID` in CMake. It is public. Without it the setting is hidden and
-  nothing is sent. Azahar's ID is not used. The picture there must have the name `logo`.
+- The ID of our application at Discord is `FUSION3DS_DISCORD_ID` in CMake. It is public. A program made from this
+  source under another name needs one of its own. With an empty ID the setting is hidden and nothing is sent. The
+  picture there has the name `logo`.
 - The old library `externals/discord-rpc` is not used. It downloaded another one while it was built.
 - Tried on Linux with a program that answers like Discord: both kinds of status, an answer in two pieces, a ping,
   Discord ending and starting again, and the setting. Not yet with Discord itself.

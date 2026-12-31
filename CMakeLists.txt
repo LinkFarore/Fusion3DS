@@ -153,7 +153,7 @@ CMAKE_DEPENDENT_OPTION(ENABLE_OPENGL "Enables the OpenGL renderer" ${DEFAULT_ENA
 # NetBSD doesn't support Vulkan yet, remove this check when it does.
 CMAKE_DEPENDENT_OPTION(ENABLE_VULKAN "Enables the Vulkan renderer" ON "NOT (BSD MATCHES \"NetBSD\")" OFF)
 
-set(FUSION3DS_DISCORD_ID "" CACHE STRING "The ID of our application at Discord, which shows the game in the player's status. Empty: not shown")
+set(FUSION3DS_DISCORD_ID "1588142681878691943" CACHE STRING "The ID of our application at Discord, which shows the game in the player's status. Empty: not shown")
 
 option(ENABLE_MICROPROFILE "Enables microprofile capabilities" OFF)
 
