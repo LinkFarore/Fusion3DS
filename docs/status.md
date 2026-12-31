@@ -171,6 +171,15 @@ status bar shows how far it is. With up to eight processor threads only one comp
 not begin on battery or with less than 4 GB free. A title that failed, was stopped, or whose code was deleted is
 left to the player (`TITLE_ID.byhand`). One whose library does not fit any more, after an update, is made again.
 
+Tried with 0.4.0 before its release, on the i5-12600K with Windows 10:
+
+- New Super Mario Bros. 2 changed over on its map, with music, after a recompile of 280 seconds. The longest time without
+  a new picture was 0.07 s, and the sound had no gap. The question came once and not again.
+- With a change after half of the time, 1,800 pictures of Ultra Sun and A Link Between Worlds were the same as without. In
+  Xenoblade 40 differ, but there the JIT and the recompiled code differ without a change, too, in how the grass sways.
+- The compilers got only the four slow cores of the processor, and the game lost at most 3 % of its speed (Minecraft).
+- A game that ends does not end its recompile. Closing the window asks, and leaves no compiler behind.
+
 ### The interpreter beside recompiled code
 
 FastInterp also runs a block whenever the next recompiled one would cost more than what is left of the

@@ -256,6 +256,8 @@ new Azahar release can be merged by going through this list.
 | `src/citra_qt`: `citra_qt.{h,cpp}`, `main.ui`, `game_list.{h,cpp}`; `game_profile.{h,cpp}` (new); `src/android/app/src/main`: `GameAdapter.kt`, `SettingsFile.kt` (`findSettingByKey` is public), `dialog_about_game.xml`, `strings.xml`; `fusion/GameProfile{,Page}.kt`, `dialog_game_profile.xml`, `jni/fusion_profile.cpp` (new) | The settings of a game as a file to share (`src/fusion/profile`) | Game profiles |
 | `src/common/fast_cores.{h,cpp}` (new), `src/common/CMakeLists.txt`, `src/citra_qt/citra_qt.cpp` (`PreventOSSleep`, `AllowOSSleep`) | While a game runs, Windows may not keep the program on the slow cores | A game on a second screen can become slow |
 | `src/core/loader/ncch.cpp`, `src/core/file_sys/ncch_container.cpp`, `src/tests/core/file_sys/ncch_container.cpp` (new), `src/citra_qt/citra_qt.cpp`, `src/android`: `values/strings.xml` | Code that cannot be unpacked gives `ErrorInvalidFormat`, and its message says that the file is most likely damaged. The unpacked size has a limit | It was a general error, and a damaged file could ask for 4 GB |
+| `src/video_core/renderer_opengl/gl_texture_runtime.cpp` (`Surface::ScaleUp`) | The copy of a surface is dropped when its scale changes | Bug: Ambient Occlusion and Rim Light read a copy with the old size, and most of the picture was black |
+| `src/citra_meta/version.rc.in` (new), `src/citra_meta/CMakeLists.txt` | The program for Windows says its name, version and address in its properties | It said nothing about itself, which looks suspicious to virus scanners |
 
 Nothing from here is to be submitted to Azahar. Its policy does not accept larger contributions
 written with AI, and parts of Fusion3DS are.

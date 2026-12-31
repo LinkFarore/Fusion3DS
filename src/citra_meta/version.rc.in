@@ -1,0 +1,33 @@
+#include "winresrc.h"
+
+// What Windows shows in the file's properties, in the Task Manager and in its messages
+
+VS_VERSION_INFO VERSIONINFO
+FILEVERSION     @VERSION_NUMBERS@
+PRODUCTVERSION  @VERSION_NUMBERS@
+FILEFLAGSMASK   VS_FFI_FILEFLAGSMASK
+FILEFLAGS       0
+FILEOS          VOS_NT_WINDOWS32
+FILETYPE        VFT_APP
+FILESUBTYPE     VFT2_UNKNOWN
+BEGIN
+    BLOCK "StringFileInfo"
+    BEGIN
+        BLOCK "040904B0"
+        BEGIN
+            VALUE "CompanyName", "Fusion3DS Project"
+            VALUE "FileDescription", "Fusion3DS"
+            VALUE "FileVersion", "@BUILD_FULLNAME@"
+            VALUE "InternalName", "fusion3ds"
+            VALUE "LegalCopyright", "GPLv3 or later. Based on Azahar and Citra."
+            VALUE "OriginalFilename", "fusion3ds.exe"
+            VALUE "ProductName", "Fusion3DS"
+            VALUE "ProductVersion", "@BUILD_FULLNAME@"
+            VALUE "Comments", "https://fusion3ds.app"
+        END
+    END
+    BLOCK "VarFileInfo"
+    BEGIN
+        VALUE "Translation", 0x409, 1200
+    END
+END

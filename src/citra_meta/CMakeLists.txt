@@ -11,6 +11,19 @@ set_source_files_properties(citra.rc PROPERTIES OBJECT_DEPENDS
 
 set_target_properties(citra_meta PROPERTIES OUTPUT_NAME "fusion3ds")
 
+if (WIN32)
+    include(GenerateBuildInfo)
+    generate_build_info()
+    # Windows wants four numbers. A build between two versions has none
+    if (BUILD_FULLNAME MATCHES "^v?([0-9]+)\\.([0-9]+)\\.([0-9]+)")
+        set(VERSION_NUMBERS "${CMAKE_MATCH_1},${CMAKE_MATCH_2},${CMAKE_MATCH_3},0")
+    else()
+        set(VERSION_NUMBERS "0,0,0,0")
+    endif()
+    configure_file(version.rc.in version.rc @ONLY)
+    target_sources(citra_meta PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/version.rc")
+endif()
+
 if (BSD STREQUAL "NetBSD")
     include(DisablePaxMprotect)
     disable_pax_mprotect(citra_meta)
