@@ -1716,6 +1716,25 @@ bool QtConfig::SaveScreensOfGame(const std::string& config_name) {
     return config.qt_config->status() == QSettings::NoError;
 }
 
+bool QtConfig::SaveSomeOfGame(const std::string& config_name, const QStringList& labels) {
+    // Only Save() knows the group of each setting. So it writes all of them into another file.
+    QtConfig all{ConfigType::PerGameConfig};
+    all.OpenFile(config_name + ".all-of-now");
+    all.Save();
+    QtConfig config{ConfigType::PerGameConfig};
+    config.OpenFile(config_name);
+    const QStringList keys = all.qt_config->allKeys();
+    for (const QString& key : keys) {
+        if (labels.contains(key.section(QLatin1Char{'/'}, 1, 1))) {
+            config.qt_config->setValue(key, all.qt_config->value(key));
+        }
+    }
+    all.qt_config.reset(); // It writes what is new
+    FileUtil::Delete(all.qt_config_loc);
+    config.qt_config->sync();
+    return config.qt_config->status() == QSettings::NoError;
+}
+
 bool QtConfig::SaveEffectsOfGame(const std::string& config_name) {
     QtConfig config{ConfigType::PerGameConfig};
     config.OpenFile(config_name);

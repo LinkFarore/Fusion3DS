@@ -1157,6 +1157,8 @@ of the numbers in our settings files, which differ between them.
 - Not in it: a custom layout, whose places are kept for all games, and everything of the device, such as the
   graphics card, sound, folders and buttons.
 - Known limit: while the game runs, some settings only work after its next start.
+- While the game runs, a profile is compared with what is on the screen, also with a layout that was only
+  chosen until the game ends. Only what the player takes over goes into the file of the game.
 
 ## Encrypted and damaged files
 
