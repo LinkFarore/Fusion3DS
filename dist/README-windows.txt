@@ -71,6 +71,9 @@ nothing else has to be installed. Games also run without it, on the usual JIT.
 
 The result is made from your game and holds its code. Do not share it.
 
+A recompiled game can also become a program of its own: right-click it and choose Recompiled Code >
+Export This Game. The folder that this makes has the whole game in it, so keep it to yourself.
+
 
 Picture effects
 ---------------

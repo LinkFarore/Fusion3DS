@@ -12,6 +12,13 @@
       }
     },
     {
+      "id": "export_game",
+      "title": "Export a recompiled game",
+      "computer": {
+        "text": "It gets its own folder and starts without Fusion3DS. On Windows, right-click a recompiled game and choose Recompiled Code > Export This Game. A copy of your save goes along, and you can move the folder anywhere. Keep it to yourself, because the whole game is in it."
+      }
+    },
+    {
       "id": "small_screen",
       "title": "Put the small screen anywhere",
       "computer": {
