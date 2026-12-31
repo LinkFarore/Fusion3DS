@@ -138,7 +138,9 @@ public:
         const fs::path folder = root / Import::FromText(name);
         for (const auto& entry : fs::recursive_directory_iterator(folder)) {
             if (entry.is_regular_file()) {
-                files.insert(Import::ToText(entry.path().lexically_relative(folder)));
+                std::string file = Import::ToText(entry.path().lexically_relative(folder));
+                std::ranges::replace(file, '\\', '/'); // Windows
+                files.insert(std::move(file));
             }
         }
         return files;

@@ -11,6 +11,9 @@
 #include "common/common_types.h"
 #include "common/math_util.h"
 
+// Headers of Windows (rpcndr.h) make this name a macro for char
+#undef small
+
 // Playing on one screen: the small screen of the Overlay layout goes where the player drags it, or
 // beside the big picture. This is only arithmetic. The windows give it the mouse, and
 // core/frontend/framebuffer_layout.cpp makes a layout of it.
