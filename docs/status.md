@@ -1559,8 +1559,9 @@ That makes a folder that starts only this game (`src/fusion/standalone`).
 - Tried on Windows 10 with A Link Between Worlds (OpenGL, sound, save, moved folder, second export, stopped
   export) and Xenoblade Chronicles 3D with its update, 2026-12-31. A controller only on Linux.
 - Windows allows 260 letters for a path. With 119 in that of the folder, A Link Between Worlds did not find its
-  save and wrote an empty one. `NativePath` in `file_util.cpp` takes that limit away (tried with Wine only). Until
-  that is tried with games, the export and the exported game also refuse more than 110 (`IsTooLong`).
+  save and wrote an empty one. `NativePath` in `file_util.cpp` takes that limit away. On Windows 10, saves
+  with paths of 284 letters were found, written and made new. The export and the exported game still refuse a folder
+  of more than 110 (`IsTooLong`).
 - Known limit: an exported game runs only on the kind of system that it was exported on.
 
 ## The game in the Discord status
