@@ -37,7 +37,7 @@ public:
     /// Whether this download has a recompiler.
     static bool IsAvailable();
 
-    /// While a game is played on a small processor, only one compiler runs.
+    /// While a game is played, fewer compilers run.
     void SetGameRunning(bool running);
 
     /// What the status bar says meanwhile

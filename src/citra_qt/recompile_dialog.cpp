@@ -2,6 +2,7 @@
 // Licensed under GPLv3 or any later version
 // Refer to the LICENSE.txt file included.
 
+#include <algorithm>
 #include <QCoreApplication>
 #include <QDir>
 #include <QFileInfo>
@@ -70,6 +71,19 @@ QString UpdatePath(u64 program_id) {
     const std::string path = Service::AM::GetTitleContentPath(
         Service::FS::MediaType::SDMC, 0x0004000E00000000ULL | (program_id & 0xFFFFFFFF));
     return FileUtil::Exists(path) ? QString::fromStdString(path) : QString{};
+}
+
+/// How many compilers may run beside a game. Even at a low priority they take memory, caches and
+/// the other half of its cores from it. The recompiler takes one digit.
+int CompilersWhilePlaying() {
+    bool is_number = false;
+    const int wanted =
+        qEnvironmentVariableIntValue("FUSION3DS_COMPILERS_WHILE_PLAYING", &is_number);
+    if (is_number) {
+        return std::clamp(wanted, 0, 9);
+    }
+    const int threads = QThread::idealThreadCount();
+    return threads <= 8 ? 1 : std::min(threads / 2, 9);
 }
 
 bool IsOnBattery() {
@@ -259,8 +273,8 @@ void RecompileDialog::SetGameRunning(bool running) {
 
 void RecompileDialog::HoldBack() {
     // One the player waits for uses what there is
-    if (IsWorking() && by_itself && QThread::idealThreadCount() <= 8) {
-        process.write(game_running ? "1" : "0");
+    if (IsWorking() && by_itself) {
+        process.write(QByteArray::number(game_running ? CompilersWhilePlaying() : 0));
     }
 }
 

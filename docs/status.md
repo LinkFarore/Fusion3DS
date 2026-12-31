@@ -118,7 +118,8 @@ it is probably chance that depends on the time. Minecraft makes a random world.
 - On processors with fast and slow cores, Windows keeps a program whose window is not in front on the slow ones.
   Recompiling then took about three times as long (i5-12600K, Windows 10). So the recompiler tells Windows not to do
   that to it and its compilers, and Fusion3DS does the same for itself while a game runs, which may be on a second
-  screen (`src/common/fast_cores.cpp`). Not measured yet.
+  screen (`src/common/fast_cores.cpp`). Kirby: Triple Deluxe takes 77 instead of 308 s from the list, with another
+  window in front.
 - When the recompiled code does not match, because an update was installed since, the game runs on
   the JIT until it is recompiled. The start notes that in `recompiled/TITLE_ID.refused`, and the page
   of the game says so until a start can use the code again. A mod of the player (`code.bin`, or a patch) that
@@ -167,7 +168,8 @@ Nothing else changes, so the game does not stop and no save state is needed.
 
 On computers, a new game can be recompiled while it is played (`src/citra_qt/auto_recompile.cpp`). The player is
 asked once, before the first game that could be. It begins 10 seconds after the start, without a window; the
-status bar shows how far it is. With up to eight processor threads only one compiler runs beside a game. It does
+status bar shows how far it is. Beside a game half as many compilers run as the processor has threads, and
+only one with up to eight threads (`FUSION3DS_COMPILERS_WHILE_PLAYING=1` to `9` to compare, 0 for all). It does
 not begin on battery or with less than 4 GB free. A title that failed, was stopped, or whose code was deleted is
 left to the player (`TITLE_ID.byhand`). One whose library does not fit any more, after an update, is made again.
 
@@ -177,7 +179,10 @@ Tried with 0.4.0 before its release, on the i5-12600K with Windows 10:
   a new picture was 0.07 s, and the sound had no gap. The question came once and not again.
 - With a change after half of the time, 1,800 pictures of Ultra Sun and A Link Between Worlds were the same as without. In
   Xenoblade 40 differ, but there the JIT and the recompiled code differ without a change, too, in how the grass sways.
-- The compilers got only the four slow cores of the processor, and the game lost at most 3 % of its speed (Minecraft).
+- When Windows kept the compilers on the four slow cores of the processor, the game lost at most 3 % of its speed
+  (Minecraft). On all cores the same recompile took 83 seconds, but without a speed limit the game went from 732 to
+  about 320 %, and Minecraft from 233 to about 160 %. At normal speed both stayed at 98 to 100 %. On a slower
+  computer that could be too much, hence the limit above.
 - A game that ends does not end its recompile. Closing the window asks, and leaves no compiler behind.
 
 ### The interpreter beside recompiled code
