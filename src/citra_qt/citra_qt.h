@@ -33,12 +33,14 @@
 #endif
 #include "core/core.h"
 #include "core/savestate.h"
+#include "fusion/launcher/gamepad.h"
 #include "fusion/launcher/guide.h"
 #include "fusion/news/entries.h"
 #include "fusion/presets/presets.h"
 #include "fusion/presets/slow_game.h"
 #include "fusion/screens/pieces.h"
 #include "fusion/screens/small_screen.h"
+#include "fusion/standalone/standalone.h"
 #include "video_core/rasterizer_interface.h"
 
 // Needs to be included at the end due to https://bugreports.qt.io/browse/QTBUG-73263
@@ -159,7 +161,9 @@ public:
 #endif
     void UpdateUITheme();
 
-    explicit GMainWindow(Core::System& system);
+    /// With `only_game`, it is the only one: the window starts it and closes with it.
+    explicit GMainWindow(Core::System& system,
+                         std::optional<Fusion::Standalone::Game> only_game = {});
     ~GMainWindow();
 
 #ifdef ENABLE_QT_UPDATE_CHECKER
@@ -323,6 +327,9 @@ private slots:
                                   GameListShortcutTarget target);
     void OnGameListDumpRomFS(QString game_path, u64 program_id);
     void OnGameListRecompile(const QString& game_path, const QString& name, u64 program_id);
+#ifdef ENABLE_FUSION_EXPORT
+    void OnGameListExport(const QString& game_path, const QString& name, u64 program_id);
+#endif
     void OnGameListDeleteRecompiled(const QString& name, u64 program_id);
     void OnGameListOpenDirectory(const QString& directory);
     void OnGameListAddDirectory();
@@ -467,6 +474,13 @@ private:
     void HoldGames(const std::function<void()>& show);
     /// Starts it as soon as nothing is open.
     void StartHeldGame();
+    void StartOnlyGame();
+    /// Asks the player for the file of the game. Empty if they don't have it.
+    QString FindOnlyGame();
+    void EndWithOnlyGame();
+    void ShowPauseMenu();
+    /// Opens that menu with a controller, and lets the player use it with one.
+    void ReadPauseButton();
     /// Whether something waits for the player, or is going to. Then nothing else may open.
     bool IsAsking() const;
     RecompileDialog& GetRecompileDialog();
@@ -570,6 +584,10 @@ private:
     QString game_title;
     // The path to the game currently running
     QString game_path;
+    /// Set if this program is one game that runs by itself. Then there is no home screen.
+    std::optional<Fusion::Standalone::Game> only_game;
+    std::unique_ptr<Fusion::Launcher::Gamepad> pause_pad; ///< Only with `only_game`
+    bool is_pause_menu_open = false;
     /// While `HoldGames` shows something, or is going to at the start
     bool holds_games = false;
     /// How many HoldGames() are open. On a Mac, the menu bar can open one over another.

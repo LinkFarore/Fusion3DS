@@ -156,7 +156,11 @@ struct Plan {
 /// Returns false to stop.
 using KeepGoing = std::function<bool()>;
 
-Plan MakePlan(const Source& source, const Folders& ours, const KeepGoing& keep_going = {});
+/// Which things to look at, by their kind, title and name. Empty: all.
+using Wanted = std::function<bool(Kind, u64 title_id, const std::string& name)>;
+
+Plan MakePlan(const Source& source, const Folders& ours, const KeepGoing& keep_going = {},
+              const Wanted& wanted = {});
 
 /// The sections that the player has chosen
 using Choice = std::array<bool, NumSections>;

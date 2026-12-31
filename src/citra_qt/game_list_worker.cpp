@@ -22,6 +22,7 @@
 #include "core/hle/service/am/am.h"
 #include "core/hle/service/fs/archive.h"
 #include "core/loader/loader.h"
+#include "fusion/standalone/standalone.h"
 
 namespace {
 bool HasSupportedFileExtension(const std::string& file_name) {
@@ -109,7 +110,9 @@ void GameListWorker::AddFstEntriesToGameList(const std::string& dir_path, unsign
                 },
                 parent_dir);
 
-        } else if (is_dir && recursion > 0) {
+        } else if (is_dir && recursion > 0 &&
+                   !FileUtil::Exists(physical_name + DIR_SEP + Fusion::Standalone::FILE_NAME)) {
+            // What was exported there is a copy of a game that is on the list already
             watch_list.append(QString::fromStdString(physical_name));
             AddFstEntriesToGameList(physical_name, recursion - 1, parent_dir, media_type);
         }
@@ -140,7 +143,8 @@ void GameListWorker::run() {
                     "00040002");
             watch_list.append(games_path);
             watch_list.append(demos_path);
-            auto* const game_list_dir = new GameListDir(game_dir, i, GameListItemType::InstalledDir);
+            auto* const game_list_dir =
+                new GameListDir(game_dir, i, GameListItemType::InstalledDir);
             emit DirEntryReady(game_list_dir);
             AddFstEntriesToGameList(games_path.toStdString(), 2, game_list_dir,
                                     Service::FS::MediaType::SDMC);

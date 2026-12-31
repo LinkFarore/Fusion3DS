@@ -160,6 +160,45 @@ static void StripTailDirSlashes(std::string& fname) {
     fname.resize(i);
 }
 
+#ifdef _WIN32
+std::wstring NativePath(const std::string& path) {
+    // 260 letters with the zero at the end, and 12 less for a folder
+    static constexpr std::size_t MOST_LETTERS = 240;
+    std::wstring native = Common::UTF8ToUTF16W(path);
+    if (native.size() < MOST_LETTERS || native.starts_with(L"\\\\?\\")) {
+        return native;
+    }
+    // What follows the prefix is taken as it is: a full path, with backslashes only
+    const DWORD size = GetFullPathNameW(native.c_str(), 0, nullptr, nullptr);
+    std::wstring full(size, L'\0');
+    const DWORD length = GetFullPathNameW(native.c_str(), size, full.data(), nullptr);
+    if (length == 0 || length >= size) {
+        return native;
+    }
+    full.resize(length);
+    while (full.ends_with(L'\\')) {
+        full.pop_back();
+    }
+    return full.starts_with(L"\\\\") ? L"\\\\?\\UNC" + full.substr(1) : L"\\\\?\\" + full;
+}
+
+static int Stat(const std::string& path, struct _stat64* info) {
+    const std::wstring native = NativePath(path);
+    if (!native.starts_with(L"\\\\?\\")) {
+        return _wstat64(native.c_str(), info);
+    }
+    // For some versions of the C library, the question mark is one of a search
+    WIN32_FILE_ATTRIBUTE_DATA data;
+    if (!GetFileAttributesExW(native.c_str(), GetFileExInfoStandard, &data)) {
+        return -1;
+    }
+    *info = {};
+    info->st_mode = data.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY ? _S_IFDIR : _S_IFREG;
+    info->st_size = static_cast<s64>(u64{data.nFileSizeHigh} << 32 | data.nFileSizeLow);
+    return 0;
+}
+#endif
+
 bool Exists(const std::string& filename) {
     std::string copy(filename);
     StripTailDirSlashes(copy);
@@ -170,7 +209,7 @@ bool Exists(const std::string& filename) {
     if (copy.size() != 0 && copy.back() == ':')
         copy += DIR_SEP_CHR;
 
-    int result = _wstat64(Common::UTF8ToUTF16W(copy).c_str(), &file_info);
+    int result = Stat(copy, &file_info);
 #elif defined(ANDROID) && !defined(HAVE_LIBRETRO_VFS)
     int result;
     if (AndroidUtils::CanUseRawFS()) {
@@ -198,7 +237,7 @@ bool IsDirectory(const std::string& filename) {
     if (copy.size() != 0 && copy.back() == ':')
         copy += DIR_SEP_CHR;
 
-    int result = _wstat64(Common::UTF8ToUTF16W(copy).c_str(), &file_info);
+    int result = Stat(copy, &file_info);
 #elif defined(ANDROID) && !defined(HAVE_LIBRETRO_VFS)
     struct stat file_info;
     int result;
@@ -246,12 +285,12 @@ bool Delete(const std::string& filepath) {
     // finally deleted.
     static std::atomic<uint64_t> counter{0};
 
-    const std::wstring wfilepath = Common::UTF8ToUTF16W(filepath);
+    const std::wstring wfilepath = NativePath(filepath);
     const DWORD pid = GetCurrentProcessId();
     const uint64_t id = counter++;
 
-    std::wstring deleted_path =
-        wfilepath + L".deleted." + std::to_wstring(pid) + L"." + std::to_wstring(id);
+    const std::wstring deleted_path =
+        NativePath(filepath + ".deleted." + std::to_string(pid) + "." + std::to_string(id));
 
     // Rename first
     if (MoveFileExW(wfilepath.c_str(), deleted_path.c_str(), MOVEFILE_REPLACE_EXISTING)) {
@@ -289,7 +328,7 @@ bool Delete(const std::string& filepath) {
 bool CreateDir(const std::string& path) {
     LOG_TRACE(Common_Filesystem, "directory {}", path);
 #ifdef _WIN32
-    if (::CreateDirectoryW(Common::UTF8ToUTF16W(path).c_str(), nullptr))
+    if (::CreateDirectoryW(NativePath(path).c_str(), nullptr))
         return true;
     DWORD error = GetLastError();
     if (error == ERROR_ALREADY_EXISTS) {
@@ -399,7 +438,7 @@ bool DeleteDir(const std::string& filename) {
     }
 
 #ifdef _WIN32
-    if (::RemoveDirectoryW(Common::UTF8ToUTF16W(filename).c_str()))
+    if (::RemoveDirectoryW(NativePath(filename).c_str()))
         return true;
 #elif defined(ANDROID) && !defined(HAVE_LIBRETRO_VFS)
     if (AndroidUtils::CanUseRawFS()) {
@@ -421,8 +460,8 @@ bool DeleteDir(const std::string& filename) {
 bool Rename(const std::string& srcFullPath, const std::string& destFullPath) {
     LOG_TRACE(Common_Filesystem, "{} --> {}", srcFullPath, destFullPath);
 #ifdef _WIN32
-    if (MoveFileExW(Common::UTF8ToUTF16W(srcFullPath).c_str(),
-                    Common::UTF8ToUTF16W(destFullPath).c_str(), MOVEFILE_REPLACE_EXISTING)) {
+    if (MoveFileExW(NativePath(srcFullPath).c_str(), NativePath(destFullPath).c_str(),
+                    MOVEFILE_REPLACE_EXISTING)) {
         return true;
     }
 #elif defined(ANDROID) && !defined(HAVE_LIBRETRO_VFS)
@@ -531,8 +570,7 @@ bool ReplaceWhole(const std::string& path, std::initializer_list<std::span<const
 bool Copy(const std::string& srcFilename, const std::string& destFilename) {
     LOG_TRACE(Common_Filesystem, "{} --> {}", srcFilename, destFilename);
 #ifdef _WIN32
-    if (CopyFileW(Common::UTF8ToUTF16W(srcFilename).c_str(),
-                  Common::UTF8ToUTF16W(destFilename).c_str(), FALSE))
+    if (CopyFileW(NativePath(srcFilename).c_str(), NativePath(destFilename).c_str(), FALSE))
         return true;
 
     LOG_ERROR(Common_Filesystem, "failed {} --> {}: {}", srcFilename, destFilename,
@@ -612,7 +650,7 @@ u64 GetSize(const std::string& filename) {
 #endif
 #ifdef _WIN32
     struct _stat64 buf;
-    if (_wstat64(Common::UTF8ToUTF16W(filename).c_str(), &buf) == 0)
+    if (Stat(filename, &buf) == 0)
 #elif defined(ANDROID) && !defined(HAVE_LIBRETRO_VFS)
     if (AndroidUtils::CanUseRawFS()) {
         if (stat(AndroidUtils::TranslateFilePath(filename).c_str(), &buf) == 0) {
@@ -678,7 +716,7 @@ std::optional<std::vector<std::string>> ListDirectoryEntries(const std::string& 
     std::vector<std::string> entries;
 
     WIN32_FIND_DATAW ffd;
-    const std::wstring search_path = Common::UTF8ToUTF16W(directory + "\\*");
+    const std::wstring search_path = NativePath(directory + "\\*");
 
     HANDLE handle = FindFirstFileW(search_path.c_str(), &ffd);
     if (handle == INVALID_HANDLE_VALUE) {
@@ -1415,7 +1453,7 @@ bool IOFile::Open() {
     // flags. This mimics linux behaviour as much as possible, which
     // the 3DS also does.
 
-    const std::wstring wfilename = Common::UTF8ToUTF16W(filename);
+    const std::wstring wfilename = NativePath(filename);
 
     DWORD access = 0;
     DWORD creation = OPEN_EXISTING;

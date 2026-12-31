@@ -32,6 +32,7 @@ public:
         PageLeft,
         PageRight,
         Launch,
+        Menu, ///< HOME, or START and SELECT held together for a moment
         Count,
     };
 
@@ -72,6 +73,7 @@ private:
     State last{};
     std::array<qint64, NUM_BUTTONS> next_repeat{};
     QElapsedTimer clock;
+    qint64 both_since = 0; ///< Since when START and SELECT are held together
 };
 
 } // namespace Fusion::Launcher

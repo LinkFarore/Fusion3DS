@@ -60,6 +60,7 @@ struct GameDetails {
     /// The last start could not use its code, so the game runs without it.
     bool recompiled_refused = false;
     bool refused_for_mod = false; ///< Because of a mod, so recompiling again does not help
+    bool can_export = false;      ///< As a folder that starts only this game
     bool has_update = false;
     bool has_dlc = false;
     bool has_save_data = false;
@@ -141,6 +142,7 @@ signals:
     void GameMenuRequested(const QString& path, const QPoint& position);
     void FavoriteToggled(quint64 program_id);
     void RecompileRequested(const QString& path, const QString& name, quint64 program_id);
+    void ExportRequested(const QString& path, const QString& name, quint64 program_id);
     void GameSettingsRequested(const QString& path);
     void SaveFolderRequested(quint64 program_id);
     void AddFoldersRequested(const QStringList& paths); ///< Empty: the player has yet to choose
@@ -195,6 +197,7 @@ private:
         LAUNCH,
         FAVORITE,
         RECOMPILE,
+        EXPORT,
         GAME_SETTINGS,
         SAVE_FOLDER,
         MORE,

@@ -328,6 +328,13 @@ void HomeScreen::ArrangeDetails() {
             {RECOMPILE,
              QRectF(details_card.right() - inner - button, row - small - 22 * unit, button, small),
              tr("Recompiling makes a version of the game's code for this computer")});
+        if (details.can_export) {
+            const double left = details_card.right() - inner - button;
+            const double other = button * 0.76;
+            spots->push_back(
+                {EXPORT, QRectF(left - 10 * unit - other, row - small - 22 * unit, other, small),
+                 tr("Makes a folder with this game that starts on its own")});
+        }
     }
 
     const double back = tall ? details_card.width() * 0.32 : 0;
@@ -1229,6 +1236,7 @@ void HomeScreen::PaintDetails(QPainter& painter, double shown_part) {
              {}});
     }
     const Spot* recompile = FindSpot(RECOMPILE);
+    const Spot* export_game = FindSpot(EXPORT);
     const Spot* settings = FindSpot(GAME_SETTINGS);
     const double limit = (recompile  ? recompile->area.top()
                           : settings ? settings->area.top()
@@ -1259,7 +1267,8 @@ void HomeScreen::PaintDetails(QPainter& painter, double shown_part) {
 
     if (recompile) {
         const QRectF row(text.left(), recompile->area.top(),
-                         recompile->area.left() - text.left() - 12 * unit,
+                         (export_game ? export_game : recompile)->area.left() - text.left() -
+                             12 * unit,
                          recompile->area.height());
         painter.fillRect(QRectF(text.left(), row.top() - 13 * unit, text.width(), 1.2 * unit),
                          Faded(theme->card_muted, 0.3));
@@ -1281,6 +1290,10 @@ void HomeScreen::PaintDetails(QPainter& painter, double shown_part) {
                    QRectF(words.left(), words.top() + row.height() * 0.5, words.width(),
                           row.height() * 0.5),
                    Draw::Font(14 * unit), theme->card_muted);
+        if (export_game) {
+            PaintButton(painter, EXPORT, tr("Export…"), std::nullopt, theme->back, theme->back_text,
+                        17, Draw::Weight::Bold);
+        }
         PaintButton(painter, RECOMPILE, tr("Recompile…"), std::nullopt, theme->back,
                     theme->back_text, 17, Draw::Weight::Bold);
     }

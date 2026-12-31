@@ -757,6 +757,12 @@ void GameList::AddGamePopup(QMenu& context_menu, const QString& path, const QStr
     QMenu* recompiled_menu = context_menu.addMenu(tr("Recompiled Code"));
     QAction* recompile = recompiled_menu->addAction(has_recompiled ? tr("Recompile Again...")
                                                                    : tr("Recompile This Game..."));
+#ifdef ENABLE_FUSION_EXPORT
+    QAction* export_game = recompiled_menu->addAction(tr("Export This Game..."));
+    export_game->setEnabled(has_recompiled);
+    connect(export_game, &QAction::triggered, this,
+            [this, path, name, program_id] { emit ExportRequested(path, name, program_id); });
+#endif
     QAction* delete_recompiled = recompiled_menu->addAction(tr("Delete Recompiled Code"));
 
     QAction* dump_romfs = context_menu.addAction(tr("Dump RomFS"));

@@ -319,6 +319,7 @@ int main(int argc, char** argv) {
         details.recompiled = game.program_id % 0x200 == 0;
         details.recompiled_before = game.program_id % 0x400 == 0;
         details.recompiled_refused = game.program_id % 0x600 == 0;
+        details.can_export = details.recompiled && !details.recompiled_refused;
         details.has_update = true;
         details.has_save_data = true;
         return details;

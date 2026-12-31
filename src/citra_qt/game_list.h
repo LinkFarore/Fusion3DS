@@ -141,6 +141,7 @@ signals:
     void GameProfileRequested(const QString& file);
     void DumpRomFSRequested(QString game_path, u64 program_id);
     void RecompileRequested(const QString& game_path, const QString& name, u64 program_id);
+    void ExportRequested(const QString& game_path, const QString& name, u64 program_id);
     void DeleteRecompiledRequested(const QString& name, u64 program_id);
     void OpenDirectory(const QString& directory);
     void AddDirectory();

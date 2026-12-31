@@ -261,6 +261,14 @@ if (ENABLE_QT_UPDATE_CHECKER)
     target_compile_definitions(citra_qt PUBLIC ENABLE_QT_UPDATE_CHECKER)
 endif()
 
+if (ENABLE_FUSION_EXPORT)
+    target_sources(citra_qt PRIVATE
+        export_dialog.cpp
+        export_dialog.h
+    )
+    target_compile_definitions(citra_qt PUBLIC ENABLE_FUSION_EXPORT)
+endif()
+
 if (ENABLE_QT_TRANSLATION)
     if (EXISTS "${QT_TARGET_PATH}/translations")
         set(BASE_QT_LANGUAGES "${QT_TARGET_PATH}/translations" CACHE PATH "Path to Qt base translations")
@@ -335,7 +343,7 @@ endif()
 
 create_target_directory_groups(citra_qt)
 
-target_link_libraries(citra_qt PRIVATE audio_core citra_common citra_core fusion_import fusion_launcher input_common network video_core)
+target_link_libraries(citra_qt PRIVATE audio_core citra_common citra_core fusion_import fusion_launcher fusion_standalone input_common network video_core)
 target_link_libraries(citra_qt PUBLIC Boost::boost Qt6::Widgets)
 target_link_libraries(citra_qt PRIVATE nihstro-headers Qt6::Multimedia Qt6::Concurrent)
 target_link_libraries(citra_qt PRIVATE ${PLATFORM_LIBRARIES} Threads::Threads)

@@ -167,9 +167,10 @@ void GMainWindow::OnReadyPieces() {
 void GMainWindow::OfferReadyPieces(u64 title_id) {
     // Once a game has pieces of its own, or "none" as the answer to this question, nobody is asked
     // again. Whoever starts a game from somewhere else does not expect a question, and with a
-    // window for each screen there is nothing to offer.
+    // window for each screen there is nothing to offer. An exported game has it in its menu.
     const auto ready = Fusion::Pieces::ReadyFor(title_id);
-    if (ready.empty() || starts_with_game || !Settings::values.screen_pieces.UsingGlobal() ||
+    if (ready.empty() || starts_with_game || only_game ||
+        !Settings::values.screen_pieces.UsingGlobal() ||
         Settings::values.layout_option.GetValue() == Settings::LayoutOption::SeparateWindows ||
         Settings::GetWorkingGraphicsAPI() == Settings::GraphicsAPI::Software) {
         return;

@@ -26,6 +26,7 @@ namespace {
 constexpr int POLL_MS = 12;
 constexpr qint64 FIRST_REPEAT_MS = 380;
 constexpr qint64 REPEAT_MS = 95;
+constexpr qint64 HOLD_FOR_MENU_MS = 600;
 constexpr qint64 LOOK_FOR_CONTROLLERS_MS = 1500;
 constexpr std::chrono::milliseconds LONGEST_RELEASE{500};
 constexpr float STICK_ON = 0.55f;
@@ -47,6 +48,7 @@ constexpr std::array BINDINGS{
     Binding{Gamepad::Button::PageLeft, Settings::NativeButton::L},
     Binding{Gamepad::Button::PageRight, Settings::NativeButton::R},
     Binding{Gamepad::Button::Launch, Settings::NativeButton::Start},
+    Binding{Gamepad::Button::Menu, Settings::NativeButton::Home},
 };
 
 bool IsOnKeyboard(const std::string& params) {
@@ -58,6 +60,7 @@ bool IsOnKeyboard(const std::string& params) {
 
 struct Gamepad::Devices {
     std::vector<std::pair<Button, std::unique_ptr<Input::ButtonDevice>>> buttons;
+    std::unique_ptr<Input::ButtonDevice> select;
     std::unique_ptr<Input::AnalogDevice> stick;
 
 #ifdef HAVE_SDL2
@@ -116,6 +119,7 @@ Gamepad::~Gamepad() = default;
 
 void Gamepad::Reload() {
     devices->buttons.clear();
+    devices->select.reset();
     devices->stick.reset();
     const auto& profile = Settings::values.current_input_profile;
     for (const Binding& binding : BINDINGS) {
@@ -124,6 +128,10 @@ void Gamepad::Reload() {
             devices->buttons.emplace_back(binding.button,
                                           Input::CreateDevice<Input::ButtonDevice>(params));
         }
+    }
+    const std::string& select = profile.buttons[Settings::NativeButton::Select];
+    if (!IsOnKeyboard(select)) {
+        devices->select = Input::CreateDevice<Input::ButtonDevice>(select);
     }
     const std::string& stick = profile.analogs[Settings::NativeAnalog::CirclePad];
     if (!IsOnKeyboard(stick)) {
@@ -206,6 +214,7 @@ Gamepad::State Gamepad::Read() {
     for (const auto& [button, device] : devices->buttons) {
         set(button, device->GetStatus());
     }
+    bool select = devices->select && devices->select->GetStatus();
     if (devices->stick) {
         const auto [x, y] = devices->stick->GetStatus();
         set_stick(x, y);
@@ -228,6 +237,8 @@ Gamepad::State Gamepad::Read() {
             set(Button::PageLeft, down(SDL_CONTROLLER_BUTTON_LEFTSHOULDER));
             set(Button::PageRight, down(SDL_CONTROLLER_BUTTON_RIGHTSHOULDER));
             set(Button::Launch, down(SDL_CONTROLLER_BUTTON_START));
+            set(Button::Menu, down(SDL_CONTROLLER_BUTTON_GUIDE));
+            select |= down(SDL_CONTROLLER_BUTTON_BACK);
             const auto axis = [controller](SDL_GameControllerAxis which) {
                 return static_cast<float>(SDL_GameControllerGetAxis(controller, which)) / 32767.0f;
             };
@@ -235,6 +246,12 @@ Gamepad::State Gamepad::Read() {
         }
     }
 #endif
+    // Games use each of the two, but hardly ever both together for so long
+    const qint64 now = clock.elapsed();
+    if (!select || !state[static_cast<std::size_t>(Button::Launch)]) {
+        both_since = now;
+    }
+    set(Button::Menu, now - both_since >= HOLD_FOR_MENU_MS);
     return state;
 }
 
