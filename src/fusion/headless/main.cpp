@@ -19,6 +19,7 @@
 #include <vector>
 #include <fmt/format.h>
 #include <lodepng.h>
+#include "common/fast_cores.h"
 #include "common/file_util.h"
 #include "common/logging/backend.h"
 #include "common/logging/filter.h"
@@ -314,6 +315,7 @@ int main(int argc, char** argv) {
         fmt::print(stderr, "{}", Usage);
         return 2;
     }
+    Common::UseFastCores(true);
     if (!options.user.ends_with('/')) {
         options.user += '/';
     }

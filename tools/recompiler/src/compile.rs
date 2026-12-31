@@ -44,6 +44,7 @@ pub static STARTED: AtomicBool = AtomicBool::new(false);
 /// waits for a compiler, or ends it when ABORT gets set
 fn wait(command: &mut Command) -> std::io::Result<ExitStatus> {
     let mut child = command.spawn()?;
+    use_fast_cores(Some(&child));
     loop {
         if let Some(status) = child.try_wait()? {
             return Ok(status);
@@ -55,6 +56,40 @@ fn wait(command: &mut Command) -> std::io::Result<ExitStatus> {
         std::thread::sleep(Duration::from_millis(20));
     }
 }
+
+/// lets child run on the fast cores too, or this process when there's none
+/// windows keeps programs that aren't in front to the slow ones on cpus that have both, then a build takes three times as long
+/// a game played meanwhile still goes first, its priority is higher
+/// children don't get it from this process, so every compiler needs it
+#[cfg(windows)]
+pub fn use_fast_cores(child: Option<&std::process::Child>) {
+    use std::ffi::c_void;
+    use std::os::windows::io::AsRawHandle;
+    const POWER_THROTTLING: i32 = 4;
+    const EXECUTION_SPEED: u32 = 1;
+    /// PROCESS_POWER_THROTTLING_STATE
+    #[repr(C)]
+    struct State {
+        version: u32,
+        what: u32,
+        throttle: u32,
+    }
+    #[link(name = "kernel32")]
+    unsafe extern "system" {
+        fn GetCurrentProcess() -> *mut c_void;
+        fn SetProcessInformation(process: *mut c_void, class: i32, information: *const c_void, length: u32) -> i32;
+    }
+    let state = State { version: 1, what: EXECUTION_SPEED, throttle: 0 };
+    // safe bc State is laid out like the system's struct, and the handle is open as long as child
+    // older windows doesn't know this and says no, then nothing changes
+    unsafe {
+        let process = child.map_or_else(|| GetCurrentProcess(), |child| child.as_raw_handle());
+        SetProcessInformation(process, POWER_THROTTLING, (&raw const state).cast(), std::mem::size_of::<State>() as u32);
+    }
+}
+
+#[cfg(not(windows))]
+pub fn use_fast_cores(_: Option<&std::process::Child>) {}
 
 /// did the system end it, as Android and Linux do to big programs when memory runs out
 #[cfg(unix)]

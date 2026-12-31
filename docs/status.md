@@ -84,10 +84,39 @@ is too short for Kid Icarus: Uprising when another game is recompiled at the sam
 
 Spirit Camera needs its paper book in front of the camera to go on after the tutorial.
 
+### Ten games with Vulkan
+
+These ran for 3,000 refreshes from their start, on the same PC with an RTX 4070 Ti, Vulkan at 3x, no effects,
+three runs each on the fast cores, with 0.4.0 before its release. Work is the time of the processor for one
+refresh, in milliseconds. Wait is the longest one. The first number is that of the JIT, the second that of the
+recompiled code. None crashed, stayed black or stopped.
+
+| Game | Work | Longest wait | Speed without a limit | Interpreted |
+| --- | --- | --- | --- | --- |
+| Donkey Kong Country Returns 3D | 2.68 / 1.88 | 80 / 64 ms | 376 / 513 % | 0.11% |
+| Fire Emblem Fates: Birthright | 1.80 / 1.07 | 97 / 64 ms | 567 / 925 % | 0.18% |
+| Kirby: Planet Robobot | 2.69 / 1.93 | 153 / 109 ms | 405 / 542 % | 0.24% |
+| Kirby: Triple Deluxe | 2.23 / 1.52 | 97 / 66 ms | 504 / 741 % | 0.12% |
+| Mario Party: Island Tour | 1.53 / 1.13 | 68 / 85 ms | 693 / 917 % | 0.11% |
+| Minecraft (New 3DS) | 3.98 / 2.71 | 118 / 31 ms | 286 / 416 % | 0.07% |
+| Monster Hunter Generations | 1.89 / 0.79 | 40 / 21 ms | 627 / 1313 % | 0.06% |
+| New Super Mario Bros. 2 | 1.13 / 0.79 | 59 / 63 ms | 1025 / 1400 % | 0.07% |
+| Paper Mario: Sticker Star | 1.95 / 1.16 | 88 / 49 ms | 112 / 119 % | 0.09% |
+| Yo-kai Watch 3 | 1.31 / 0.78 | 46 / 20 ms | 832 / 1422 % | 0.13% |
+
+Five of them showed exactly the same 3,000 pictures with both, and Triple Deluxe and Yo-kai Watch 3 all but two or
+three. In New Super Mario Bros. 2 (367) and Donkey Kong Country Returns 3D (1,224) more were different, by 0.6 and
+1.5 % of the dots where one was looked at, mostly sparkles. Each CPU gives the same pictures again in a second run, so
+it is probably chance that depends on the time. Minecraft makes a random world.
+
 ### The application
 
 - A game is recompiled from its page or its menu in the application list, with its installed update
   if it has one. The status bar tells what runs the game.
+- On processors with fast and slow cores, Windows keeps a program whose window is not in front on the slow ones.
+  Recompiling then took about three times as long (i5-12600K, Windows 10). So the recompiler tells Windows not to do
+  that to it and its compilers, and Fusion3DS does the same for itself while a game runs, which may be on a second
+  screen (`src/common/fast_cores.cpp`). Not measured yet.
 - When the recompiled code does not match, because an update was installed since, the game runs on
   the JIT until it is recompiled. The start notes that in `recompiled/TITLE_ID.refused`, and the page
   of the game says so until a start can use the code again. A mod of the player (`code.bin`, or a patch) that
@@ -1092,12 +1121,15 @@ of the numbers in our settings files, which differ between them.
   graphics card, sound, folders and buttons.
 - Known limit: while the game runs, some settings only work after its next start.
 
-## Encrypted files
+## Encrypted and damaged files
 
 A game or a CIA file that is still encrypted cannot be played or installed. The message says so, asks to dump
 the file again from the player's own 3DS without encryption, and links to the help page. The list of games
 says the same in place of the title. No tools or keys are named.
 
+- If the code of a game cannot be unpacked, the message says that the file is most likely damaged and asks to dump it
+  again. Before, it was a general error. The recompiler says the same. A size of more than 256 MB is refused, as
+  damaged files asked for up to 4 GB.
 - On Android the messages for a game and for a CIA file say this too. The second is a notification and has no
   link. The home screen only shows the file's name, and a tap on it brings the message.
 - Known limit: these texts are English in every language on a computer, as they are new. The two titles were

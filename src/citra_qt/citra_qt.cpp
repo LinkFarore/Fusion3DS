@@ -103,6 +103,7 @@
 #include "common/arch.h"
 #include "common/common_paths.h"
 #include "common/dynamic_library.h"
+#include "common/fast_cores.h"
 #include "common/file_util.h"
 #include "common/literals.h"
 #include "common/logging/backend.h"
@@ -1630,6 +1631,7 @@ static void ReleaseWakeLockLinux(const QDBusObjectPath& lock) {
 #endif // __unix__
 
 void GMainWindow::PreventOSSleep() {
+    Common::UseFastCores(true);
 #ifdef _WIN32
     SetThreadExecutionState(ES_CONTINUOUS | ES_SYSTEM_REQUIRED | ES_DISPLAY_REQUIRED);
 #elif defined(HAVE_SDL2)
@@ -1644,6 +1646,7 @@ void GMainWindow::PreventOSSleep() {
 }
 
 void GMainWindow::AllowOSSleep() {
+    Common::UseFastCores(false);
 #ifdef _WIN32
     SetThreadExecutionState(ES_CONTINUOUS);
 #elif defined(HAVE_SDL2)

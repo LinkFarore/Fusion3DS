@@ -150,6 +150,7 @@ fn hints(path: &str, file: Option<&Path>) {
 /// builds the lib in dir (or the cache if none), then installs it where hosts look
 fn build(path: &str, given: Option<&Path>, options: &Options) {
     static CANCEL: AtomicBool = AtomicBool::new(false);
+    compile::use_fast_cores(None);
     if options.stop_with_input {
         compile::end_with_this_process();
         std::thread::spawn(|| {
