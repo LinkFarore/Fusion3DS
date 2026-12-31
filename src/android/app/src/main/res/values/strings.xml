@@ -21,7 +21,7 @@
     <string name="share_log">Share Log</string>
     <string name="share_log_description">Share Fusion3DS\'s log files to debug issues. They are in the folder \"log\" of your user folder.</string>
     <string name="save_log">Save Log</string>
-    <string name="save_log_description">Save the log files as one file, to attach it to a report in your browser</string>
+    <string name="save_log_description">Save the log files as one file, to attach it to a report in your browser. It also names your user folder and the games you started.</string>
     <string name="save_log_done">Saved. You can attach the file to your report.</string>
     <string name="save_log_failed">The log could not be saved. Try another folder.</string>
     <string name="gpu_driver_manager">GPU Driver Manager</string>
