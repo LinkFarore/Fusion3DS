@@ -50,6 +50,8 @@ public:
     /// The same two for where the small screen of the Overlay layout is
     bool SaveSmallScreenPlace();
     static bool SaveSmallScreenPlaceOfGame(const std::string& config_name);
+    /// The same for what the screen workshop makes: the layout, which screen is big, the pieces
+    static bool SaveScreensOfGame(const std::string& config_name);
     /// The same for the five effects of Enhanced, see Fusion::Presets.
     static bool SaveEffectsOfGame(const std::string& config_name);
 

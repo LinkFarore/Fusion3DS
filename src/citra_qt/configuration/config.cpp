@@ -134,6 +134,7 @@ const std::vector<UISettings::Shortcut> QtConfig::default_hotkeys{ {
      {QStringLiteral("Multiplayer Leave Room"),               QStringLiteral("Main Window"), {QStringLiteral("Ctrl+L"), QStringLiteral(""), Qt::ApplicationShortcut}},
      {QStringLiteral("Multiplayer Show Current Room"),        QStringLiteral("Main Window"), {QStringLiteral("Ctrl+R"), QStringLiteral(""), Qt::ApplicationShortcut}},
      {QStringLiteral("Next Screen Look"),         QStringLiteral("Main Window"), {QStringLiteral(""),       QStringLiteral(""), Qt::ApplicationShortcut}},
+     {QStringLiteral("Next Screen Page"),         QStringLiteral("Main Window"), {QStringLiteral(""),       QStringLiteral(""), Qt::ApplicationShortcut}},
      {QStringLiteral("Quick Load"),               QStringLiteral("Main Window"), {QStringLiteral(""),       QStringLiteral(""), Qt::ApplicationShortcut}},
      {QStringLiteral("Quick Save"),               QStringLiteral("Main Window"), {QStringLiteral(""),       QStringLiteral(""), Qt::ApplicationShortcut}},
      {QStringLiteral("Remove Amiibo"),            QStringLiteral("Main Window"), {QStringLiteral("F3"),     QStringLiteral(""), Qt::ApplicationShortcut}},
@@ -632,6 +633,7 @@ void QtConfig::ReadLayoutValues() {
     ReadGlobalSetting(Settings::values.screen_gap);
     ReadGlobalSetting(Settings::values.small_screen_position);
     ReadGlobalSetting(Settings::values.small_screen_place);
+    ReadGlobalSetting(Settings::values.screen_pieces);
     ReadGlobalSetting(Settings::values.layouts_to_cycle);
     if (global) {
         ReadBasicSetting(Settings::values.mono_render_option);
@@ -1292,6 +1294,7 @@ void QtConfig::SaveLayoutValues() {
     WriteGlobalSetting(Settings::values.screen_gap);
     WriteGlobalSetting(Settings::values.small_screen_position);
     WriteGlobalSetting(Settings::values.small_screen_place);
+    WriteGlobalSetting(Settings::values.screen_pieces);
     WriteGlobalSetting(Settings::values.layouts_to_cycle);
     if (global) {
         WriteBasicSetting(Settings::values.mono_render_option);
@@ -1701,6 +1704,18 @@ bool QtConfig::SaveSmallScreenPlaceOfGame(const std::string& config_name) {
     QtConfig config{ConfigType::PerGameConfig};
     config.OpenFile(config_name);
     return config.SaveSmallScreenPlace();
+}
+
+bool QtConfig::SaveScreensOfGame(const std::string& config_name) {
+    QtConfig config{ConfigType::PerGameConfig};
+    config.OpenFile(config_name);
+    config.qt_config->beginGroup(QStringLiteral("Layout"));
+    config.WriteGlobalSetting(Settings::values.layout_option);
+    config.WriteGlobalSetting(Settings::values.swap_screen);
+    config.WriteGlobalSetting(Settings::values.screen_pieces);
+    config.qt_config->endGroup();
+    config.qt_config->sync();
+    return config.qt_config->status() == QSettings::NoError;
 }
 
 bool QtConfig::SaveEffectsOfGame(const std::string& config_name) {

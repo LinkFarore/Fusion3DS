@@ -429,6 +429,12 @@ private:
     WindowConfig active_config{}; ///< Internal active configuration
 
     std::shared_ptr<TouchState> touch_state;
+    /// Fusion3DS: where the whole lower screen would lie for the piece that the finger is on. It
+    /// stays until the finger is lifted, also if there are other pieces by then.
+    std::optional<Common::Rectangle<float>> touched_screen;
+    void TouchPiece(float x, float y);
+    bool TouchLowerScreen(unsigned framebuffer_x, unsigned framebuffer_y);
+    u32 page_after_touch = 0; ///< Where the piece leads that is touched now, or 0
 
     /**
      * Clip the provided coordinates to be inside the touchscreen area.

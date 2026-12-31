@@ -1,0 +1,60 @@
+# For the category "Game profiles" of the Discussions. The name of this file has to be the last part
+# of the category's address.
+body:
+  - type: markdown
+    attributes:
+      value: >
+        Share the settings that make a game look or run well for you. One game for each post, please,
+        with the game and what the profile is for in the title. A profile has no part of the game in it.
+        Please do not attach games, saves or system files.
+  - type: input
+    id: game
+    attributes:
+      label: Game and its region
+      placeholder: Mario Kart 7 (USA)
+    validations:
+      required: true
+  - type: dropdown
+    id: made_for
+    attributes:
+      label: Made for
+      multiple: true
+      options:
+        - One screen
+        - Two screens
+        - Computer
+        - Phone or tablet
+        - Handheld
+    validations:
+      required: true
+  - type: input
+    id: device
+    attributes:
+      label: Your device
+      description: The phone or handheld, or the processor and graphics card
+      placeholder: Steam Deck
+    validations:
+      required: true
+  - type: textarea
+    id: changes
+    attributes:
+      label: What does it change, and how does the game run with it?
+      placeholder: The map lies in the corner of the big picture. Full speed at 3x resolution.
+    validations:
+      required: true
+  - type: textarea
+    id: profile
+    attributes:
+      label: The profile
+      description: >
+        On a computer, right-click the game, choose Game Profile, then Copy as Text. On Android, tap and
+        hold the game, choose Game Profile, then Send, and copy the text. Paste all of it here. To use a
+        profile from here, copy its text and choose Paste Text in the same place.
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: picture
+    attributes:
+      label: A picture of it, if you like
+      description: Drag a screenshot into this field.

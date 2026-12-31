@@ -169,6 +169,8 @@ class GamepadEventHandler(
 
             Hotkey.LOWER_SCREEN_TOGGLE.button -> LowerScreen.toggle()
 
+            Hotkey.NEXT_SCREEN_PAGE.button -> NativeLibrary.showScreenPage(-1)
+
             Hotkey.QUICKSAVE.button -> {
                 val isTaken = NativeLibrary.saveState(NativeLibrary.QUICKSAVE_SLOT)
                 Toast.makeText(

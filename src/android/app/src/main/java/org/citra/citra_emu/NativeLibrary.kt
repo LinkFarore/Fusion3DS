@@ -247,6 +247,12 @@ object NativeLibrary {
     external fun showLowerScreenLarge(shows: Boolean)
 
     /**
+     * Fusion3DS: shows this page of the pieces on the big picture, or the next one with -1. See
+     * [org.citra.citra_emu.fusion.ScreenPieces].
+     */
+    external fun showScreenPage(page: Int)
+
+    /**
      * Fusion3DS: shows or hides the handles of the small screen, `scale` times as large as their
      * smallest size in pixels. Returns whether the player can move it in the layout of now.
      */

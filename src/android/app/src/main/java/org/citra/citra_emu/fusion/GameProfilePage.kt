@@ -299,6 +299,11 @@ class GameProfilePage private constructor(
                 }
             )
 
+            key == "screen_pieces" -> {
+                val count = Regex("\\b(lower|upper)=").findAll(value).count()
+                if (count == 0) activity.getString(R.string.none) else "$count"
+            }
+
             key == "antialiasing" && number != null ->
                 if (number == 0) activity.getString(R.string.off) else "${1 shl number}x"
 
@@ -319,6 +324,7 @@ class GameProfilePage private constructor(
             "upright_screen" to R.string.emulation_rotate_upright,
             "small_screen_position" to R.string.emulation_small_screen_position,
             "small_screen_place" to R.string.game_profile_place,
+            "screen_pieces" to R.string.game_profile_pieces,
             "large_screen_proportion" to R.string.large_screen_proportion,
             "screen_gap" to R.string.screen_gap,
             "aspect_ratio" to R.string.emulation_aspect_ratio,

@@ -132,8 +132,9 @@ public:
     /// Refreshes until there were so many. PlayTo(239) and Capture give the picture of refresh 240.
     void PlayTo(u64 refresh);
 
-    /// Refreshes and gives back a screenshot with that layout.
-    Picture Capture(const Layout::FramebufferLayout& layout);
+    /// Refreshes and gives back a screenshot with that layout. While the game is paused, there is
+    /// no refresh, and the last picture is drawn again.
+    Picture Capture(const Layout::FramebufferLayout& layout, bool is_paused = false);
     /// What the window shows. Also for another thread.
     Picture Window();
     /// How many pictures arrived in the window so far. Also for another thread.

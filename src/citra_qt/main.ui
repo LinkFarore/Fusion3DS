@@ -156,6 +156,7 @@
      <addaction name="action_Screen_Layout_Hybrid_Screen"/>
      <addaction name="action_Screen_Layout_Overlay"/>
      <addaction name="action_Screen_Layout_Custom_Layout"/>
+     <addaction name="action_Screen_Layout_Ready"/>
      <addaction name="separator"/>
      <addaction name="action_Screen_Layout_Upright_Screens"/>
      <addaction name="action_Screen_Layout_Swap_Screens"/>
@@ -183,6 +184,8 @@
     <addaction name="action_Single_Window_Mode"/>
     <addaction name="menu_Screen_Layout"/>
     <addaction name="action_Show_Lower_Screen"/>
+    <addaction name="action_Screen_Workshop"/>
+    <addaction name="action_Next_Screen_Page"/>
     <addaction name="action_Screen_Look"/>
     <addaction name="action_Sun_Shadows"/>
     <addaction name="separator"/>
@@ -363,6 +366,30 @@
    </property>
    <property name="text">
     <string>Show Lower Screen Large</string>
+   </property>
+  </action>
+  <action name="action_Screen_Layout_Ready">
+   <property name="visible">
+    <bool>false</bool>
+   </property>
+   <property name="text">
+    <string>Made for This Game</string>
+   </property>
+  </action>
+  <action name="action_Screen_Workshop">
+   <property name="enabled">
+    <bool>false</bool>
+   </property>
+   <property name="text">
+    <string>Screen Workshop...</string>
+   </property>
+  </action>
+  <action name="action_Next_Screen_Page">
+   <property name="enabled">
+    <bool>false</bool>
+   </property>
+   <property name="text">
+    <string>Next Screen Page</string>
    </property>
   </action>
   <action name="action_Fast_Forward">

@@ -35,7 +35,7 @@ auto PerGameSettings() {
         v.render_3d, v.swap_eyes_3d, v.factor_3d, v.filter_mode, v.pp_shader_name,
         v.anaglyph_shader_name, v.layout_option, v.swap_screen, v.upright_screen,
         v.large_screen_proportion, v.screen_gap, v.small_screen_position, v.small_screen_place,
-        v.layouts_to_cycle,
+        v.screen_pieces, v.layouts_to_cycle,
         // Texture packs
         v.dump_textures, v.custom_textures, v.preload_textures, v.async_custom_loading);
 }

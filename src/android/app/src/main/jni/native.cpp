@@ -51,6 +51,7 @@
 #include "core/savestate.h"
 #include "core/system_titles.h"
 #include "fusion/gfx/screen_look.h"
+#include "fusion/screens/pieces.h"
 #include "fusion/screens/small_screen.h"
 #include "fusion/setup/console_setup.h"
 #include "jni/android_common/android_common.h"
@@ -353,6 +354,7 @@ static Core::System::ResultStatus RunCitra(const std::string& filepath, int run)
     }
 
     LOG_INFO(Frontend, "Fusion3DS starting...");
+    Fusion::Pieces::ShowPage(0);
 
     MicroProfileOnThreadCreate("EmuThread");
 
@@ -747,6 +749,21 @@ void Java_org_citra_citra_1emu_NativeLibrary_showLowerScreenLarge([[maybe_unused
     std::scoped_lock lock{window_mutex};
     if (window) {
         window->ShowLowerScreenLarge(shows);
+        WakeForLook();
+    }
+}
+
+void Java_org_citra_citra_1emu_NativeLibrary_showScreenPage([[maybe_unused]] JNIEnv* env,
+                                                            [[maybe_unused]] jobject obj,
+                                                            jint page) {
+    if (page >= 0) {
+        Fusion::Pieces::ShowPage(static_cast<u32>(page));
+    } else {
+        Layout::ShowNextPage();
+    }
+    auto& system = Core::System::GetInstance();
+    if (const auto powered_on = system.KeepPoweredOn()) {
+        system.GPU().Renderer().UpdateCurrentFramebufferLayout(AndroidUtils::IsPortraitMode());
         WakeForLook();
     }
 }

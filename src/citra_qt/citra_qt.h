@@ -38,6 +38,7 @@
 #include "fusion/news/entries.h"
 #include "fusion/presets/presets.h"
 #include "fusion/presets/slow_game.h"
+#include "fusion/screens/pieces.h"
 #include "fusion/screens/small_screen.h"
 #include "fusion/standalone/standalone.h"
 #include "video_core/rasterizer_interface.h"
@@ -71,6 +72,7 @@ class ProfilerWidget;
 class QFileOpenEvent;
 template <typename>
 class QFutureWatcher;
+class QImage;
 class QLabel;
 class QProgressBar;
 class QPushButton;
@@ -346,6 +348,14 @@ private slots:
     void OnGameProfileFile(const QString& profile);
     void OnScreenLook();
     void OnNextScreenLook();
+    void OnNextScreenPage();
+    void OnScreenWorkshop();
+    void OpenScreenWorkshop(const QImage& screens);
+    /// For the game with this name of its settings only
+    void KeepPieces(const std::string& game, const Fusion::Pieces::Pages& pages, u32 page);
+    void OnReadyPieces();
+    /// Asks once for each game that has ready-made pieces
+    void OfferReadyPieces(u64 title_id);
     void OnSunShadows();
     void OnSmallScreenMoved(const Fusion::SmallScreen::Place& place);
     void OnSmallScreenMenu(const QPoint& position);
@@ -593,6 +603,8 @@ private:
     bool settings_are_open = false;
 
     bool auto_paused = false;
+    bool workshop_is_opening = false; ///< The renderer still draws the picture for it
+    bool workshop_has_paused = false;
     bool auto_muted = false;
     QTimer mouse_hide_timer;
 

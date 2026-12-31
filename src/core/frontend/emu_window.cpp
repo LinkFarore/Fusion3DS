@@ -4,6 +4,7 @@
 
 #include <cmath>
 #include <mutex>
+#include <utility>
 #include "common/settings.h"
 #include "core/3ds.h"
 #include "core/frontend/emu_window.h"
@@ -132,6 +133,22 @@ void EmuWindow::CreateTouchState() {
 }
 
 bool EmuWindow::TouchPressed(unsigned framebuffer_x, unsigned framebuffer_y) {
+    const auto [x, y] = framebuffer_layout.FromWindow(static_cast<float>(framebuffer_x),
+                                                      static_cast<float>(framebuffer_y));
+    touched_screen.reset();
+    page_after_touch = 0;
+    if (const auto* const piece = framebuffer_layout.pieces.At(x, y)) {
+        page_after_touch = piece->next_page;
+        if (piece->takes_taps) {
+            touched_screen = piece->screen;
+            TouchPiece(x, y);
+        }
+        return true;
+    }
+    return TouchLowerScreen(framebuffer_x, framebuffer_y);
+}
+
+bool EmuWindow::TouchLowerScreen(unsigned framebuffer_x, unsigned framebuffer_y) {
     if (!framebuffer_layout.IsWithinTouchscreen(framebuffer_x, framebuffer_y))
         return false;
     Settings::StereoRenderOption render_3d_mode = get3DMode();
@@ -173,25 +190,61 @@ bool EmuWindow::TouchPressed(unsigned framebuffer_x, unsigned framebuffer_y) {
     return true;
 }
 
-void EmuWindow::TouchReleased() {
-    std::scoped_lock guard{touch_state->mutex};
-    if (touch_state->touch_pressed) {
-        touch_state->last_press_x = touch_state->touch_x;
-        touch_state->last_press_y = touch_state->touch_y;
+void EmuWindow::TouchPiece(float x, float y) {
+    // The whole screen at the piece's size, so a finger can also slide off the piece
+    const auto& screen = *touched_screen;
+    x = std::clamp((x - screen.left) / (screen.right - screen.left), 0.0f, 1.0f);
+    y = std::clamp((y - screen.top) / (screen.bottom - screen.top), 0.0f, 1.0f);
+    if (!framebuffer_layout.is_rotated) {
+        std::swap(x, y);
+        x = 1.0f - x;
     }
-    touch_state->touch_pressed = false;
-    touch_state->touch_x = 0;
-    touch_state->touch_y = 0;
+    std::scoped_lock guard(touch_state->mutex);
+    touch_state->touch_x = x;
+    touch_state->touch_y = y;
+    if (!touch_state->touch_pressed) {
+        touch_state->press_count++;
+    }
+    touch_state->touch_pressed = true;
+}
+
+void EmuWindow::TouchReleased() {
+    touched_screen.reset();
+    {
+        std::scoped_lock guard{touch_state->mutex};
+        if (touch_state->touch_pressed) {
+            touch_state->last_press_x = touch_state->touch_x;
+            touch_state->last_press_y = touch_state->touch_y;
+        }
+        touch_state->touch_pressed = false;
+        touch_state->touch_x = 0;
+        touch_state->touch_y = 0;
+    }
+    if (const u32 page = std::exchange(page_after_touch, 0); page != 0) {
+        const auto pages = Fusion::Pieces::Parse(Settings::values.screen_pieces.GetValue());
+        // Not to a page that needs the screens to be swapped
+        if (pages && page <= pages->size() &&
+            (*pages)[page - 1].is_lower_big == Settings::values.swap_screen.GetValue()) {
+            Fusion::Pieces::ShowPage(page - 1);
+            UpdateLayoutAgain();
+        }
+    }
 }
 
 void EmuWindow::TouchMoved(unsigned framebuffer_x, unsigned framebuffer_y) {
     if (!touch_state->touch_pressed)
         return;
 
+    if (touched_screen) {
+        const auto [x, y] = framebuffer_layout.FromWindow(static_cast<float>(framebuffer_x),
+                                                          static_cast<float>(framebuffer_y));
+        TouchPiece(x, y);
+        return;
+    }
     if (!framebuffer_layout.IsWithinTouchscreen(framebuffer_x, framebuffer_y))
         std::tie(framebuffer_x, framebuffer_y) = ClipToTouchScreen(framebuffer_x, framebuffer_y);
 
-    TouchPressed(framebuffer_x, framebuffer_y);
+    TouchLowerScreen(framebuffer_x, framebuffer_y);
 }
 
 void EmuWindow::UpdateCurrentFramebufferLayout(u32 width, u32 height, bool is_portrait_mode) {
@@ -256,7 +309,7 @@ void EmuWindow::UpdateCurrentFramebufferLayout(u32 width, u32 height, bool is_po
                                            Settings::values.upright_screen.GetValue(),
                                            Settings::values.large_screen_proportion.GetValue(),
                                            Settings::values.small_screen_position.GetValue(),
-                                           Settings::values.hide_overlay.GetValue(),
+                                           Layout::IsSmallScreenHidden(),
                                            held_place ? *held_place : Layout::SmallScreenPlace());
             break;
         case Settings::LayoutOption::HybridScreen:
@@ -302,6 +355,11 @@ void EmuWindow::UpdateCurrentFramebufferLayout(u32 width, u32 height, bool is_po
         layout = Layout::GetCardboardSettings(layout);
     }
     layout.render_3d_mode = stereo_option;
+    if (const auto page = is_secondary || is_portrait_mode || layout.bottom_screen_is_last
+                              ? std::nullopt
+                              : Layout::ShownPage()) {
+        layout = Layout::WithPieces(layout, *page, render_full_stereo ? width : layout.width);
+    }
     if (shows_handles && CanMoveSmallScreen()) {
         const SmallScreen now = SmallScreenIn(layout.width, layout.height);
         const auto marks = Fusion::SmallScreen::MarksOf(
@@ -320,7 +378,7 @@ void EmuWindow::NotifyFramebufferLayoutChanged(const Layout::FramebufferLayout& 
         return std::tie(of.top_screen_enabled, of.bottom_screen_enabled, of.top_screen,
                         of.bottom_screen, of.is_rotated, of.additional_screen_enabled,
                         of.additional_screen, of.top_opacity, of.bottom_opacity, of.marks,
-                        of.bottom_screen_is_last);
+                        of.bottom_screen_is_last, of.pieces);
     };
     std::scoped_lock lock{layout_mutex};
     if (framebuffer_layout.width == layout.width && framebuffer_layout.height == layout.height &&
@@ -341,8 +399,7 @@ bool EmuWindow::CanShowLowerScreenLarge() const {
         return false;
     }
 #endif
-    return !is_secondary &&
-           Settings::GetWorkingGraphicsAPI() != Settings::GraphicsAPI::Software &&
+    return !is_secondary && Settings::GetWorkingGraphicsAPI() != Settings::GraphicsAPI::Software &&
            Settings::values.render_3d.GetValue() != Settings::StereoRenderOption::CardboardVR;
 }
 
@@ -362,7 +419,7 @@ void EmuWindow::ShowLowerScreenLarge(bool shows) {
 bool EmuWindow::CanMoveSmallScreen() const {
     if (is_secondary || is_portrait || shows_lower_screen_large ||
         Settings::values.layout_option.GetValue() != Settings::LayoutOption::Overlay ||
-        Settings::values.hide_overlay.GetValue() ||
+        Layout::IsSmallScreenHidden() ||
         Settings::GetWorkingGraphicsAPI() == Settings::GraphicsAPI::Software) {
         return false;
     }

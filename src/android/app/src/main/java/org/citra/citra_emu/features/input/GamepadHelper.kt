@@ -379,7 +379,8 @@ object GamepadHelper {
         InputMappingSetting.HOTKEY_TURBO_HOLD,
         InputMappingSetting.HOTKEY_COMBO_BUTTON,
         InputMappingSetting.HOTKEY_LOWER_SCREEN_HOLD,
-        InputMappingSetting.HOTKEY_LOWER_SCREEN_TOGGLE
+        InputMappingSetting.HOTKEY_LOWER_SCREEN_TOGGLE,
+        InputMappingSetting.HOTKEY_NEXT_SCREEN_PAGE
     )
     val hotkeyTitles = listOf(
         R.string.controller_hotkey_enable_button,
@@ -393,7 +394,8 @@ object GamepadHelper {
         R.string.turbo_hold_hotkey,
         R.string.button_combo,
         R.string.lower_screen_hold_hotkey,
-        R.string.lower_screen_toggle_hotkey
+        R.string.lower_screen_toggle_hotkey,
+        R.string.next_screen_page
     )
 
     // These keys are no longer used in active code with new installs. Preserved here solely

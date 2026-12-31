@@ -1407,8 +1407,9 @@ That makes a folder that starts only this game (`src/fusion/standalone`).
 - Nothing is written into a folder that holds other things.
 - Tried on Windows 10 with A Link Between Worlds (OpenGL, sound, save, moved folder, second export, stopped
   export) and Xenoblade Chronicles 3D with its update, 2026-12-31. A controller only on Linux.
-- Windows allows 260 letters for a path. With 119 in that of the folder, the game does not find its save, and
-  with 189 it crashes. So the export and the exported game refuse more than 110 (`IsTooLong`).
+- Windows allows 260 letters for a path. With 119 in that of the folder, A Link Between Worlds did not find its
+  save and wrote an empty one. `NativePath` in `file_util.cpp` takes that limit away (tried with Wine only). Until
+  that is tried with games, the export and the exported game also refuse more than 110 (`IsTooLong`).
 - Known limit: an exported game runs only on the kind of system that it was exported on.
 
 ## Updates
@@ -1805,6 +1806,36 @@ to another hotkey, that stays and the new one has no key.
 
 On Android, a button on the screen does the same (Overlay Options > Toggle Controls > Lower Screen
 Large; off at first), and a controller has one hotkey to hold it and one to open and close it.
+
+### Pieces of a screen on the big picture
+
+In the Overlay layout, parts of either screen can lie on the big picture, such as a map or a button of the
+lower one. The setting `screen_pieces` has them for each game, and a game profile takes them along.
+`src/fusion/screens/pieces.h` explains the text. On a computer, players make them in View > Screen
+Workshop, while the game is paused: they draw a box on one of the screens and drag the piece into place. It
+is kept for that game only and switches it to the Overlay layout. The window is
+`src/citra_qt/screen_workshop.cpp`; its picture of both screens comes from the renderer as a screenshot
+without the look (`FramebufferLayout::is_plain`), so it does not work with the software renderer.
+
+- A piece has a place in the picture or in the window, a size, an opacity and a switch for taps. It keeps its
+  place in windows of every shape. With an opacity of 0 it is only a place to tap.
+- A tap reaches the game where the piece comes from. The finger can slide off the piece.
+- A page is a set of pieces, with or without the whole small screen, and with the upper or the lower screen as
+  the big one. The hotkey "Next Screen Page" goes to the next one (no key at first).
+- A tap on a piece can lead to another page, once the finger is lifted. So "Items" in A Link Between Worlds
+  brings the whole lower screen along.
+- Mario Kart 7, Xenoblade Chronicles 3D and A Link Between Worlds have ready-made pieces
+  (`src/fusion/screens/ready_pieces.cpp`). Players are asked once, before such a game starts for the first
+  time, and find them later in View > Screen Layout > Made for This Game and in the workshop. The answer "No"
+  is kept as `screen_pieces=none` for that game.
+- On Android, the ready-made pieces are in the menu of the game under Landscape Screen Layout, together with
+  "Next Screen Page", which a controller has a hotkey for. The question at the start only comes when a
+  controller is connected or the buttons on the screen are off, because those would lie on the pieces.
+- Each piece is drawn as the whole screen at its size, and only the piece is let through. So it has the same
+  pixels, filter and look as the whole screen has. This holds for the 3D modes too.
+- F12 hides the pieces together with the small screen. They are gone while the lower screen is shown large.
+- Not in held-upright Cardboard VR, in the portrait layouts of a phone, or with the software renderer. A video
+  keeps the page with which it began. In a screenshot, pieces beside the picture lie on its edge.
 
 ### Measuring
 

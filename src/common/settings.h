@@ -649,6 +649,9 @@ struct Values {
     /// Where the player has dragged the small screen of the Overlay layout. See
     /// src/fusion/screens/small_screen.h.
     SwitchableSetting<std::string> small_screen_place{"usual", Keys::small_screen_place};
+    /// Parts of a screen that lie on the big picture of the Overlay layout. See
+    /// src/fusion/screens/pieces.h.
+    SwitchableSetting<std::string> screen_pieces{"none", Keys::screen_pieces};
     Setting<u16> custom_top_x{0, Keys::custom_top_x};
     Setting<u16> custom_top_y{0, Keys::custom_top_y};
     Setting<u16> custom_top_width{800, Keys::custom_top_width};

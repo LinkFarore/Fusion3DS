@@ -38,6 +38,7 @@
 #include "common/settings.h"
 #include "core/core.h"
 #include "core/loader/loader.h"
+#include "fusion/screens/pieces.h"
 #include "fusion/screens/small_screen.h"
 
 using namespace Fusion::Profile;
@@ -55,6 +56,7 @@ constexpr std::array FieldNames{
     Text{"upright_screen", QT_TRANSLATE_NOOP("GameProfileDialog", "Rotate screens upright")},
     Text{"small_screen_position", QT_TRANSLATE_NOOP("GameProfileDialog", "Small screen position")},
     Text{"small_screen_place", QT_TRANSLATE_NOOP("GameProfileDialog", "Place of the small screen")},
+    Text{"screen_pieces", QT_TRANSLATE_NOOP("GameProfileDialog", "Pieces on the big picture")},
     Text{"large_screen_proportion",
          QT_TRANSLATE_NOOP("GameProfileDialog", "Large screen proportion")},
     Text{"screen_gap", QT_TRANSLATE_NOOP("GameProfileDialog", "Gap between the screens")},
@@ -162,6 +164,14 @@ QString NameOf(const Value& value) {
         case Kind::Right:
             return GameProfileDialog::tr("Right of the picture");
         }
+    }
+    if (key == "screen_pieces") {
+        std::size_t count = 0;
+        for (const auto& page :
+             Fusion::Pieces::Parse(value.text).value_or(Fusion::Pieces::Pages{})) {
+            count += page.pieces.size();
+        }
+        return count == 0 ? GameProfileDialog::tr("None") : QString::number(count);
     }
     const QString text = Named(ValueNames, value.text);
     if (key == "cpu_clock_percentage" || key == "sun_darkness") {

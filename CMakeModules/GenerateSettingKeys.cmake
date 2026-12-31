@@ -67,6 +67,7 @@ foreach(KEY IN ITEMS
     "screen_gap"
     "small_screen_position"
     "small_screen_place"
+    "screen_pieces"
     "custom_top_x"
     "custom_top_y"
     "custom_top_width"
@@ -344,6 +345,7 @@ if (ANDROID)
         "hotkey_combo_button"
         "hotkey_lower_screen_hold"
         "hotkey_lower_screen_toggle"
+        "hotkey_next_screen_page"
     )
         string(REPLACE "_" "_1" KEY_JNI_ESCAPED ${KEY})
         set(SETTING_KEY_LIST "${SETTING_KEY_LIST}\n\"${KEY}\",")

@@ -39,6 +39,8 @@ add_executable(tests
     fusion/presets.cpp
     fusion/processor_first.cpp
     fusion/random_program.h
+    fusion/pieces.cpp
+    fusion/pieces_drawing.cpp
     fusion/pipeline_queue.cpp
     fusion/screen_look.cpp
     fusion/screen_look_drawing.cpp

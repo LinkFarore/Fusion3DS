@@ -33,4 +33,12 @@
 
     </group>
 
+    <item
+        android:id="@+id/menu_ready_pieces"
+        android:title="@string/ready_pieces" />
+
+    <item
+        android:id="@+id/menu_next_screen_page"
+        android:title="@string/next_screen_page" />
+
 </menu>

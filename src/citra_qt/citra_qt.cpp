@@ -139,6 +139,8 @@
 #include "fusion/launcher/mii_faces.h"
 #include "fusion/launcher/style.h"
 #include "fusion/profile/game_profile.h"
+#include "fusion/screens/pieces.h"
+#include "fusion/screens/ready_pieces.h"
 #include "fusion/setup/console_setup.h"
 #include "fusion/standalone/standalone.h"
 #include "input_common/main.h"
@@ -966,6 +968,7 @@ void GMainWindow::InitializeHotkeys() {
     link_action_shortcut(ui->action_Stop, QStringLiteral("Stop Emulation"));
     link_action_shortcut(ui->action_Fast_Forward, QStringLiteral("Toggle Turbo Mode"));
     link_action_shortcut(ui->action_Configure, QStringLiteral("Configure"));
+    link_action_shortcut(ui->action_Next_Screen_Page, QStringLiteral("Next Screen Page"));
     link_action_shortcut(ui->action_Show_Lower_Screen, QStringLiteral("Show Lower Screen Large"));
     link_action_shortcut(ui->action_Configure_Current_Game,
                          QStringLiteral("Configure Current Application"));
@@ -1404,6 +1407,21 @@ void GMainWindow::ConnectMenuEvents() {
     connect(ui->action_Show_Status_Bar, &QAction::triggered, this, &GMainWindow::UpdateHomeChrome);
     connect_menu(ui->action_Home_Screen, &GMainWindow::OnToggleHomeScreen);
     connect_menu(ui->action_Screen_Look, &GMainWindow::OnScreenLook);
+    connect_menu(ui->action_Screen_Workshop, &GMainWindow::OnScreenWorkshop);
+    connect_menu(ui->action_Next_Screen_Page, &GMainWindow::OnNextScreenPage);
+    connect_menu(ui->action_Screen_Layout_Ready, &GMainWindow::OnReadyPieces);
+    connect(ui->menu_View, &QMenu::aboutToShow, this, [this] {
+        // Only with more than one page is there a next one
+        const auto pages = Fusion::Pieces::Parse(Settings::values.screen_pieces.GetValue());
+        ui->action_Next_Screen_Page->setEnabled(emulation_running && Layout::ShownPage() &&
+                                                pages->size() > 1);
+        ui->action_Screen_Layout_Ready->setVisible(
+            emulation_running && !Fusion::Pieces::ReadyFor(game_title_id).empty());
+    });
+    connect(ui->menu_View, &QMenu::aboutToHide, this, [this] {
+        // Its key would not work either while it is grey
+        ui->action_Next_Screen_Page->setEnabled(emulation_running);
+    });
     connect_menu(ui->action_Show_Lower_Screen, [this] {
         // Closes it also if a key holds it open
         const bool opens = !lower_screen_open && !lower_screen_held;
@@ -1523,6 +1541,8 @@ void GMainWindow::UpdateMenuState() {
         ui->action_Screen_Look,
         ui->action_Sun_Shadows,
         ui->action_Show_Lower_Screen,
+        ui->action_Screen_Workshop,
+        ui->action_Next_Screen_Page,
     };
 
     for (QAction* action : running_actions) {
@@ -1853,6 +1873,8 @@ void GMainWindow::BootGame(const QString& filename) {
     game_config_name.clear();
     Settings::values.screen_look.SetGlobal(true);
     Settings::values.small_screen_place.SetGlobal(true);
+    Settings::values.screen_pieces.SetGlobal(true);
+    Fusion::Pieces::ShowPage(0);
     Settings::values.sun_shadows.SetGlobal(true);
     Settings::values.sun_direction.SetGlobal(true);
     Settings::values.sun_height.SetGlobal(true);
@@ -1872,6 +1894,7 @@ void GMainWindow::BootGame(const QString& filename) {
         game_config_name = config_file_name;
         if (!is_artic) {
             AskAboutRecompiling(title_id);
+            OfferReadyPieces(title_id);
         }
     }
 
@@ -2121,6 +2144,7 @@ void GMainWindow::ShutdownGame() {
     notification_led->setColor(QColor(0, 0, 0));
 
     emulation_running = false;
+    workshop_is_opening = false; // Its picture does not come any more
     ShowLowerScreen(false, false);
     if (recompile_dialog) {
         recompile_dialog->SetGameRunning(false);
@@ -5870,6 +5894,7 @@ void GMainWindow::OnSmallScreenMenu(const QPoint& position) {
         });
     }
     menu.addAction(ui->action_Screen_Layout_Swap_Screens);
+    menu.addAction(ui->action_Screen_Workshop);
     menu.addSeparator();
     QAction* const for_all = menu.addAction(tr("Use This Place in All Games"));
     for_all->setEnabled(!Settings::values.small_screen_place.UsingGlobal());

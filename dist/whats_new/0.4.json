@@ -33,6 +33,23 @@
       }
     },
     {
+      "id": "screen_workshop",
+      "title": "Cut pieces out of the lower screen",
+      "computer": {
+        "text": "Open View > Screen Workshop while you play. Draw a box around a map or a button of the lower screen and drag it onto the big picture, as large and as see-through as you like. You can still click it. Make several pages and switch between them with a key. Every game keeps its own, and a game profile takes them along."
+      }
+    },
+    {
+      "id": "ready_pieces",
+      "title": "Three games ready for one screen",
+      "computer": {
+        "text": "Mario Kart 7, Xenoblade Chronicles 3D and A Link Between Worlds come with a screen layout that we made: the big picture, with the map and other useful parts of the lower screen on it. Fusion3DS asks once when you start the game. Later, you find it in View > Screen Layout > Made for This Game."
+      },
+      "android": {
+        "text": "Mario Kart 7, Xenoblade Chronicles 3D and A Link Between Worlds come with a screen layout that we made: the big picture, with the map and other useful parts of the lower screen on it. In the game's menu, open Landscape Screen Layout > Made for This Game. With a controller, Fusion3DS asks when you start the game."
+      }
+    },
+    {
       "id": "game_profile",
       "title": "Share how you set up a game",
       "computer": {

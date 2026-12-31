@@ -6,6 +6,7 @@
 
 #include "common/math_util.h"
 #include "common/settings.h"
+#include "fusion/screens/pieces.h"
 #include "fusion/screens/small_screen.h"
 
 namespace Layout {
@@ -72,6 +73,25 @@ struct FramebufferLayout {
     /// Fusion3DS: drawn over the screens, with which the small one can be moved. Only windows have
     /// them, never screenshots or videos.
     Fusion::SmallScreen::Marks marks{};
+
+    /// Fusion3DS: without the player's look, for pictures that something is cut from
+    bool is_plain = false;
+
+    /// Fusion3DS: parts of the screens that are drawn over the picture. They lie in this layout
+    /// like its screens, so for the 3D modes with two pictures see DrawingsOf.
+    Fusion::Pieces::ShownPieces pieces{};
+
+    /// Fusion3DS: whether something of the screen is to be seen
+    [[nodiscard]] bool ShowsTop() const {
+        return top_screen_enabled || pieces.Has(true);
+    }
+    [[nodiscard]] bool ShowsBottom() const {
+        return bottom_screen_enabled || pieces.Has(false);
+    }
+
+    /// Fusion3DS: the pixel of the screens that is drawn at this one of the window. In the 3D modes
+    /// with two pictures it is the one of the left eye.
+    [[nodiscard]] std::pair<float, float> FromWindow(float x, float y) const;
 };
 
 /**
@@ -159,6 +179,33 @@ Fusion::SmallScreen::Place SmallScreenPlace();
 /// Fusion3DS: both screens and a window of this size, for Fusion::SmallScreen. If the console is
 /// held by its side, the width and the height change places.
 Fusion::SmallScreen::Space OverlaySpace(u32 width, u32 height, bool is_swapped, bool upright);
+
+/// Fusion3DS: the page of the setting screen_pieces that the Overlay layout shows now, if any
+std::optional<Fusion::Pieces::Page> ShownPage();
+
+/// Goes on to the next page for the screen that is the big one now. The layout has to be made anew
+/// afterwards. Returns whether there is another one.
+bool ShowNextPage();
+
+/// Fusion3DS: whether the Overlay layout leaves the small screen out
+bool IsSmallScreenHidden();
+
+/// Fusion3DS: a finished Overlay layout with the pieces of that page. If two pictures lie beside
+/// each other, `width` is that of one of them.
+FramebufferLayout WithPieces(FramebufferLayout layout, const Fusion::Pieces::Page& page, u32 width);
+
+/// Fusion3DS: what a renderer does for one of the pieces, for each eye: the whole screen, of which
+/// only the clip may be seen
+struct PieceDrawing {
+    Common::Rectangle<float> screen;
+    Common::Rectangle<u32> clip;
+    bool is_right_eye = false;
+};
+struct PieceDrawings {
+    std::array<PieceDrawing, 2> drawings;
+    u32 count = 1;
+};
+PieceDrawings DrawingsOf(const FramebufferLayout& layout, const Fusion::Pieces::Shown& piece);
 
 /// Fusion3DS: turns a rectangle of such a space into one of a layout that reverseLayout has turned
 Common::Rectangle<u32> TurnedToUpright(const Common::Rectangle<u32>& rect, u32 layout_height);
