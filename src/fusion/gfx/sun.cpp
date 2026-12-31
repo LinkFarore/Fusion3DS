@@ -8,6 +8,7 @@
 #include <numbers>
 #include <tuple>
 #include <utility>
+#include "common/settings.h"
 #include "fusion/gfx/sun.h"
 
 namespace Fusion {
@@ -312,7 +313,8 @@ std::optional<Sun::View> Sun::Find(const std::vector<Object>& objects, u32 targe
 
     // The sun's picture moves by whole pixels, or the edges of shadows would crawl.
     const Vector center = *view_to_world * Scale(ahead, center_distance);
-    const double pixel = 2.0 * radius / MapSize;
+    const double pixel =
+        2.0 * radius / MapSizes[Settings::values.lighter_effects.GetValue() ? 1 : 0];
     const auto snap = [pixel](double value) { return std::floor(value / pixel) * pixel; };
     const std::array<Vector, 3> directions{across, along, away};
     const std::array<double, 3> places{snap(Dot(across, center)), snap(Dot(along, center)),

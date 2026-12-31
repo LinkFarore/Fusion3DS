@@ -782,15 +782,25 @@ effects, by shaders that are made a second time with `LIGHTER`:
 
 - Ambient Occlusion looks at half as many places for each pixel: 12 to 32 in place of 24 to 64.
 - Rim Light looks at 6 pairs of places in place of 12.
-- Sun Shadows reads the map of the shadows 4 times in place of 9, for each of its two halves. The edges of
-  shadows are a little harder.
+- Sun Shadows has a map of 1024 x 1024 in place of 2048 x 2048 for each of its two halves, and reads it 4 times
+  in place of 9. As its pixels are twice as large, the edges of shadows are about as soft as before.
 
 It is off on computers and on in the Android app, where it can be switched off. Enhanced does not change it. A
 game profile leaves it out, as it belongs to the device and not to the game.
 
 `tests "[.driver]"` draws the test scene with the full and the lighter effects and compares them: the effects
-change 33 % of its pixels, and the lighter ones differ from the full ones visibly in 7 % of them, mostly as fine
+change 33 % of its pixels, and the lighter ones differ from the full ones visibly in 9 % of them, mostly as fine
 grain. The picture is as dark on the whole.
+
+`tests "What the effects cost"` measures them. In the test scene, on a processor with four cores and Mesa's software
+renderers, so only as a comparison of full and lighter, in milliseconds for each refresh:
+
+| | Vulkan 2x | Vulkan 4x | OpenGL 2x | OpenGL 4x |
+|---|---|---|---|---|
+| Ambient Occlusion | 28 / 21 | 51 / 30 | 23 / 13 | 47 / 27 |
+| Rim Light | 13 / 7 | 32 / 13 | 11 / 5 | 30 / 14 |
+| Sun Shadows | 22 / 16 | 32 / 15 | 15 / 9 | 31 / 21 |
+| All three | 59 / 44 | 107 / 58 | 43 / 23 | 98 / 48 |
 
 ## Smooth models
 

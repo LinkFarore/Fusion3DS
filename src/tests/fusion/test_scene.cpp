@@ -383,28 +383,60 @@ TEST_CASE("Lighter effects look like the full ones", "[.driver]") {
     const Picture full = draw("full", true, false);
     const Picture lighter = draw("lighter", true, true);
     // With the drivers of Mesa, the effects change 33 % of the pixels, and lighter ones differ from
-    // the full ones in 7 % of them.
+    // the full ones in 9 % of them.
     CHECK(Changed(full, off, 8) > 0.25);
-    CHECK(Changed(full, lighter, 8) < 0.12);
-    CHECK(Changed(full, lighter, 16) < 0.04);
+    CHECK(Changed(full, lighter, 8) < 0.15);
+    CHECK(Changed(full, lighter, 16) < 0.06);
     CHECK(full != lighter);
     // They make the picture as dark on the whole.
     const auto shade = [&off](const Picture& picture) { return Compare(off, picture).average; };
     CHECK(std::abs(shade(lighter) / shade(full) - 1.0) < 0.05);
 }
 
+TEST_CASE("The effects are right after the resolution changed", "[.driver]") {
+    const Api api = GENERATE(Api::Vulkan, Api::OpenGL, Api::OpenGLES);
+    INFO(NameOf(api));
+    const auto draw = [&](u32 first) {
+        const auto bench = Start(api, House, [first] {
+            ChooseEnhanced(2);
+            values.smooth_motion = false;
+            values.resolution_factor = first;
+        });
+        bench->PlayTo(200);
+        values.resolution_factor = 2;
+        bench->ApplySettings();
+        bench->PlayTo(239);
+        return bench->Capture(WholeScreen(false, 800, 480));
+    };
+    // The shade reads a copy of the picture, which once kept the size that it had before.
+    CHECK(Changed(draw(1), draw(2), 8) < 0.001);
+}
+
 TEST_CASE("What the effects cost", "[.speed]") {
+    struct Chosen {
+        const char* name;
+        bool occlusion;
+        bool rim;
+        bool sun;
+    };
+    static constexpr std::array all{
+        Chosen{"Ambient Occlusion", true, false, false}, Chosen{"Rim Light", false, true, false},
+        Chosen{"Sun Shadows", false, false, true}, Chosen{"all three", true, true, true}};
     const Api api = GENERATE(Api::Vulkan, Api::OpenGL);
     const u32 resolution = GENERATE(2, 4);
-    const auto time = [&](bool effects, bool lighter) {
+    const auto time = [&](const Chosen& chosen, bool lighter) {
         const auto bench = Start(api, House, [&] {
             ChooseOriginal();
-            if (effects) {
+            if (chosen.occlusion) {
                 values.ambient_occlusion = Settings::AmbientOcclusion::Normal;
-                values.rim_light = Settings::RimLight::Normal;
-                values.sun_shadows = Settings::SunShadows::Normal;
-                values.lighter_effects = lighter;
             }
+            if (chosen.rim) {
+                values.rim_light = Settings::RimLight::Normal;
+            }
+            if (chosen.sun) {
+                values.sun_shadows = Settings::SunShadows::Normal;
+            }
+            values.lighter_effects = lighter;
         });
         bench->PlayTo(200);
         values.resolution_factor = resolution;
@@ -417,11 +449,14 @@ TEST_CASE("What the effects cost", "[.speed]") {
             std::chrono::steady_clock::now() - start;
         return taken.count() / 60;
     };
-    const double off = time(false, false);
-    const double full = time(true, false) - off;
-    const double lighter = time(true, true) - off;
-    WARN(
-        fmt::format("{} at {}x: {:.2f} ms for each refresh without effects, {:.2f} more with them, "
-                    "{:.2f} more with lighter ones",
-                    NameOf(api), resolution, off, full, lighter));
+    const double off = time({}, false);
+    std::string text =
+        fmt::format("{} at {}x, milliseconds for each refresh: {:.2f} without effects", NameOf(api),
+                    resolution, off);
+    for (const Chosen& chosen : all) {
+        const double full = time(chosen, false) - off;
+        const double lighter = time(chosen, true) - off;
+        text += fmt::format("; {} {:.2f} more, lighter {:.2f}", chosen.name, full, lighter);
+    }
+    WARN(text);
 }

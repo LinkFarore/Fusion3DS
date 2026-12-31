@@ -73,9 +73,9 @@ struct ShadowView {
  */
 class Sun {
 public:
-    /// How wide and high a shadow map is. There are two side by side, the right one is for what is
-    /// round.
-    static constexpr u32 MapSize = 2048;
+    /// How wide and high a shadow map is, without and with the setting "Lighter Effects". There are
+    /// two side by side, the right one is for what is round.
+    static constexpr std::array<u32, 2> MapSizes{2048, 1024};
 
     /// What is known about a thing from the first time it was drawn
     struct Shape {
@@ -96,12 +96,12 @@ public:
 
     /// Where the sun's picture of a scene is taken
     struct View {
-        std::array<float, 4> lens{};   ///< Half the picture's height and width at a distance of 1,
-                                       ///< and where its middle is
-        ShadowRows from_view{};        ///< Take a point as the camera sees it, and 1
-        ShadowRows from_picture{};     ///< Take x, y and w as the vertex shader gives them, and 1
-        float reach = 0.0f;            ///< How far shadows reach
-        float round_reach = 0.0f;      ///< The same for round things
+        std::array<float, 4> lens{}; ///< Half the picture's height and width at a distance of 1,
+                                     ///< and where its middle is
+        ShadowRows from_view{};      ///< Take a point as the camera sees it, and 1
+        ShadowRows from_picture{};   ///< Take x, y and w as the vertex shader gives them, and 1
+        float reach = 0.0f;          ///< How far shadows reach
+        float round_reach = 0.0f;    ///< The same for round things
         float low = 0.0f; ///< The sine of the sun's height if it is lower than usual, or 0
         std::array<double, 2> depth{}; ///< As in Object, but more exact
     };
@@ -154,7 +154,7 @@ private:
         std::optional<Vector> up;
         Vector to_sun{};
         std::optional<Vector> north; ///< Where the player's directions begin, if one is set
-        u64 number = 0; ///< No other world ever had it.
+        u64 number = 0;              ///< No other world ever had it.
         u64 pictures = 0;
         u64 seen = 0;
     };

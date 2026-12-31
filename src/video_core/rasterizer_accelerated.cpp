@@ -216,8 +216,8 @@ FSUniformData RasterizerAccelerated::ShadowFragmentUniforms(float scale, float o
         regs.rasterizer.scissor_test.mode == Pica::RasterizerRegs::ScissorMode::Include;
     data.scissor_x1 = 0;
     data.scissor_y1 = 0;
-    data.scissor_x2 = keeps_inside ? 2 * Fusion::Sun::MapSize : 0;
-    data.scissor_y2 = keeps_inside ? Fusion::Sun::MapSize : 0;
+    data.scissor_x2 = keeps_inside ? 2 * Fusion::Sun::MapSizes[0] : 0;
+    data.scissor_y2 = keeps_inside ? Fusion::Sun::MapSizes[0] : 0;
     return data;
 }
 

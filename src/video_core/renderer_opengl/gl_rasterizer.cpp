@@ -525,18 +525,18 @@ void RasterizerOpenGL::DrawOcclusion(const Fusion::OcclusionView& view) {
     runtime.GetBlitHelper().DrawOcclusion(color, depth, rect, view);
 }
 
-static VideoCore::SurfaceParams ShadowMapParams() {
+static VideoCore::SurfaceParams ShadowMapParams(u32 size) {
     VideoCore::SurfaceParams params;
-    params.width = 2 * Fusion::Sun::MapSize;
-    params.height = Fusion::Sun::MapSize;
+    params.width = 2 * size;
+    params.height = size;
     params.stride = params.width;
     params.pixel_format = VideoCore::PixelFormat::D24S8;
     params.UpdateParams();
     return params;
 }
 
-RasterizerOpenGL::ShadowMap::ShadowMap(TextureRuntime& runtime)
-    : surface{runtime, ShadowMapParams()}, framebuffer{runtime, {}, nullptr, &surface} {
+RasterizerOpenGL::ShadowMap::ShadowMap(TextureRuntime& runtime, u32 size)
+    : surface{runtime, ShadowMapParams(size)}, framebuffer{runtime, {}, nullptr, &surface} {
     vertex_array.Create();
 }
 
@@ -628,10 +628,11 @@ void RasterizerOpenGL::KeepSoftwareCaster(const Fusion::ShadowCaster& caster, GL
     last_draw = accelerated;
 }
 
-bool RasterizerOpenGL::DrawShadowMap(u32 number, const Fusion::ShadowRows& rows) {
+RasterizerOpenGL::ShadowMap* RasterizerOpenGL::DrawShadowMap(u32 number,
+                                                             const Fusion::ShadowRows& rows) {
     ShadowScene& scene = shadow_scenes[number];
     if (!scene.is_whole || scene.draws.empty()) {
-        return false;
+        return nullptr;
     }
 
     // Here z goes from -1 to 1.
@@ -669,11 +670,14 @@ bool RasterizerOpenGL::DrawShadowMap(u32 number, const Fusion::ShadowRows& rows)
     if (scene.turns != BufferTurns() ||
         (frame - scene.frame > MostFrames && !scene.fragment_uniforms.empty())) {
         LOG_DEBUG(Render_OpenGL, "Shadows of {} draws are lost", scene.draws.size());
-        return false;
+        return nullptr;
     }
 
+    const std::size_t is_lighter = Settings::values.lighter_effects.GetValue() ? 1 : 0;
+    const u32 map_size = Fusion::Sun::MapSizes[is_lighter];
+    std::unique_ptr<ShadowMap>& shadow_map = shadow_maps[is_lighter];
     if (!shadow_map) {
-        shadow_map = std::make_unique<ShadowMap>(runtime);
+        shadow_map = std::make_unique<ShadowMap>(runtime, map_size);
         state.draw.vertex_array = shadow_map->vertex_array.handle;
         state.Apply();
         glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, index_buffer.GetHandle());
@@ -698,14 +702,14 @@ bool RasterizerOpenGL::DrawShadowMap(u32 number, const Fusion::ShadowRows& rows)
             glVertexAttrib4fv(static_cast<GLuint>(i), to.data());
         }
     };
-    constexpr GLsizei Size = Fusion::Sun::MapSize;
+    const GLsizei size = static_cast<GLsizei>(map_size);
     for (const ShadowDraw& draw : scene.draws) {
         OpenGLState own = draw.state;
         own.draw.vertex_array = shadow_map->vertex_array.handle;
         own.draw.vertex_buffer = vertex_buffer.GetHandle();
         own.draw.uniform_buffer = uniform_buffer.GetHandle();
         own.draw.draw_framebuffer = shadow_map->framebuffer.Handle();
-        own.viewport = {draw.is_round ? Size : 0, 0, Size, Size};
+        own.viewport = {draw.is_round ? size : 0, 0, size, size};
         own.scissor.enabled = false;
         own.depth.test_enabled = true;
         own.depth.test_func = GL_LESS;
@@ -769,7 +773,7 @@ bool RasterizerOpenGL::DrawShadowMap(u32 number, const Fusion::ShadowRows& rows)
     bind(UniformBindings::FSData, fs_offset, sizeof(FSUniformData));
     curr_shader_manager->SetShaders(own_shaders);
     state.Apply();
-    return true;
+    return shadow_map.get();
 }
 
 void RasterizerOpenGL::DrawShadows(u32 scene, const Fusion::ShadowView& view,
@@ -783,10 +787,11 @@ void RasterizerOpenGL::DrawShadows(u32 scene, const Fusion::ShadowView& view,
     }
     Surface& color = res_cache.GetSurface(framebuffer->color_id);
     Surface& depth = res_cache.GetSurface(framebuffer->depth_id);
-    if (color.sample_count > 1 || !DrawShadowMap(scene, rows)) {
+    ShadowMap* const map = color.sample_count > 1 ? nullptr : DrawShadowMap(scene, rows);
+    if (!map) {
         return;
     }
-    runtime.GetBlitHelper().DrawShadows(color, depth, shadow_map->surface, rect, view);
+    runtime.GetBlitHelper().DrawShadows(color, depth, map->surface, rect, view);
 }
 
 bool RasterizerOpenGL::AccelerateDrawBatchInternal(bool is_indexed) {

@@ -505,18 +505,18 @@ void RasterizerVulkan::DrawOcclusion(const Fusion::OcclusionView& view) {
     runtime.GetBlitHelper().DrawOcclusion(color, depth, rect, view);
 }
 
-static VideoCore::SurfaceParams ShadowMapParams() {
+static VideoCore::SurfaceParams ShadowMapParams(u32 size) {
     VideoCore::SurfaceParams params;
-    params.width = 2 * Fusion::Sun::MapSize;
-    params.height = Fusion::Sun::MapSize;
+    params.width = 2 * size;
+    params.height = size;
     params.stride = params.width;
     params.pixel_format = VideoCore::PixelFormat::D24S8;
     params.UpdateParams();
     return params;
 }
 
-RasterizerVulkan::ShadowMap::ShadowMap(TextureRuntime& runtime)
-    : surface{runtime, ShadowMapParams()}, framebuffer{runtime, {}, nullptr, &surface} {}
+RasterizerVulkan::ShadowMap::ShadowMap(TextureRuntime& runtime, u32 size)
+    : surface{runtime, ShadowMapParams(size)}, framebuffer{runtime, {}, nullptr, &surface} {}
 
 void RasterizerVulkan::BeginShadows(u32 number) {
     DropShadows(number);
@@ -559,6 +559,7 @@ void RasterizerVulkan::KeepShadowCaster(const Fusion::ShadowCaster& caster, bool
         .is_indexed = is_indexed,
         .has_holes = caster.has_holes,
         .is_from_processor = is_from_processor,
+        .is_round = caster.is_round,
         .vertex_uniforms = keep(scene.vertex_uniforms, ShadowVertexUniforms()),
         .textures = last_textures,
     });
@@ -595,17 +596,14 @@ PipelineCache::Bindings RasterizerVulkan::PrepareShadow(const Fusion::ShadowCast
     state.depth_stencil.depth_test_enable.Assign(1);
     state.depth_stencil.depth_write_enable.Assign(1);
     state.depth_stencil.depth_compare_op.Assign(Pica::FramebufferRegs::CompareFunc::LessThan);
-    constexpr u32 Size = Fusion::Sun::MapSize;
-    const u32 left = caster.is_round ? Size : 0;
-    info.dynamic_info.viewport = Common::Rectangle<u32>{left, 0, left + Size, Size};
-    info.dynamic_info.scissor = Common::Rectangle<u32>{left, Size, left + Size, 0};
     return bindings;
 }
 
-bool RasterizerVulkan::DrawShadowMap(u32 number, const Fusion::ShadowRows& rows) {
+RasterizerVulkan::ShadowMap* RasterizerVulkan::DrawShadowMap(u32 number,
+                                                             const Fusion::ShadowRows& rows) {
     ShadowScene& scene = shadow_scenes[number];
     if (!scene.is_whole || scene.draws.empty()) {
-        return false;
+        return nullptr;
     }
 
     const auto upload = [this](const auto& all, u32 size) {
@@ -637,11 +635,14 @@ bool RasterizerVulkan::DrawShadowMap(u32 number, const Fusion::ShadowRows& rows)
         !uniform_buffer.Holds(scene.uniform_position) ||
         (frame - scene.frame > MostFrames && !scene.fragment_uniforms.empty())) {
         LOG_DEBUG(Render_Vulkan, "Shadows of {} draws are lost", scene.draws.size());
-        return false;
+        return nullptr;
     }
 
+    const std::size_t is_lighter = Settings::values.lighter_effects.GetValue() ? 1 : 0;
+    const u32 map_size = Fusion::Sun::MapSizes[is_lighter];
+    std::unique_ptr<ShadowMap>& shadow_map = shadow_maps[is_lighter];
     if (!shadow_map) {
-        shadow_map = std::make_unique<ShadowMap>(runtime);
+        shadow_map = std::make_unique<ShadowMap>(runtime, map_size);
     }
     const auto area = shadow_map->surface.GetScaledRect();
     runtime.ClearTexture(shadow_map->surface, {
@@ -664,6 +665,10 @@ bool RasterizerVulkan::DrawShadowMap(u32 number, const Fusion::ShadowRows& rows)
     }
     const auto solid_sets = pipeline_cache.GetBindings().descriptor_sets;
     for (ShadowDraw& draw : scene.draws) {
+        const u32 left = draw.is_round ? map_size : 0;
+        draw.info.dynamic_info.viewport =
+            Common::Rectangle<u32>{left, 0, left + map_size, map_size};
+        draw.info.dynamic_info.scissor = Common::Rectangle<u32>{left, map_size, left + map_size, 0};
         PipelineCache::Bindings bindings = draw.bindings;
         bindings.offsets[1] = vertex_offsets[draw.vertex_uniforms];
         if (draw.has_holes) {
@@ -703,7 +708,7 @@ bool RasterizerVulkan::DrawShadowMap(u32 number, const Fusion::ShadowRows& rows)
         RecordDraw(params);
     }
     pipeline_cache.SetBindings(own_bindings);
-    return true;
+    return shadow_map.get();
 }
 
 void RasterizerVulkan::DrawShadows(u32 scene, const Fusion::ShadowView& view,
@@ -717,10 +722,11 @@ void RasterizerVulkan::DrawShadows(u32 scene, const Fusion::ShadowView& view,
     }
     Surface& color = res_cache.GetSurface(framebuffer->color_id);
     Surface& depth = res_cache.GetSurface(framebuffer->depth_id);
-    if (color.sample_count > 1 || !DrawShadowMap(scene, rows)) {
+    ShadowMap* const map = color.sample_count > 1 ? nullptr : DrawShadowMap(scene, rows);
+    if (!map) {
         return;
     }
-    runtime.GetBlitHelper().DrawShadows(color, depth, shadow_map->surface, rect, view);
+    runtime.GetBlitHelper().DrawShadows(color, depth, map->surface, rect, view);
 }
 
 bool RasterizerVulkan::AccelerateDrawBatchInternal(bool is_indexed) {

@@ -109,8 +109,9 @@ private:
     void KeepSoftwareCaster(const Fusion::ShadowCaster& caster, GLintptr offset, GLsizei vertices,
                             GLintptr index_offset);
 
-    /// Fusion3DS: draws what was kept as the sun sees it. Returns false if there is nothing.
-    bool DrawShadowMap(u32 scene, const Fusion::ShadowRows& rows);
+    /// Fusion3DS: draws what was kept as the sun sees it. Returns nullptr if there is nothing.
+    struct ShadowMap;
+    ShadowMap* DrawShadowMap(u32 scene, const Fusion::ShadowRows& rows);
 
     /// Setup vertex shader for AccelerateDrawBatch
     bool SetupVertexShader();
@@ -172,14 +173,15 @@ private:
 
     /// Fusion3DS: what the sun sees, see fusion/gfx/sun.h
     struct ShadowMap {
-        explicit ShadowMap(TextureRuntime& runtime);
+        ShadowMap(TextureRuntime& runtime, u32 size);
 
         Surface surface;
         Framebuffer framebuffer;
         OGLVertexArray vertex_array;
         std::array<bool, 16> has_array{};
     };
-    std::unique_ptr<ShadowMap> shadow_map;
+    /// The second is for the setting "Lighter Effects". Each is made when it is needed.
+    std::array<std::unique_ptr<ShadowMap>, 2> shadow_maps;
 
     /// Fusion3DS: a draw that throws a shadow. Its vertices and uniforms are still in the buffers.
     struct ShadowDraw {

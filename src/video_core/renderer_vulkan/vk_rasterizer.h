@@ -133,8 +133,9 @@ private:
     /// Makes the pipeline that draws it into the shadow map, and returns the shaders for it
     PipelineCache::Bindings PrepareShadow(const Fusion::ShadowCaster& caster, PipelineInfo& info);
 
-    /// Fusion3DS: draws what was kept as the sun sees it. Returns false if there is nothing.
-    bool DrawShadowMap(u32 scene, const Fusion::ShadowRows& rows);
+    /// Fusion3DS: draws what was kept as the sun sees it. Returns nullptr if there is nothing.
+    struct ShadowMap;
+    ShadowMap* DrawShadowMap(u32 scene, const Fusion::ShadowRows& rows);
 
     /// Fusion3DS: the processor makes vertices while the driver still makes the pipeline for them,
     /// see vk_processor_first.h
@@ -201,12 +202,13 @@ private:
 
     /// Fusion3DS: what the sun sees, see fusion/gfx/sun.h
     struct ShadowMap {
-        explicit ShadowMap(TextureRuntime& runtime);
+        ShadowMap(TextureRuntime& runtime, u32 size);
 
         Surface surface;
         Framebuffer framebuffer;
     };
-    std::unique_ptr<ShadowMap> shadow_map;
+    /// The second is for the setting "Lighter Effects". Each is made when it is needed.
+    std::array<std::unique_ptr<ShadowMap>, 2> shadow_maps;
 
     /// Fusion3DS: the textures of the last draw
     struct Textures {
@@ -227,6 +229,7 @@ private:
         bool is_indexed;
         bool has_holes;
         bool is_from_processor;
+        bool is_round;
         u32 vertex_uniforms;   ///< Which of those in the scene it has
         u32 fragment_uniforms; ///< The same if it has holes
         Textures textures;
