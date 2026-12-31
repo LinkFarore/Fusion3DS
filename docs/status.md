@@ -168,7 +168,7 @@ Nothing else changes, so the game does not stop and no save state is needed.
 
 On computers, a new game can be recompiled while it is played (`src/citra_qt/auto_recompile.cpp`). The player is
 asked once, before the first game that could be. It begins 10 seconds after the start, without a window; the
-status bar shows how far it is. Beside a game half as many compilers run as the processor has threads, and
+status bar shows how far it is. Beside a game one compiler runs for four threads of the processor, and
 only one with up to eight threads (`FUSION3DS_COMPILERS_WHILE_PLAYING=1` to `9` to compare, 0 for all). It does
 not begin on battery or with less than 4 GB free. A title that failed, was stopped, or whose code was deleted is
 left to the player (`TITLE_ID.byhand`). One whose library does not fit any more, after an update, is made again.
@@ -180,9 +180,17 @@ Tried with 0.4.0 before its release, on the i5-12600K with Windows 10:
 - With a change after half of the time, 1,800 pictures of Ultra Sun and A Link Between Worlds were the same as without. In
   Xenoblade 40 differ, but there the JIT and the recompiled code differ without a change, too, in how the grass sways.
 - When Windows kept the compilers on the four slow cores of the processor, the game lost at most 3 % of its speed
-  (Minecraft). On all cores the same recompile took 83 seconds, but without a speed limit the game went from 732 to
-  about 320 %, and Minecraft from 233 to about 160 %. At normal speed both stayed at 98 to 100 %. On a slower
-  computer that could be too much, hence the limit above.
+  (Minecraft). At normal speed they stay at 98 to 100 % on all cores, too. Without a speed limit, with this many
+  compilers beside them:
+
+  | Compilers | New Super Mario Bros. 2, alone and beside | Recompile | Minecraft | Recompile |
+  | --- | --- | --- | --- | --- |
+  | 4 | 870 to 913, 801 to 834 % | 150 s | 285, 265 to 271 % | 184 s |
+  | 6 | 516 to 529 % | 113 s | | |
+  | 8 | 456 to 470 % | 93 s | | |
+  | 15 | 732, 311 to 331 % (a longer stretch) | 83 s | 233, 148 to 168 % (a longer stretch) | 106 s |
+
+  Four leave one of the six fast cores to the game, which probably is why. Only this processor was measured.
 - A game that ends does not end its recompile. Closing the window asks, and leaves no compiler behind.
 
 ### The interpreter beside recompiled code

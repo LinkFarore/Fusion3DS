@@ -83,7 +83,7 @@ int CompilersWhilePlaying() {
         return std::clamp(wanted, 0, 9);
     }
     const int threads = QThread::idealThreadCount();
-    return threads <= 8 ? 1 : std::min(threads / 2, 9);
+    return threads <= 8 ? 1 : std::min(threads / 4, 9);
 }
 
 bool IsOnBattery() {
