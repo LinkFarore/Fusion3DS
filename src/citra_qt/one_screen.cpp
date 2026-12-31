@@ -4,6 +4,7 @@
 
 #include <memory>
 #include <QImage>
+#include <QMenu>
 #include <QMessageBox>
 #include "citra_qt/bootmanager.h"
 #include "citra_qt/citra_qt.h"
@@ -28,6 +29,23 @@ void GMainWindow::OnNextScreenPage() {
     if (emulation_running && Layout::ShowNextPage()) {
         render_window->OnFramebufferSizeChanged();
     }
+}
+
+void GMainWindow::OnPiecesMenu(const QPoint& position) {
+    // In full screen there is no other way to these
+    QMenu menu(this);
+    const auto pages = Fusion::Pieces::Parse(Settings::values.screen_pieces.GetValue());
+    if (pages && pages->size() > 1) {
+        menu.addAction(ui->action_Next_Screen_Page);
+    }
+    menu.addAction(ui->action_Show_Lower_Screen);
+    menu.addSeparator();
+    menu.addAction(ui->action_Screen_Workshop);
+    if (!Fusion::Pieces::ReadyFor(game_title_id).empty()) {
+        ui->action_Screen_Layout_Ready->setVisible(true); // Its own menu may never have opened
+        menu.addAction(ui->action_Screen_Layout_Ready);
+    }
+    Popups::ShowMenu(render_window, menu, position);
 }
 
 void GMainWindow::OnScreenWorkshop() {

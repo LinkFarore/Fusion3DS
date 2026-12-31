@@ -115,6 +115,8 @@ struct ShownPieces {
     }
     /// The uppermost one there that does something when it is tapped
     [[nodiscard]] const Shown* At(float x, float y) const;
+    /// Whether the player sees a piece there
+    [[nodiscard]] bool IsSeenAt(float x, float y) const;
     [[nodiscard]] bool Has(bool is_upper) const;
 
     bool operator==(const ShownPieces&) const = default;

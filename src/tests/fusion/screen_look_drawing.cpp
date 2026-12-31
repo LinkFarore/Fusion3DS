@@ -32,6 +32,7 @@
 #include "tests/fusion/picture_bench.h"
 #include "tests/fusion/picture_compare.h"
 #include "video_core/gpu.h"
+#include "video_core/rasterizer_interface.h"
 #include "video_core/renderer_base.h"
 
 using namespace Fusion::Bench;
@@ -544,6 +545,42 @@ TEST_CASE("A paused game shows another look after its state was saved", "[.drive
     CHECK(bench->Window() == expected);
     bench->Refresh();
     CHECK(bench->Window() == expected);
+}
+
+TEST_CASE("A paused game fits another size of the window at once", "[.driver]") {
+    const Api api = GENERATE(Api::Vulkan, Api::OpenGL, Api::OpenGLES);
+    const auto bench = MakeBench(api);
+    INFO(NameOf(api));
+    auto& renderer = bench->System().GPU().Renderer();
+    bench->ShowDrawing(1);
+    bench->Resize(1280, 720);
+    bench->Refresh();
+    const Picture expected = bench->Window();
+    bench->Resize(1000, 1200);
+    bench->Refresh();
+    CHECK(!renderer.Redraw());
+    bench->Resize(1280, 720);
+    CHECK(renderer.Redraw());
+    CHECK(bench->Window() == expected);
+    CHECK(!renderer.Redraw());
+}
+
+TEST_CASE("The first picture has the 3D mode of the settings", "[.driver]") {
+    const Api api = GENERATE(Api::Vulkan, Api::OpenGL, Api::OpenGLES);
+    const auto mode =
+        GENERATE(Settings::StereoRenderOption::Anaglyph, Settings::StereoRenderOption::Interlaced);
+    const auto bench = MakeBench(api);
+    INFO(NameOf(api) << ", 3D mode " << static_cast<int>(mode));
+    values.render_3d = mode;
+    bench->RecreateRenderer(); // Like at the start: nothing says that the settings changed
+    bench->System().GPU().Renderer().Rasterizer()->LoadDefaultDiskResources(false, {});
+    bench->ShowDrawing(1);
+    bench->Resize(1000, 1200);
+    bench->Refresh();
+    const Picture first = bench->Window();
+    bench->ApplySettings();
+    bench->Refresh();
+    CHECK(bench->Window() == first);
 }
 
 TEST_CASE("The first look can come while a game is paused", "[.driver]") {

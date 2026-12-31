@@ -381,7 +381,7 @@ void EmuWindow::NotifyFramebufferLayoutChanged(const Layout::FramebufferLayout& 
                         of.bottom_screen_is_last, of.pieces);
     };
     std::scoped_lock lock{layout_mutex};
-    if (framebuffer_layout.width == layout.width && framebuffer_layout.height == layout.height &&
+    if (framebuffer_layout.width != layout.width || framebuffer_layout.height != layout.height ||
         parts(framebuffer_layout) != parts(layout)) {
         layout_changed = true;
     }
