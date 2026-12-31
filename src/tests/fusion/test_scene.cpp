@@ -395,7 +395,8 @@ TEST_CASE("Lighter effects look like the full ones", "[.driver]") {
 
 TEST_CASE("The effects are right after the resolution changed", "[.driver]") {
     const Api api = GENERATE(Api::Vulkan, Api::OpenGL, Api::OpenGLES);
-    INFO(NameOf(api));
+    const u32 to = GENERATE(1, 2);
+    INFO(NameOf(api) << " to " << to);
     const auto draw = [&](u32 first) {
         const auto bench = Start(api, House, [first] {
             ChooseEnhanced(2);
@@ -403,13 +404,15 @@ TEST_CASE("The effects are right after the resolution changed", "[.driver]") {
             values.resolution_factor = first;
         });
         bench->PlayTo(200);
-        values.resolution_factor = 2;
+        values.resolution_factor = to;
         bench->ApplySettings();
         bench->PlayTo(239);
         return bench->Capture(WholeScreen(false, 800, 480));
     };
     // The shade reads a copy of the picture, which once kept the size that it had before.
-    CHECK(Changed(draw(1), draw(2), 8) < 0.001);
+    const Picture never_changed = draw(to);
+    CHECK(Changed(draw(3 - to), never_changed, 8) < 0.001);
+    CHECK(Changed(draw(3), never_changed, 8) < 0.001);
 }
 
 TEST_CASE("What the effects cost", "[.speed]") {
