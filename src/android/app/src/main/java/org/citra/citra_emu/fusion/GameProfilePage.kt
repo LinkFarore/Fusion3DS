@@ -18,10 +18,13 @@ import androidx.annotation.StringRes
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.widget.NestedScrollView
+import androidx.core.widget.doAfterTextChanged
+import androidx.lifecycle.DefaultLifecycleObserver
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.lifecycleScope
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import java.io.IOException
-import java.util.UUID
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -40,25 +43,39 @@ class GameProfilePage private constructor(
     private lateinit var dialog: AlertDialog
     private lateinit var saveFile: ActivityResultLauncher<String>
     private lateinit var openFile: ActivityResultLauncher<Array<String>>
-    private var toSave = ""
+    private val kept = ViewModelProvider(activity)[GameProfileViewModel::class.java]
+
+    /** Closes the page together with the activity, but the next activity opens it again. */
+    private val ending = object : DefaultLifecycleObserver {
+        override fun onDestroy(owner: LifecycleOwner) {
+            dialog.setOnDismissListener(null)
+            dialog.dismiss()
+        }
+    }
 
     private fun show() {
-        // Not bound to the start of the page, as this opens later. It ends with the dialog.
+        binding.profileName.setText(kept.name)
+        binding.profileNote.setText(kept.note)
+        binding.profileName.doAfterTextChanged { kept.name = it.toString() }
+        binding.profileNote.doAfterTextChanged { kept.note = it.toString() }
+
+        // Not bound to the start of the activity, as this opens later. It ends with the dialog. The
+        // names are always the same: if the activity was made anew while the player chose a file,
+        // the answer comes here at once.
         val registry = activity.activityResultRegistry
-        val id = UUID.randomUUID().toString()
         saveFile = registry.register(
-            "profile-save-$id",
+            "profile-save",
             ActivityResultContracts.CreateDocument("application/octet-stream")
         ) { uri -> uri?.let { write(it) } }
         openFile = registry.register(
-            "profile-open-$id",
+            "profile-open",
             ActivityResultContracts.OpenDocument()
         ) { uri -> uri?.let { read(it) } }
 
         binding.profileSend.setOnClickListener { withProfile { send(it) } }
         binding.profileSave.setOnClickListener {
             withProfile {
-                toSave = it.text
+                kept.toSave = it.text
                 saveFile.launch(it.fileName)
             }
         }
@@ -72,10 +89,13 @@ class GameProfilePage private constructor(
             .setView(binding.root)
             .setNegativeButton(R.string.game_profile_close, null)
             .setOnDismissListener {
+                activity.lifecycle.removeObserver(ending)
                 saveFile.unregister()
                 openFile.unregister()
+                kept.close()
             }
             .show()
+        activity.lifecycle.addObserver(ending)
         activity.lifecycleScope.launch {
             val hasOld = withContext(Dispatchers.IO) { profile.hasOldSettings }
             binding.profileBack.visibility = if (hasOld) View.VISIBLE else View.GONE
@@ -104,11 +124,12 @@ class GameProfilePage private constructor(
     }
 
     private fun write(uri: Uri) {
+        val text = kept.toSave
         activity.lifecycleScope.launch {
             val isWritten = withContext(Dispatchers.IO) {
                 try {
                     activity.contentResolver.openOutputStream(uri, "wt")!!.use {
-                        it.write(toSave.toByteArray())
+                        it.write(text.toByteArray())
                     }
                     true
                 } catch (e: Exception) {
@@ -373,7 +394,15 @@ class GameProfilePage private constructor(
             "sun_shadows" to Choice(R.array.effectStrengthNames, R.array.effectValues)
         )
 
+        /** For a new activity: goes on with the page that was open in the one before. */
+        fun reopen(activity: AppCompatActivity) {
+            ViewModelProvider(activity)[GameProfileViewModel::class.java].game?.let {
+                open(activity, it)
+            }
+        }
+
         fun open(activity: AppCompatActivity, game: Game) {
+            ViewModelProvider(activity)[GameProfileViewModel::class.java].game = game
             activity.lifecycleScope.launch {
                 val profile = withContext(Dispatchers.IO) { GameProfile(game) }
                 GameProfilePage(activity, profile).show()

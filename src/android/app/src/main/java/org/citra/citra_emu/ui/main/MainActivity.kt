@@ -55,6 +55,7 @@ import org.citra.citra_emu.features.updatechecker.Updates
 import org.citra.citra_emu.fragments.GrantMissingFilesystemPermissionFragment
 import org.citra.citra_emu.fragments.GrantMissingLanPermissionFragment
 import org.citra.citra_emu.fragments.SelectUserDirectoryDialogFragment
+import org.citra.citra_emu.fusion.GameProfilePage
 import org.citra.citra_emu.fusion.HomeScreen
 import org.citra.citra_emu.fusion.PictureChoice
 import org.citra.citra_emu.utils.BuildUtil
@@ -196,6 +197,7 @@ class MainActivity :
         }
 
         setInsets()
+        GameProfilePage.reopen(this)
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
