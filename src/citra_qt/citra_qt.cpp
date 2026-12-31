@@ -3821,6 +3821,23 @@ void GMainWindow::ToggleFullscreen() {
     }
 }
 
+/// If a window with OpenGL has exactly the size of the screen, Windows shows only that window, and
+/// a menu on top of it cannot be seen. So it becomes one pixel higher.
+static void KeepMenusVisible([[maybe_unused]] QWidget* full_screen,
+                             [[maybe_unused]] bool always = false) {
+#ifdef _WIN32
+    if (!always && Settings::values.graphics_api.GetValue() != Settings::GraphicsAPI::OpenGL) {
+        return;
+    }
+    const HWND window = reinterpret_cast<HWND>(full_screen->winId());
+    RECT place;
+    if (GetWindowRect(window, &place)) {
+        SetWindowPos(window, nullptr, 0, 0, place.right - place.left, place.bottom - place.top + 1,
+                     SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE);
+    }
+#endif
+}
+
 void GMainWindow::ToggleSecondaryFullscreen() {
     if (!emulation_running) {
         return;
@@ -3838,6 +3855,7 @@ void GMainWindow::ToggleSecondaryFullscreen() {
         UISettings::values.secondarywindow_geometry = secondary_window->saveGeometry();
         LOG_INFO(Frontend, "Attempting to fullscreen secondary window");
         secondary_window->showFullScreen();
+        KeepMenusVisible(secondary_window);
     }
 }
 
@@ -3850,25 +3868,14 @@ void GMainWindow::ShowFullscreen() {
         WindowCornerManager::instance().blockRoundedCorners(this, true);
 #endif
         showFullScreen();
-#ifdef _WIN32
-        if (only_game) {
-            // If a window with OpenGL has exactly the size of the screen, Windows shows only that
-            // window, and the pause menu on top of it cannot be seen
-            const HWND window = reinterpret_cast<HWND>(winId());
-            RECT place;
-            if (GetWindowRect(window, &place)) {
-                SetWindowPos(window, nullptr, 0, 0, place.right - place.left,
-                             place.bottom - place.top + 1,
-                             SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE);
-            }
-        }
-#endif
+        KeepMenusVisible(this, only_game.has_value());
     } else {
         UISettings::values.renderwindow_geometry = render_window->saveGeometry();
 #ifdef NEEDS_ROUND_CORNERS_FIX
         WindowCornerManager::instance().blockRoundedCorners(render_window, true);
 #endif
         render_window->showFullScreen();
+        KeepMenusVisible(render_window);
     }
 }
 

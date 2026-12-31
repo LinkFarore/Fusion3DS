@@ -258,6 +258,7 @@ new Azahar release can be merged by going through this list.
 | `src/core/loader/ncch.cpp`, `src/core/file_sys/ncch_container.cpp`, `src/tests/core/file_sys/ncch_container.cpp` (new), `src/citra_qt/citra_qt.cpp`, `src/android`: `values/strings.xml` | Code that cannot be unpacked gives `ErrorInvalidFormat`, and its message says that the file is most likely damaged. The unpacked size has a limit | It was a general error, and a damaged file could ask for 4 GB |
 | `src/video_core/renderer_opengl/gl_texture_runtime.cpp` (`Surface::ScaleUp`) | The copy of a surface is dropped when its scale changes | Bug: Ambient Occlusion and Rim Light read a copy with the old size, and most of the picture was black |
 | `src/citra_meta/version.rc.in` (new), `src/citra_meta/CMakeLists.txt` | The program for Windows says its name, version and address in its properties | It said nothing about itself, which looks suspicious to virus scanners |
+| `src/citra_qt/citra_qt.cpp` | On Windows, a full screen window with OpenGL is one pixel higher than the screen (`KeepMenusVisible`) | Windows otherwise shows only that window, and the menus on top of it stay invisible |
 
 Nothing from here is to be submitted to Azahar. Its policy does not accept larger contributions
 written with AI, and parts of Fusion3DS are.
