@@ -291,17 +291,37 @@ JIT takes over there until the game is started again or a save state is loaded. 
 that, see the tables at the top. The log says when it happens. The window then says "CPU: JIT", and on Android the
 menu of a game says why. With "CPU JIT" switched off everything stays as it was.
 
-Where the 20 % come from: A Link Between Worlds takes 2.9 s recompiled, 5.4 with the JIT and 16.7 with the
-interpreter (one run of each on a PC, see above). With a share x interpreted that is 2.9 + x * (16.7 - 2.9), which
-reaches 5.4 at 18 %. The interpreter was only timed in that game. If it takes 3.1 times as long as the JIT in
-others too, the tables at the top give 21 % for Mario Kart 7, 27 % for nintendogs + cats, and 6 % for Luigi's
-Mansion: Dark Moon, where recompiled code gains little. So 20 % is a guess that fits most games, and it is
-untested on ARM processors. To check it with a plugin: the share is in the log line "The JIT takes over", and
-"game code" in the speed line gives the time before and after.
+Where the 20 % come from: each game was played without a picture for 3,000 refreshes on a PC (i5-12600K), two runs
+of each kind. Seconds in the game's code, and the share that could be interpreted until the JIT is as fast, if a
+second of it cost the same in small pieces:
+
+| Game | Recompiled | JIT | Interpreter | As fast at |
+| --- | --- | --- | --- | --- |
+| Luigi's Mansion: Dark Moon | 5.34 | 6.52 | 26.55 | 6 % |
+| Zelda: A Link Between Worlds | 0.94 | 2.42 | 5.75 | 31 % |
+| Mario Kart 7 | 1.10 | 3.21 | 6.72 | 37 % |
+| nintendogs + cats | 5.66 | 20.85 | 32.83 | 56 % |
+
+Small pieces cost more than that. For a trial, a share of the recompiled functions was left out, as if a plugin
+had changed them (one run of each, 6,000 refreshes). In A Link Between Worlds 10.2 % were interpreted then, and it
+took 3.46 s, with 1.81 recompiled and 3.81 with the JIT. So it is as fast at about 12 % there. In short runs the JIT
+also needs a larger part of its time to translate, which makes the last column too high.
+
+One limit cannot be right for all of them. A lower one would come close to Pokémon X and Y, where 8 % are
+interpreted without any mod, and would cost games like nintendogs + cats more than it saves in others.
+
+With more left out, the JIT took over in both games that were tried, and nothing crashed: at 62 to 89 % interpreted
+in Mario Kart 7, and at 68 to 94 % in A Link Between Worlds. Until it did, that took 0 to 1.8 s longer than the JIT
+from the start. In A Link Between Worlds all pictures were the same as with the JIT. In Mario Kart 7 they differ in up
+to 12 % of the dots even when all of it is recompiled, probably for the same reason as in the games above. No
+real plugin was tried yet, and nothing of this was measured on an ARM processor.
+
+If more than a quarter of a game's functions are changed when it starts, the recompiled code is not used at all, and
+the JIT runs it from the beginning.
 
 `src/tests/fusion/recompiled_code.cpp` runs a program next to the library of another game, so that all of it is
 interpreted, and checks that it comes to the same results before and after, at the same cost of time on the
-console's clock. The test takes 10 s in place of 15 when the JIT may take over. No real plugin was tried yet, and how much a phone gains is not measured.
+console's clock. The test takes 10 s in place of 15 when the JIT may take over.
 
 ### Loading modules
 

@@ -15,8 +15,8 @@ namespace Fusion::Recomp {
  */
 class InterpretedShare {
 public:
-    /// Per cent. In A Link Between Worlds the interpreter takes three times as long as the JIT, and
-    /// recompiled code half as long, which breaks even at 18 %. Other games are close to that.
+    /// Per cent. The JIT is as fast at 6 % in one game and beyond 50 % in another, see
+    /// docs/status.md. Pokémon X and Y have 8 % without any mod.
     static constexpr u64 Limit = 20;
     /// A second of the console's processor. Several in a row, because a game may load for a while.
     static constexpr u64 Window = BASE_CLOCK_RATE_ARM11;
