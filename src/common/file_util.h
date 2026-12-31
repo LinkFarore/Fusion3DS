@@ -124,6 +124,13 @@ private:
     friend class boost::serialization::access;
 };
 
+#ifdef _WIN32
+// A path (UTF-8) as the functions of Windows take it. They refuse one with more than 260 letters,
+// unless it has a certain prefix. Without that, a game in a folder with a long path would not find
+// its save and write an empty one.
+[[nodiscard]] std::wstring NativePath(const std::string& path);
+#endif
+
 // Returns true if file filename exists
 [[nodiscard]] bool Exists(const std::string& filename);
 
@@ -708,7 +715,7 @@ constexpr u32 MakeMagic(char a, char b, char c, char d) {
 template <typename T>
 void OpenFStream(T& fstream, const std::string& filename, std::ios_base::openmode openmode) {
 #ifdef _MSC_VER
-    fstream.open(Common::UTF8ToUTF16W(filename), openmode);
+    fstream.open(FileUtil::NativePath(filename), openmode);
 #else
     fstream.open(filename, openmode);
 #endif

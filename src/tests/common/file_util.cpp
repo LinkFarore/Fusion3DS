@@ -17,6 +17,7 @@
 #endif
 
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
 #include <fmt/format.h>
 
 #include "common/file_util.h"
@@ -49,6 +50,55 @@ std::vector<u8> ReadAll(const std::string& path) {
 }
 
 } // Anonymous namespace
+
+TEST_CASE("Files in folders with a long path", "[common]") {
+    const OwnFolder own;
+    // Close to and far beyond the 260 letters that Windows takes without more ado. The slashes are
+    // mixed, as those of the saves are.
+    const std::size_t letters = GENERATE(225, 236, 245, 250, 400);
+    CAPTURE(letters);
+#ifdef _WIN32
+    const std::string top = Common::UTF16ToUTF8(own.path.u16string()) + "\\/a";
+#else
+    const std::string top = own.path.string() + "//a";
+#endif
+    std::string folder = top;
+    while (folder.size() < letters) {
+        folder += '/' + std::string(std::min<std::size_t>(30, letters - folder.size()), 'x');
+    }
+    folder += '/';
+    REQUIRE(FileUtil::CreateFullPath(folder));
+    CHECK(FileUtil::IsDirectory(folder));
+
+    const std::string file = folder + "Save_0.bin";
+    CHECK_FALSE(FileUtil::Exists(file));
+    REQUIRE(FileUtil::CreateEmptyFile(file));
+    {
+        FileUtil::IOFile out{file, "wb"};
+        CHECK(out.WriteBytes("save", 4) == 4);
+    }
+    CHECK(FileUtil::Exists(file));
+    CHECK_FALSE(FileUtil::IsDirectory(file));
+    CHECK(FileUtil::GetSize(file) == 4);
+
+    const std::string second = folder + "Second save with a longer name.bin";
+    REQUIRE(FileUtil::Copy(file, second));
+    REQUIRE(FileUtil::Delete(file));
+    CHECK_FALSE(FileUtil::Exists(file));
+    REQUIRE(FileUtil::Rename(second, file));
+    CHECK(ReadAll(file) == std::vector<u8>{'s', 'a', 'v', 'e'});
+
+    std::vector<std::string> names;
+    CHECK(FileUtil::ForeachDirectoryEntry(
+        nullptr, folder, [&names](u64*, const std::string&, const std::string& name) {
+            names.push_back(name);
+            return true;
+        }));
+    CHECK(names == std::vector<std::string>{"Save_0.bin"});
+
+    CHECK(FileUtil::DeleteDirRecursively(top));
+    CHECK_FALSE(FileUtil::Exists(top));
+}
 
 TEST_CASE("SplitFilename83 Sanity", "[common]") {
     std::string filename = "long_ass_file_name.cci";
