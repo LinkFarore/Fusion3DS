@@ -253,7 +253,7 @@ u64 Count() {
 Options& GetOptions() {
     static Options options{
         .keeps_columns = !IsSet("FUSION3DS_WHOLE_COPIES"),
-        .skips_old_fills = IsSet("FUSION3DS_SKIP_OLD_FILLS"),
+        .skips_old_fills = !IsSet("FUSION3DS_WHOLE_COPIES") && !IsSet("FUSION3DS_KEEP_OLD_FILLS"),
     };
     return options;
 }

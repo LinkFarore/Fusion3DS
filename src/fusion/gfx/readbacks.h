@@ -94,9 +94,10 @@ struct Options {
     /// pieces of a picture are read back at once. FUSION3DS_WHOLE_COPIES=1 turns this off.
     bool keeps_columns = true;
     /// What is below a draw target is not read back only because of a fill that newer pictures have
-    /// replaced there. Wrong when the draw does not cover it. FUSION3DS_SKIP_OLD_FILLS=1 turns this
-    /// on.
-    bool skips_old_fills = false;
+    /// replaced there. Without such a fill it is not read back either, so a game that needs it
+    /// would have lost it anyway. FUSION3DS_KEEP_OLD_FILLS=1 turns this off, and so does the one
+    /// above.
+    bool skips_old_fills = true;
 };
 
 /// The tests change them.

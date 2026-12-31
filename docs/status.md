@@ -1187,10 +1187,26 @@ game that causes this on every refresh of the screen is slow however fast the ca
   part could also land in the wrong rows.
 - **To compare:** start the program with the environment variable `FUSION3DS_WHOLE_COPIES=1` to get the way of
   0.1.0 back. The log says that it is set.
-- **To try:** the environment variable `FUSION3DS_SKIP_OLD_FILLS=1` takes away the four waits for each refresh
-  of Kid Icarus: Uprising, which then reaches 1,115 instead of 865 %. None of 1,200 pictures in a row was
-  different. It is off because it can show old parts of a picture in a game that draws over only a part of what
-  was there, and whether Kid Icarus: Uprising ever does that is not known.
+- **Old fills (0.4.0).** A fill of a large piece of memory, as when a game clears all of it at the start, stayed
+  in the cache for as long as something of it was left, and brought what is below each draw target back from the
+  graphics card. Now a fill of which nothing is left there does not count for a draw target. Measured with the
+  0.4.0 before its release (i5-12600K, RTX 4070 Ti, Windows 10, 3x), with and without:
+
+  | Game | Speed before, now | Waits per refresh before, now |
+  | --- | --- | --- |
+  | Paper Mario: Sticker Star, Vulkan | 120, 1,134 % | 1.98, 0 |
+  | Paper Mario: Sticker Star, OpenGL | 993, 2,052 % | 1.98, 0 |
+  | Super Smash Bros., Vulkan | 594, 950 % | 0.10, 0 |
+  | Kid Icarus: Uprising, in a level, Vulkan | 836, 1,034 % | 4.00, 0 |
+
+  45 games ran for 3,000 refreshes from their start, and 90 saved scenes from 35 of them for 600 refreshes. The
+  other games kept their speed, and the scenes and the other 44 games their pictures.
+- **Costs:** a game that draws over only a part of the target can see an old picture in the rest, as it did
+  before when there was no old fill. Only one place is known: two refreshes at the start of the fade to the
+  title of Paper Mario, where the plain lower screen is up to 16 of 255 levels too bright.
+  `FUSION3DS_KEEP_OLD_FILLS=1` brings the waits back, to compare.
+- One wait costs about 3.5 ms with Vulkan and 0.4 ms with OpenGL in Paper Mario. Why is not known. A guess: with
+  Vulkan the graphics card gets all of the work only when the wait begins.
 - Known limit, as in 0.1.0: when memory is used for a picture whose rows really have another length, what was
   there is not loaded. That costs no time, but a game that needs it sees an old picture. After a single column
   this can also happen where 0.1.0 was right, because 0.1.0 had already waited for the column (2 of 400 made-up

@@ -1682,14 +1682,12 @@ bool RasterizerCache<T>::ValidateByReinterpretation(Surface& surface, SurfacePar
     }
 
     // A fill stays in the cache until all of it is replaced. One that reaches further than the
-    // pictures that are drawn over it stays forever, and brings what is below each new draw target
-    // back from the GPU. Kid Icarus: Uprising waits four times per refresh for that. An idea of
-    // Azahar's pull request #2807: a fill of which nothing is left in the interval does not count.
-    // Here that goes for draw targets only, as a texture or a copy needs what was there.
-    // It is off by default because what was there is then not loaded for the target. That is right
-    // when the draw covers all of it. Where it does not, the game sees an old picture. In 1,200
-    // refreshes of Kid Icarus none was different, but whether its draws always cover their targets
-    // is not known, and other games have not been tried for long
+    // pictures that are drawn over it, as when a game clears all of its memory at the start, stays
+    // forever, and brought what is below each new draw target back from the GPU. Paper Mario:
+    // Sticker Star waited for that four times per picture and ran at a tenth of its speed. An idea
+    // of Azahar's pull request #2807: a fill of which nothing is left in the interval does not
+    // count. Here that goes for draw targets only, as a texture or a copy needs what was there.
+    // What was there is then not loaded for the target, as is_other below has it without a fill
     const bool skips_old_fills =
         purpose == LoadFor::DrawTarget && Fusion::Readbacks::GetOptions().skips_old_fills;
 

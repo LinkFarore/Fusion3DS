@@ -161,8 +161,8 @@ using Fusion::Readbacks::Count;
 using Fusion::Readbacks::GetOptions;
 using Fusion::Readbacks::Options;
 
-constexpr Options OLD_WAY{.keeps_columns = false};
-constexpr Options NEW_WAY{.keeps_columns = true};
+constexpr Options OLD_WAY{.keeps_columns = false, .skips_old_fills = false};
+constexpr Options NEW_WAY{.keeps_columns = true, .skips_old_fills = false};
 constexpr Options OLD_FILLS_SKIPPED{.keeps_columns = true, .skips_old_fills = true};
 
 class OptionsFor {
@@ -811,7 +811,15 @@ TEST_CASE("Readbacks: a fill that was drawn over is in the way of a target", "[.
         Check(OLD_FILLS_SKIPPED, 1, {.waits = 0, .is_right = true}, play);
     }
     SECTION("that the draw does not cover") {
-        // Why skipping them is off
+        // The price of skipping them. It is the same without a fill, whether they are skipped or
+        // not
+        const Play without_fill = [&](Bench& bench, u32 refresh) {
+            bench.Draw(picture);
+            bench.Target(Picture(PLACE, 240, 256, RGBA8, true));
+            return true;
+        };
+        Check(NEW_WAY, 1, {.waits = 0, .is_right = false}, without_fill);
+        Check(OLD_FILLS_SKIPPED, 1, {.waits = 0, .is_right = false}, without_fill);
         const Play play = [&](Bench& bench, u32 refresh) {
             draw_over_fill(bench, refresh);
             bench.Target(Picture(PLACE, 240, 256, RGBA8, true));
@@ -820,6 +828,24 @@ TEST_CASE("Readbacks: a fill that was drawn over is in the way of a target", "[.
         Check(OLD_WAY, 1, {.waits = 1, .is_right = true}, play);
         Check(NEW_WAY, 1, {.waits = 1, .is_right = true}, play);
         Check(OLD_FILLS_SKIPPED, 1, {.waits = 0, .is_right = false}, play);
+    }
+    SECTION("of two that share memory") {
+        // Like Paper Mario: Sticker Star, which fills all of it only once, at the start
+        const auto upper = Picture(PLACE, 512, 400, RGBA8, true);
+        const auto lower = Picture(PLACE + 0x64000, 256, 320, RGB5A1, true);
+        const Play play = [&](Bench& bench, u32 refresh) {
+            if (refresh == 0) {
+                bench.Fill(PLACE, upper.size + 0x2000, 0x01020304);
+            }
+            for (const auto& target : {upper, lower}) {
+                bench.Target(target);
+                bench.Draw(target);
+            }
+            return true;
+        };
+        Check(OLD_WAY, 1, {.waits = 2, .is_right = true}, play);
+        Check(NEW_WAY, 1, {.waits = 2, .is_right = true}, play);
+        Check(OLD_FILLS_SKIPPED, 1, {.waits = 0, .is_right = true}, play);
     }
     SECTION("but not of what is read") {
         const auto check = [](const Play& play) {
