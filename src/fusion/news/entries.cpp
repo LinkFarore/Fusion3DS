@@ -48,6 +48,9 @@ constexpr Entry Entries_0_4[]{
     {QT_TRANSLATE_NOOP("WhatsNew", "Recompile compressed games directly"),
      QT_TRANSLATE_NOOP("WhatsNew", "Games in the compressed formats .zcci and .zcxi can now be recompiled as they are. Before, you had to decompress them first. They run as recompiled code from the compressed file, too."),
      nullptr, Target::None},
+    {QT_TRANSLATE_NOOP("WhatsNew", "Show your game on Discord"),
+     QT_TRANSLATE_NOOP("WhatsNew", "Your Discord status can show the game you are playing. You can switch it off in the settings, under General > Network."),
+     nullptr, Target::None},
 };
 
 constexpr Entry Entries_0_3[]{

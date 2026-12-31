@@ -98,6 +98,13 @@
       "android": {
         "text": "Games in the compressed formats .zcci and .zcxi can now be recompiled as they are. Before, you had to decompress them first. They run as recompiled code from the compressed file, too."
       }
+    },
+    {
+      "id": "discord_status",
+      "title": "Show your game on Discord",
+      "computer": {
+        "text": "Your Discord status can show the game you are playing. You can switch it off in the settings, under General > Network."
+      }
     }
   ]
 }
