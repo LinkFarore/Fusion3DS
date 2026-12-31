@@ -784,7 +784,8 @@ class InputOverlay(context: Context?, attrs: AttributeSet?) :
             .apply()
     }
 
-    fun setIsInEditMode(isInEditMode: Boolean) {
+    /** Fusion3DS: [explains] what can be done, if the small screen can be moved. */
+    fun setIsInEditMode(isInEditMode: Boolean, explains: Boolean = isInEditMode) {
         this.isInEditMode = isInEditMode
         if (isInEditMode) {
             LowerScreen.close()
@@ -793,7 +794,7 @@ class InputOverlay(context: Context?, attrs: AttributeSet?) :
         movesSmallScreen = false
         // Larger than for a mouse
         val scale = 1.5f * resources.displayMetrics.density
-        if (NativeLibrary.editSmallScreen(isInEditMode, scale) && isInEditMode) {
+        if (NativeLibrary.editSmallScreen(isInEditMode, scale) && isInEditMode && explains) {
             Toast.makeText(context, R.string.small_screen_edit, Toast.LENGTH_LONG).show()
         }
     }

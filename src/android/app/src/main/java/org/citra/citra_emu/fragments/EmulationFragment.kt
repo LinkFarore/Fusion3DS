@@ -240,9 +240,9 @@ class EmulationFragment :
             return
         }
         binding.surfaceEmulation.holder.addCallback(this)
-        binding.doneControlConfig.setOnClickListener {
-            binding.doneControlConfig.visibility = View.GONE
-            binding.surfaceInputOverlay.setIsInEditMode(false)
+        binding.doneControlConfig.setOnClickListener { editControlsPlacement(false) }
+        if (emulationViewModel.isEditingLayout) {
+            editControlsPlacement(true)
         }
 
         // Show/hide the "Stats" overlay
@@ -890,7 +890,7 @@ class EmulationFragment :
                 }
 
                 R.id.menu_emulation_edit_layout -> {
-                    editControlsPlacement()
+                    editControlsPlacement(!binding.surfaceInputOverlay.isInEditMode)
                     binding.drawerLayout.close()
                     true
                 }
@@ -1388,14 +1388,11 @@ class EmulationFragment :
         popupMenu.show()
     }
 
-    private fun editControlsPlacement() {
-        if (binding.surfaceInputOverlay.isInEditMode) {
-            binding.doneControlConfig.visibility = View.GONE
-            binding.surfaceInputOverlay.setIsInEditMode(false)
-        } else {
-            binding.doneControlConfig.visibility = View.VISIBLE
-            binding.surfaceInputOverlay.setIsInEditMode(true)
-        }
+    private fun editControlsPlacement(edits: Boolean) {
+        val isTurned = edits && emulationViewModel.isEditingLayout
+        emulationViewModel.isEditingLayout = edits
+        binding.doneControlConfig.visibility = if (edits) View.VISIBLE else View.GONE
+        binding.surfaceInputOverlay.setIsInEditMode(edits, !isTurned)
     }
 
     private fun showToggleControlsDialog() {

@@ -75,7 +75,7 @@
     <integer name="N3DS_BUTTON_TURBO_PORTRAIT_Y">720</integer>
     <integer name="N3DS_BUTTON_COMBO_PORTRAIT_X">450</integer>
     <integer name="N3DS_BUTTON_COMBO_PORTRAIT_Y">925</integer>
-    <integer name="N3DS_BUTTON_LOWER_SCREEN_PORTRAIT_X">330</integer>
+    <integer name="N3DS_BUTTON_LOWER_SCREEN_PORTRAIT_X">340</integer>
     <integer name="N3DS_BUTTON_LOWER_SCREEN_PORTRAIT_Y">925</integer>
 
 </resources>

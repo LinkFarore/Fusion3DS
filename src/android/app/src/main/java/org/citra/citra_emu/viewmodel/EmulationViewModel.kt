@@ -9,6 +9,9 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
 class EmulationViewModel : ViewModel() {
+    /** Fusion3DS: "Edit Layout" goes on after the screen has turned */
+    var isEditingLayout = false
+
     val emulationStarted get() = _emulationStarted.asStateFlow()
     private val _emulationStarted = MutableStateFlow(false)
 
