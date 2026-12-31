@@ -196,6 +196,8 @@ signals:
     void SmallScreenMoved(const Fusion::SmallScreen::Place& place);
     /// Fusion3DS: a click on it with the right button
     void SmallScreenMenuRequested(const QPoint& global_position);
+    /// Fusion3DS: the same on a piece of a screen
+    void PiecesMenuRequested(const QPoint& global_position);
 
     /// Emitted on mouse activity. Used to signal that the mouse should be shown if it's hidden
     void MouseActivity();

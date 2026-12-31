@@ -31,7 +31,7 @@ constexpr Entry Entries_0_4[]{
      QT_TRANSLATE_NOOP("WhatsNew", "Hold C, and the whole lower screen appears large in the middle. Click what you need, let go, and it is gone. View > Show Lower Screen Large opens it until you close it. In the settings, you can choose another key or a button of your controller."),
      nullptr, Target::LowerScreenKey},
     {QT_TRANSLATE_NOOP("WhatsNew", "Cut pieces out of the lower screen"),
-     QT_TRANSLATE_NOOP("WhatsNew", "Open View > Screen Workshop while you play. Draw a box around a map or a button of the lower screen and drag it onto the big picture, as large and as see-through as you like. You can still click it. Make several pages and switch between them with a key. Every game keeps its own, and a game profile takes them along."),
+     QT_TRANSLATE_NOOP("WhatsNew", "Open View > Screen Workshop while you play. Draw a box around a map or a button of the lower screen and drag it onto the big picture, as large and as see-through as you like. You can still click it. Make several pages and press E to switch between them. Every game keeps its own, and a game profile takes them along."),
      nullptr, Target::None},
     {QT_TRANSLATE_NOOP("WhatsNew", "Three games ready for one screen"),
      QT_TRANSLATE_NOOP("WhatsNew", "Mario Kart 7, Xenoblade Chronicles 3D and A Link Between Worlds come with a screen layout that we made: the big picture, with the map and other useful parts of the lower screen on it. Fusion3DS asks once when you start the game. Later, you find it in View > Screen Layout > Made for This Game."),

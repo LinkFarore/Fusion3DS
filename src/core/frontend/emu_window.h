@@ -309,8 +309,8 @@ public:
     /// there. Only the thread that updates the layout may call this.
     void ShowLowerScreenLarge(bool shows);
 
-    /// Fusion3DS: whether the layout has changed since the last call, but not the size of the
-    /// window. A game that is paused draws no new picture by itself.
+    /// Fusion3DS: whether the layout has changed since the last call. A game that is paused
+    /// draws no new picture by itself.
     bool TakeLayoutChange() {
         return layout_changed.exchange(false);
     }

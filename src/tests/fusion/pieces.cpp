@@ -383,6 +383,12 @@ TEST_CASE("Fingers on the pieces", "[fusion]") {
     CHECK(!window.TouchPressed((small.left + small.right) / 2, (small.top + small.bottom) / 2));
 
     // The later one is on top. Pieces without taps and those of the upper screen are only seen.
+    const auto pieces =
+        show("lower=0:0:50:50 | lower=200:0:50:50 | upper=0:0:50:50 | lower=9:9:50:50 taps=off")
+            .pieces;
+    CHECK(pieces.IsSeenAt(20, 40));
+    CHECK(!pieces.IsSeenAt(400, 100));
+    CHECK(!show("lower=0:0:50:50 at=top-left opacity=0").pieces.IsSeenAt(20, 40));
     show("lower=0:0:50:50 | lower=200:0:50:50 | upper=0:0:50:50 | lower=9:9:50:50 taps=off");
     CHECK(window.TouchPressed(20, 40));
     CHECK(at() == "210 20");

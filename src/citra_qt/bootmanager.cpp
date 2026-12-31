@@ -738,6 +738,13 @@ void GRenderWindow::mousePressEvent(QMouseEvent* event) {
             emit SmallScreenMenuRequested(event->globalPosition().toPoint());
             return;
         }
+        const auto layout = GetFramebufferLayout();
+        const auto [at_x, at_y] = layout.FromWindow(static_cast<float>(x), static_cast<float>(y));
+        if (layout.pieces.IsSeenAt(at_x, at_y)) {
+            emit MouseActivity();
+            emit PiecesMenuRequested(event->globalPosition().toPoint());
+            return;
+        }
     }
     auto* motion_emu = InputCommon::GetMotionEmu();
     if (event->button() == Qt::LeftButton) {

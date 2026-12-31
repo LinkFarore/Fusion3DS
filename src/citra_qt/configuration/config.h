@@ -52,6 +52,8 @@ public:
     static bool SaveSmallScreenPlaceOfGame(const std::string& config_name);
     /// The same for what the screen workshop makes: the layout, which screen is big, the pieces
     static bool SaveScreensOfGame(const std::string& config_name);
+    /// Writes only the settings with these labels as they are now, in the file of a game.
+    static bool SaveSomeOfGame(const std::string& config_name, const QStringList& labels);
     /// The same for the five effects of Enhanced, see Fusion::Presets.
     static bool SaveEffectsOfGame(const std::string& config_name);
 

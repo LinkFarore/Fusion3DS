@@ -131,6 +131,8 @@ RendererVulkan::RendererVulkan(Core::System& system, Pica::PicaCore& pica_,
     CompileShaders();
     BuildLayouts();
     BuildPipelines();
+    // Fusion3DS: so that the first picture already has the 3D mode of the settings
+    settings.shader_update_requested = true;
     if (secondary_window) {
         PrepareSecondaryPresentWindow();
     }

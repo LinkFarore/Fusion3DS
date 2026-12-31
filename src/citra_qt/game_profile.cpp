@@ -5,10 +5,13 @@
 #include <algorithm>
 #include <array>
 #include <memory>
+#include <optional>
 #include <string_view>
 #include <QCheckBox>
 #include <QClipboard>
 #include <QCoreApplication>
+#include <QDragEnterEvent>
+#include <QDropEvent>
 #include <QFile>
 #include <QFileDialog>
 #include <QFileInfo>
@@ -17,6 +20,7 @@
 #include <QHBoxLayout>
 #include <QKeyEvent>
 #include <QLineEdit>
+#include <QMimeData>
 #include <QPushButton>
 #include <QSaveFile>
 #include <QStackedWidget>
@@ -199,6 +203,21 @@ QLabel* PlainLabel(QWidget* parent) {
     return label;
 }
 
+QLabel* TitleLabel(const std::string& title, QWidget* parent) {
+    auto* const label = PlainLabel(parent);
+    label->setText(QString::fromStdString(title).simplified());
+    QFont bold = label->font();
+    bold.setBold(true);
+    label->setFont(bold);
+    return label;
+}
+
+/// The one file that is dragged along, if there is no other
+QString DraggedFile(const QDropEvent* event) {
+    const auto urls = event->mimeData()->urls();
+    return urls.size() == 1 ? urls.front().toLocalFile() : QString{};
+}
+
 } // Anonymous namespace
 
 GameProfileDialog::GameProfileDialog(Game game_, QWidget* parent)
@@ -211,6 +230,9 @@ GameProfileDialog::GameProfileDialog(Game game_, QWidget* parent)
 
     auto* const layout = new QVBoxLayout(this);
     layout->addWidget(pages);
+    // Its texts adapt to any width, so nothing else asks for one
+    resize(fontMetrics().averageCharWidth() * 90, fontMetrics().lineSpacing() * 32);
+    setAcceptDrops(true);
 }
 
 GameProfileDialog::~GameProfileDialog() = default;
@@ -219,12 +241,7 @@ QWidget* GameProfileDialog::MakeFirstPage() {
     auto* const page = new QWidget;
     auto* const layout = new QVBoxLayout(page);
 
-    auto* const title = PlainLabel(page);
-    title->setText(QString::fromStdString(game.title).simplified());
-    QFont bold = title->font();
-    bold.setBold(true);
-    title->setFont(bold);
-    layout->addWidget(title);
+    layout->addWidget(TitleLabel(game.title, page));
 
     auto* const share = new QGroupBox(tr("Share yours"), page);
     auto* const share_layout = new QVBoxLayout(share);
@@ -307,6 +324,7 @@ QWidget* GameProfileDialog::MakeLoadPage() {
     auto* const content = new QWidget;
     around = new QVBoxLayout(content);
     about = PlainLabel(content);
+    around->addWidget(TitleLabel(game.title, content));
     around->addWidget(about);
     summary = new WrappedText(content);
     around->addWidget(summary);
@@ -501,6 +519,18 @@ void GameProfileDialog::keyPressEvent(QKeyEvent* event) {
     QDialog::keyPressEvent(event);
 }
 
+void GameProfileDialog::dragEnterEvent(QDragEnterEvent* event) {
+    if (!DraggedFile(event).isEmpty()) {
+        event->acceptProposedAction();
+    }
+}
+
+void GameProfileDialog::dropEvent(QDropEvent* event) {
+    event->acceptProposedAction();
+    pages->setCurrentIndex(0); // Where the answer is, if it cannot be used
+    LoadFile(DraggedFile(event));
+}
+
 void GMainWindow::OnGameProfileFile(const QString& profile) {
     if (emulation_running) {
         OnGameProfile({}, profile);
@@ -550,14 +580,18 @@ void GMainWindow::OnGameProfile(const QString& file, const QString& profile) {
     std::string title;
     loader->ReadTitle(title, false);
 
-    // As for its properties: this loads all settings of the game
     Settings::SetConfiguringGlobal(false);
     settings_are_open = true;
     bool is_changed = false;
     bool has_worked = true;
     bool is_back = false;
     {
-        QtConfig game_config(config_name, QtConfig::ConfigType::PerGameConfig);
+        // As for its properties: this loads all settings of the game. While it runs, they are
+        // loaded already, and the player may have changed some of them only until it ends.
+        std::optional<QtConfig> game_config;
+        if (!is_running) {
+            game_config.emplace(config_name, QtConfig::ConfigType::PerGameConfig);
+        }
         GameProfileDialog dialog({.id = id,
                                   .title = title,
                                   .has_old_settings = HasOldSettings(config_name),
@@ -570,19 +604,27 @@ void GMainWindow::OnGameProfile(const QString& file, const QString& profile) {
         if (result == QDialog::Accepted) {
             has_worked = KeepOldSettings(config_name);
             if (has_worked) {
+                QStringList keys;
                 for (const Value& value : dialog.Chosen()) {
                     value.field->set(value.text);
+                    keys << QString::fromUtf8(value.field->key.data(),
+                                              static_cast<qsizetype>(value.field->key.size()));
                 }
-                game_config.Save();
-                is_changed = true;
+                if (game_config) {
+                    game_config->Save();
+                } else {
+                    has_worked = QtConfig::SaveSomeOfGame(config_name, keys);
+                }
+                is_changed = has_worked;
             }
         } else if (result == GameProfileDialog::BringBack) {
             has_worked = is_changed = is_back = BringBackOldSettings(config_name);
         }
     }
     if (is_changed && is_running) {
-        // Also after going back, where they are in the file only
-        QtConfig game_config(config_name, QtConfig::ConfigType::PerGameConfig);
+        if (is_back) { // They are only in the file
+            QtConfig game_config(config_name, QtConfig::ConfigType::PerGameConfig);
+        }
         system.ApplySettings();
         render_window->OnFramebufferSizeChanged();
     }
@@ -593,8 +635,13 @@ void GMainWindow::OnGameProfile(const QString& file, const QString& profile) {
                         tr("The settings of this game could not be written, so nothing has "
                            "changed. Look for a full disk or a folder that cannot be written to."));
     } else if (is_changed) {
-        say(is_back ? tr("This game has its old settings again.")
-                    : tr("The settings of this game have changed. To go back, open Game Profile "
-                         "again."));
+        QString name = QString::fromStdString(title).simplified();
+        if (name.isEmpty()) {
+            name = tr("this game");
+        }
+        say(Qt::convertFromPlainText(
+            is_back ? tr("The old settings of %1 are back.").arg(name)
+                    : tr("The settings of %1 have changed. To go back, open Game Profile again.")
+                          .arg(name)));
     }
 }

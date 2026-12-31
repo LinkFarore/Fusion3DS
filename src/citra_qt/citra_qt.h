@@ -349,6 +349,7 @@ private slots:
     void OnSunShadows();
     void OnSmallScreenMoved(const Fusion::SmallScreen::Place& place);
     void OnSmallScreenMenu(const QPoint& position);
+    void OnPiecesMenu(const QPoint& position);
     void OnMenuLoadFile();
     void OnMenuSetUpSystemFiles();
     void OnMenuBringOver();

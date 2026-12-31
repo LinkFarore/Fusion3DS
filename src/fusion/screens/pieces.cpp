@@ -235,6 +235,14 @@ const Shown* ShownPieces::At(float x, float y) const {
     return nullptr;
 }
 
+bool ShownPieces::IsSeenAt(float x, float y) const {
+    return std::any_of(begin(), end(), [x, y](const Shown& piece) {
+        return piece.opacity > 0.0f && x >= static_cast<float>(piece.rect.left) &&
+               x < static_cast<float>(piece.rect.right) &&
+               y >= static_cast<float>(piece.rect.top) && y < static_cast<float>(piece.rect.bottom);
+    });
+}
+
 bool ShownPieces::Has(bool is_upper) const {
     return std::any_of(begin(), end(), [is_upper](const Shown& piece) {
         return piece.is_upper == is_upper && piece.opacity > 0.0f;

@@ -1337,6 +1337,7 @@ void GMainWindow::ConnectWidgetEvents() {
             &GMainWindow::OnSmallScreenMoved);
     connect(render_window, &GRenderWindow::SmallScreenMenuRequested, this,
             &GMainWindow::OnSmallScreenMenu);
+    connect(render_window, &GRenderWindow::PiecesMenuRequested, this, &GMainWindow::OnPiecesMenu);
     connect(this, &GMainWindow::EmulationStarting, secondary_window,
             &GRenderWindow::OnEmulationStarting);
     connect(this, &GMainWindow::EmulationStopping, secondary_window,
