@@ -26,6 +26,8 @@
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>
 #include <catch2/matchers/catch_matchers_string.hpp>
+#include <cryptopp/aes.h>
+#include <cryptopp/modes.h>
 #include <cryptopp/sha.h>
 #include <fmt/format.h>
 #include <fmt/ranges.h>
@@ -692,6 +694,104 @@ TEST_CASE("Set Up System Files: only data that the keys open is used", "[fusion]
     // The certificate of somebody else
     data.files[3] = MakeOTP(HW::ECC::GenerateKeyPair().first, 0x1234);
     CHECK_FALSE(IsUsable(data));
+}
+
+TEST_CASE("The OTP of a console opens with what the player has", "[fusion][setup]") {
+    using HW::UniqueData::LoadOTP;
+    using LoadStatus = HW::UniqueData::SecureDataLoadStatus;
+    Ours world;
+    const std::string otp_path = HW::UniqueData::GetOTPPath();
+    const std::string rom_path = HW::AES::GetBootromPath();
+
+    // A boot ROM with nothing in it but a made-up key at the right place
+    HW::AES::AESKey key;
+    HW::AES::AESIV iv;
+    std::ranges::generate(key, [n = u8{0x40}]() mutable { return n++; });
+    std::ranges::generate(iv, [n = u8{0x80}]() mutable { return n++; });
+    std::vector<u8> rom(0x10000);
+    std::ranges::copy(key, rom.begin() + 0xD6E0);
+    std::ranges::copy(iv, rom.begin() + 0xD6F0);
+    const std::vector<u8> hidden_half(rom.begin() + 0x8000, rom.end());
+
+    const std::vector<u8> open = MakeOTP(world.root_private, 0x1234);
+    std::vector<u8> encrypted = open;
+    CryptoPP::CBC_Mode<CryptoPP::AES>::Encryption{key.data(), key.size(), iv.data()}.ProcessData(
+        encrypted.data(), encrypted.data(), encrypted.size());
+
+    const auto look = [] {
+        HW::UniqueData::InvalidateSecureData();
+        const auto status = LoadOTP();
+        CHECK(LoadOTP() == status); // Also the second time
+        const bool is_there =
+            status == LoadStatus::Loaded || status == LoadStatus::CannotValidateSignature;
+        CHECK(HW::UniqueData::GetOTP().Valid() == is_there);
+        CHECK(HW::UniqueData::GetCTCert().IsValid() == is_there);
+        if (is_there) {
+            CHECK(HW::UniqueData::GetOTP().GetDeviceID() == 0x1234);
+        }
+        return status;
+    };
+    const auto set_keys = [&](const std::string& text) {
+        world.WriteKeys(text);
+        HW::AES::InitKeys(true);
+    };
+    const auto root_text = [](const HW::ECC::PublicKey& root) {
+        return ":ECC\nrootPublicXY=" + Hex(root.xy) + '\n';
+    };
+    const std::string no_otp_key = fmt::format(":AES\notpKey={0:032}\notpIV={0:032}\n", 0);
+
+    // As in a fresh Fusion3DS: no keys at all
+    set_keys(no_otp_key + root_text({}));
+    fs::remove(otp_path);
+    CHECK(look() == LoadStatus::NotFound);
+
+    // GodMode9's otp_dec.mem needs nothing
+    WriteAll(otp_path, open);
+    CHECK(look() == LoadStatus::CannotValidateSignature);
+    auto damaged = open;
+    damaged[8] ^= 1;
+    WriteAll(otp_path, damaged);
+    CHECK(look() == LoadStatus::Invalid);
+
+    // The encrypted one needs the player's boot9.bin, all of it or its hidden half
+    WriteAll(otp_path, encrypted);
+    CHECK(look() == LoadStatus::NoCryptoKeys);
+    CHECK_FALSE(HW::UniqueData::OpensOTP(rom_path));
+    for (const auto& dump : {rom, hidden_half}) {
+        WriteAll(rom_path, dump);
+        CHECK(HW::UniqueData::OpensOTP(rom_path));
+        CHECK(look() == LoadStatus::CannotValidateSignature);
+    }
+    const std::vector<u8> open_half(rom.begin(), rom.begin() + 0x8000);
+    WriteAll(rom_path, open_half);
+    CHECK_FALSE(HW::UniqueData::OpensOTP(rom_path));
+    CHECK(look() == LoadStatus::Invalid);
+    WriteAll(rom_path, std::vector<u8>(100));
+    CHECK_FALSE(HW::UniqueData::OpensOTP(rom_path));
+    CHECK(look() == LoadStatus::NoCryptoKeys);
+
+    // With the key for signatures, the certificate is checked as before
+    WriteAll(rom_path, rom);
+    set_keys(no_otp_key + root_text(world.root_public));
+    CHECK(look() == LoadStatus::Loaded);
+    set_keys(no_otp_key + root_text(HW::ECC::GenerateKeyPair().second));
+    CHECK(look() == LoadStatus::IOError);
+
+    // A keys file still works, without boot9.bin
+    fs::remove(rom_path);
+    set_keys(fmt::format(":AES\notpKey={}\notpIV={}\n", Hex(key), Hex(iv)) +
+             root_text(world.root_public));
+    CHECK(look() == LoadStatus::Loaded);
+
+    // And the setup from a console asks only for what boot9.bin does not have
+    set_keys("");
+    const auto lacks = [](const char* name) {
+        const auto missing = CheckKeys(false).missing;
+        return std::ranges::find(missing, name) != missing.end();
+    };
+    CHECK((lacks("otpKey") && lacks("otpIV") && lacks("rootPublicXY")));
+    WriteAll(rom_path, rom);
+    CHECK((!lacks("otpKey") && !lacks("otpIV") && lacks("rootPublicXY")));
 }
 
 TEST_CASE("Set Up System Files: without the keys, nothing begins", "[fusion][setup]") {

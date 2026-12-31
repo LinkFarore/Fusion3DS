@@ -2,6 +2,8 @@
 // Licensed under GPLv2 or any later version
 // Refer to the misc/licenses/gplv2.txt file included.
 
+#include <algorithm>
+#include <optional>
 #include <cryptopp/sha.h>
 #include "common/common_paths.h"
 #include "common/file_derived.h"
@@ -24,6 +26,7 @@ static LocalFriendCodeSeedB local_friend_code_seed_b;
 static bool local_friend_code_seed_b_signature_valid = false;
 static FileSys::OTP otp;
 static FileSys::Certificate ct_cert;
+static bool ct_cert_can_be_checked = false;
 static MovableSedFull movable;
 static bool movable_signature_valid = false;
 
@@ -140,7 +143,13 @@ SecureDataLoadStatus LoadLocalFriendCodeSeedB() {
                                                     : SecureDataLoadStatus::InvalidSignature;
 }
 
-/// Builds the certificate of the console. Returns false if Nintendo has not signed it.
+/// Without the key, nobody can tell whether Nintendo has signed the certificate of a console.
+static bool HasRootPublicKey() {
+    return std::ranges::any_of(HW::ECC::GetRootPublicKey().xy, [](u8 byte) { return byte != 0; });
+}
+
+/// Builds the certificate of the console. Returns false if it is known that Nintendo has not signed
+/// it.
 static bool MakeCTCert(const FileSys::OTP& otp, FileSys::Certificate& ct_cert) {
     constexpr const char* issuer_ret = "Nintendo CA - G3_NintendoCTR2prod";
     constexpr const char* issuer_dev = "Nintendo CA - G3_NintendoCTR2dev";
@@ -158,41 +167,70 @@ static bool MakeCTCert(const FileSys::OTP& otp, FileSys::Certificate& ct_cert) {
                      HW::ECC::CreateECCPrivateKey(otp.GetCTCertPrivateKey(), true),
                      HW::ECC::CreateECCSignature(otp.GetCTCertSignature()));
 
-    return ct_cert.VerifyMyself(HW::ECC::GetRootPublicKey());
+    return !HasRootPublicKey() || ct_cert.VerifyMyself(HW::ECC::GetRootPublicKey());
 }
 
 bool IsValidOTP(std::span<const u8> data) {
     HW::AES::InitKeys();
-    const auto [key, iv] = HW::AES::GetOTPKeyIV();
+    const auto keyiv = HW::AES::GetOTPKeyIV().value_or(HW::AES::OTPKeyIV{});
     FileSys::OTP console_otp;
     FileSys::Certificate certificate;
-    return console_otp.Load(data, key, iv) == Loader::ResultStatus::Success &&
-           MakeCTCert(console_otp, certificate);
+    return console_otp.Load(data, keyiv.first, keyiv.second) == Loader::ResultStatus::Success &&
+           HasRootPublicKey() && MakeCTCert(console_otp, certificate);
+}
+
+static std::optional<std::vector<u8>> ReadWhole(const std::string& path) {
+    FileUtil::IOFile file(path, "rb");
+    std::vector<u8> data(file.IsOpen() ? file.GetSize() : 0);
+    if (!file.IsOpen() || file.ReadBytes(data.data(), data.size()) != data.size()) {
+        return std::nullopt;
+    }
+    return data;
+}
+
+bool OpensOTP(const std::string& bootrom_path) {
+    const auto data = ReadWhole(GetOTPPath());
+    const auto bootrom = ReadWhole(bootrom_path);
+    const auto keyiv = bootrom ? HW::AES::FindOTPKeyIV(*bootrom) : std::nullopt;
+    FileSys::OTP console_otp;
+    return data && keyiv &&
+           console_otp.Load(*data, keyiv->first, keyiv->second) == Loader::ResultStatus::Success;
 }
 
 SecureDataLoadStatus LoadOTP() {
-    if (otp.Valid()) {
-        return SecureDataLoadStatus::Loaded;
-    }
-
-    auto is_all_zero = [](const auto& arr) {
-        return std::all_of(arr.begin(), arr.end(), [](auto x) { return x == 0; });
+    const auto loaded = [] {
+        return ct_cert_can_be_checked ? SecureDataLoadStatus::Loaded
+                                      : SecureDataLoadStatus::CannotValidateSignature;
     };
+    if (otp.Valid()) {
+        return loaded();
+    }
 
     const std::string filepath = GetOTPPath();
-
-    HW::AES::InitKeys();
-    auto otp_keyiv = HW::AES::GetOTPKeyIV();
-    if (is_all_zero(otp_keyiv.first) || is_all_zero(otp_keyiv.second)) {
-        return SecureDataLoadStatus::NoCryptoKeys;
+    if (!FileUtil::Exists(filepath)) {
+        return SecureDataLoadStatus::NotFound;
+    }
+    const auto data = ReadWhole(filepath);
+    if (!data) {
+        return SecureDataLoadStatus::IOError;
     }
 
-    auto loader_status = otp.Load(filepath, otp_keyiv.first, otp_keyiv.second);
+    HW::AES::InitKeys();
+    // Only an encrypted OTP needs a key. Its own hash says whether it was opened with the right
+    // one.
+    std::optional<HW::AES::OTPKeyIV> keyiv;
+    if (FileSys::OTP::IsEncrypted(*data)) {
+        keyiv = HW::AES::GetOTPKeyIV();
+        if (!keyiv) {
+            return SecureDataLoadStatus::NoCryptoKeys;
+        }
+    }
+    const auto loader_status =
+        keyiv ? otp.Load(*data, keyiv->first, keyiv->second) : otp.Load(*data, {}, {});
     if (loader_status != Loader::ResultStatus::Success) {
         otp.Invalidate();
         ct_cert.Invalidate();
-        return loader_status == Loader::ResultStatus::ErrorNotFound ? SecureDataLoadStatus::NotFound
-                                                                    : SecureDataLoadStatus::Invalid;
+        return SecureDataLoadStatus::Invalid;
     }
 
     if (!MakeCTCert(otp, ct_cert)) {
@@ -202,7 +240,8 @@ SecureDataLoadStatus LoadOTP() {
         return SecureDataLoadStatus::IOError;
     }
 
-    return SecureDataLoadStatus::Loaded;
+    ct_cert_can_be_checked = HasRootPublicKey();
+    return loaded();
 }
 
 SecureDataLoadStatus LoadMovable() {

@@ -432,7 +432,20 @@ So this **cannot work in this version**, and could not in 0.2.0. `docs/system-fi
 - Known limit: once the new system files are being loaded from Nintendo's servers, the old ones are gone. If
   that breaks off, the setup has to be done again.
 - Known limit: system files that Azahar has loaded with the data of a console are encrypted for that console.
-  They come over, but do not work here without its keys.
+  They come over, but do not work here without the OTP of the console, see below.
+
+### The OTP of a console
+
+Up to 0.3.0, every OTP ended in "Missing Crypto Keys" (GitHub issue 5), as Azahar opens it with a key that it
+has built in. Fusion3DS does not ship that key. Now there are two ways without it:
+
+- An OTP that is not encrypted (`otp_dec.mem` of GodMode9) is taken as it is.
+- For an encrypted one, the key comes from the player's own `sysdata/boot9.bin`, the way Lime3DS took its keys.
+  Only that one key is read from it. The settings ask for the file when it is needed.
+- Nintendo's signature on the certificate of the console cannot be checked without `rootPublicXY`. Then the
+  status is "Cannot Validate Signature", as for the other three files. The hash in the OTP is always checked.
+  The setup above still wants the signature.
+- Tested with a made-up OTP and boot ROM only. Neither files of a real console nor the HOME Menu were tried.
 
 ## The home screen
 

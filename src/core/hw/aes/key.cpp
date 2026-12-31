@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cstring>
 #include <optional>
 #include <sstream>
 #include <string_view>
@@ -427,8 +428,45 @@ const AESIV& GetNfcIv() {
     return nfc_iv;
 }
 
-std::pair<AESKey, AESIV> GetOTPKeyIV() {
-    return {otp_key, otp_iv};
+std::string GetBootromPath() {
+    return FileUtil::GetUserPath(FileUtil::UserPath::SysDataDir) + BOOTROM9;
+}
+
+std::optional<OTPKeyIV> FindOTPKeyIV(std::span<const u8> bootrom) {
+    constexpr std::size_t HalfSize = 0x8000;
+    // From the start of the half that a console hides after it has started
+    constexpr std::size_t Offset = 0x56E0;
+    if (bootrom.size() == HalfSize * 2) {
+        bootrom = bootrom.subspan(HalfSize);
+    } else if (bootrom.size() != HalfSize) {
+        LOG_ERROR(HW_AES, "The size of {} is wrong: {}", BOOTROM9, bootrom.size());
+        return std::nullopt;
+    }
+    OTPKeyIV result;
+    std::memcpy(result.first.data(), bootrom.data() + Offset, result.first.size());
+    std::memcpy(result.second.data(), bootrom.data() + Offset + result.first.size(),
+                result.second.size());
+    return result;
+}
+
+std::optional<OTPKeyIV> GetBootromOTPKeyIV() {
+    FileUtil::IOFile file(GetBootromPath(), "rb");
+    if (!file.IsOpen()) {
+        return std::nullopt;
+    }
+    std::vector<u8> bootrom(file.GetSize());
+    if (file.ReadBytes(bootrom.data(), bootrom.size()) != bootrom.size()) {
+        LOG_ERROR(HW_AES, "Could not read {}", BOOTROM9);
+        return std::nullopt;
+    }
+    return FindOTPKeyIV(bootrom);
+}
+
+std::optional<OTPKeyIV> GetOTPKeyIV() {
+    if (otp_key != AESKey{} && otp_iv != AESIV{}) {
+        return OTPKeyIV{otp_key, otp_iv};
+    }
+    return GetBootromOTPKeyIV();
 }
 
 const AESKey& GetMovableKey(bool cmac_key) {

@@ -57,6 +57,8 @@ private:
     void CheckCountryValid(u8 country);
 
     void InstallSecureData(const std::string& from_path, const std::string& to_path);
+    /// For an encrypted OTP that nothing here opens
+    void AskForBootrom();
     void RefreshSecureDataStatus();
 
     void SetupPerGameUI();

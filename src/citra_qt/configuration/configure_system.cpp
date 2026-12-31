@@ -276,11 +276,15 @@ ConfigureSystem::ConfigureSystem(Core::System& system_, QWidget* parent)
     connect(ui->button_otp, &QPushButton::clicked, this, [this] {
         ui->button_otp->setEnabled(false);
         const QString file_path_qtstr =
-            QFileDialog::getOpenFileName(this, tr("Select encrypted OTP file"), QString(),
-                                         tr("Binary file") + QStringLiteral(" (*.bin);;") +
+            QFileDialog::getOpenFileName(this, tr("Select the OTP of your console"), QString(),
+                                         tr("OTP") + QStringLiteral(" (*.bin *.mem);;") +
                                              tr("All Files") + QStringLiteral(" (*.*)"));
         ui->button_otp->setEnabled(true);
         InstallSecureData(file_path_qtstr.toStdString(), HW::UniqueData::GetOTPPath());
+        if (!file_path_qtstr.isEmpty() &&
+            HW::UniqueData::LoadOTP() == HW::UniqueData::SecureDataLoadStatus::NoCryptoKeys) {
+            AskForBootrom();
+        }
     });
     connect(ui->button_movable, &QPushButton::clicked, this, [this] {
         ui->button_movable->setEnabled(false);
@@ -677,6 +681,34 @@ void ConfigureSystem::InstallSecureData(const std::string& from_path, const std:
     RefreshSecureDataStatus();
 }
 
+void ConfigureSystem::AskForBootrom() {
+    const int answer = Popups::Ask(
+        this, Popups::Kind::Information, tr("One more file is needed"),
+        tr("This OTP is encrypted. To open it, Fusion3DS needs the file boot9.bin from your own "
+           "console. It does not come with Fusion3DS.<br><br>GodMode9 shows it on the drive "
+           "\"M: MEMORY VIRTUAL\", next to the OTP. The file otp_dec.mem there is the same OTP "
+           "without encryption: if you choose that one as OTP, you don't need boot9.bin."),
+        {tr("Choose boot9.bin"), tr("Not now")}, 0, 1);
+    if (answer != 0) {
+        return;
+    }
+    const std::string path =
+        QFileDialog::getOpenFileName(this, tr("Select boot9.bin"), QString(),
+                                     QStringLiteral("boot9.bin (*.bin);;") + tr("All Files") +
+                                         QStringLiteral(" (*.*)"))
+            .toStdString();
+    if (path.empty()) {
+        return;
+    }
+    if (!HW::UniqueData::OpensOTP(path)) {
+        Popups::Warning(this, tr("This file does not fit"),
+                        tr("The OTP cannot be opened with this file. Copy boot9.bin and the OTP "
+                           "from your console again, and choose both once more."));
+        return;
+    }
+    InstallSecureData(path, HW::AES::GetBootromPath());
+}
+
 void ConfigureSystem::RefreshSecureDataStatus() {
     auto status_to_str = [](HW::UniqueData::SecureDataLoadStatus status) {
         switch (status) {
@@ -695,7 +727,7 @@ void ConfigureSystem::RefreshSecureDataStatus() {
         case HW::UniqueData::SecureDataLoadStatus::IOError:
             return tr("Status: IO Error");
         case HW::UniqueData::SecureDataLoadStatus::NoCryptoKeys:
-            return tr("Status: Missing Crypto Keys");
+            return tr("Status: Needs boot9.bin from your console");
         default:
             return QString();
         }

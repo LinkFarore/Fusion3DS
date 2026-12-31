@@ -7,6 +7,10 @@
 #include <array>
 #include <cstddef>
 #include <istream>
+#include <optional>
+#include <span>
+#include <string>
+#include <utility>
 #include <vector>
 #include "common/common_types.h"
 
@@ -102,7 +106,19 @@ void SelectDlpNfcKeyYIndex(u8 index);
 bool NfcSecretsAvailable();
 const NfcSecret& GetNfcSecret(NfcSecretId secret_id);
 const AESIV& GetNfcIv();
-std::pair<AESKey, AESIV> GetOTPKeyIV();
+using OTPKeyIV = std::pair<AESKey, AESIV>;
+
+/// Where the player can put the boot9.bin of their own console. Fusion3DS comes with none.
+std::string GetBootromPath();
+
+/// What opens an encrypted OTP, from a dump of the boot ROM: all of it or its hidden second half
+std::optional<OTPKeyIV> FindOTPKeyIV(std::span<const u8> bootrom);
+
+/// The same, from the file of the player. Nothing if there is none, or not a usable one.
+std::optional<OTPKeyIV> GetBootromOTPKeyIV();
+
+/// From the keys that were loaded, or else from the player's boot9.bin
+std::optional<OTPKeyIV> GetOTPKeyIV();
 
 const AESKey& GetMovableKey(bool cmac_key);
 
