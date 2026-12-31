@@ -8,9 +8,9 @@
 [![License: GPLv3 or later](https://img.shields.io/badge/license-GPLv3%2B-2bbcf7?labelColor=2b3350)](LICENSE.txt)
 [![Website: fusion3ds.app](https://img.shields.io/badge/website-fusion3ds.app-2bbcf7?labelColor=2b3350)](https://fusion3ds.app/)
 
-Fusion3DS is a Nintendo 3DS emulator that recompiles games ahead of time. It turns the code of a game
-you dumped into a native library for your computer, runs that wherever it can, and leaves the rest to
-an interpreter. A game does not need a recompilation project of its own.
+Fusion3DS is a hybrid: it turns a 3DS game's own code into native code for your device and emulates the
+rest of the console. You only need a game that you dumped yourself. It does not need a recompilation
+project of its own.
 
 It is based on [Azahar](https://github.com/azahar-emu/azahar) and carries on its work on the rest of
 the console. It is a separate project: please do not report its problems to Azahar.

@@ -1,8 +1,9 @@
 Fusion3DS
 =========
 
-A Nintendo 3DS emulator that can recompile your games into native code for your PC. It is based on
-Azahar, but it is a separate project: please do not report its problems to Azahar.
+Fusion3DS is a hybrid: it turns a 3DS game's own code into native code for your device and emulates
+the rest of the console. It is based on Azahar, but it is a separate project: please do not report
+its problems to Azahar.
 
 This is a test release. Expect problems, and keep copies of saves you care about.
 
