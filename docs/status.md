@@ -113,6 +113,8 @@ it is probably chance that depends on the time. Minecraft makes a random world.
 
 - A game is recompiled from its page or its menu in the application list, with its installed update
   if it has one. The status bar tells what runs the game.
+- Compressed games (`.zcci`, `.zcxi`) are recompiled as they are. Kirby: Triple Deluxe is 8.8 % smaller as a `.zcci`,
+  shows the same 3,000 pictures at the same speed, and gives the same library except for the time in it.
 - On processors with fast and slow cores, Windows keeps a program whose window is not in front on the slow ones.
   Recompiling then took about three times as long (i5-12600K, Windows 10). So the recompiler tells Windows not to do
   that to it and its compilers, and Fusion3DS does the same for itself while a game runs, which may be on a second
