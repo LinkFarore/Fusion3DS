@@ -32,8 +32,8 @@ using Import::ToText;
 constexpr std::string_view USER_FOLDER = "user";
 constexpr std::string_view NOTE_FILE = "README.txt";
 
-/// Longer names make the paths of saves too long for some programs
-constexpr std::size_t MOST_LETTERS = 80;
+/// Longer names make the paths of saves too long for Windows, see IsTooLong()
+constexpr std::size_t MOST_LETTERS = 50;
 
 std::string NoteText(const std::string& name) {
     return fmt::format(
@@ -485,6 +485,9 @@ Hindrance FindHindrance(const Request& request) {
     const Import::Folders program{Import::Root(request.program).parent_path(), {}, {}, {}};
     if (Import::IsInside(folder, ours) || Import::IsInside(folder, program)) {
         return Hindrance::InsideOurs;
+    }
+    if (IsTooLong(request.folder)) {
+        return Hindrance::TooLong;
     }
     if (!IsThereAlready(request)) {
         std::error_code error;

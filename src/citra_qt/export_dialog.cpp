@@ -206,6 +206,10 @@ void ExportDialog::UpdateNote() {
     case Hindrance::InsideOurs:
         note->setText(tr("This is in the folder of Fusion3DS itself. Choose another place."));
         break;
+    case Hindrance::TooLong:
+        note->setText(tr("The path of this folder is too long for Windows. Choose a place with a "
+                         "shorter one."));
+        break;
     case Hindrance::NoGame:
         note->setText(tr("The file of the game is not there anymore."));
         break;

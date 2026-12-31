@@ -240,6 +240,7 @@ new Azahar release can be merged by going through this list.
 | `src/citra_qt/main.ui`, `src/citra_qt/citra_qt.cpp`, `src/android/app/src/main`: `fragments/SystemFilesFragment.kt`, `res/layout/fragment_system_files.xml` | "Mii Faces": use those of an own console, or ours | |
 | `src/core/file_sys/ivfc_archive.cpp` | Reading behind the end of a file gives nothing | Bug: the size that is left went below 0 |
 | `src/core/file_sys/patch.cpp`, `src/tests/core/file_sys/patch.cpp` (new) | A patch that was cut off is an error, and one in BPS that makes the code longer keeps the empty memory behind it | Bug: both read what lay behind the end of a buffer, and the game got that as its own memory |
+| `src/core/loader/ncch.cpp` | The log says that the update of a game is used | It could not be seen |
 | `src/core/core.cpp` | `ARM_Recomp` gets the JIT's exclusive monitor | The JIT takes over from it where too much has no recompiled code |
 | `src/common/settings.{h,cpp}` (`GetSlowSettings`), `src/video_core/renderer_vulkan/vk_instance.cpp`, `src/video_core/rasterizer_cache/rasterizer_cache.h` | The log names the settings that cost speed, the resolution in use, and always the Vulkan driver | Reports about slow games came without them |
 | `src/android`: `fusion/LogFiles.kt` (new), `HomeSettingsFragment.kt`, `res/values/strings.xml` | Options > Save Log writes all logs into one ZIP file | A file from the share sheet cannot go into a report in the browser |

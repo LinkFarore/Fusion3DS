@@ -1405,8 +1405,10 @@ That makes a folder that starts only this game (`src/fusion/standalone`).
 - The program is copied last, so a folder that is not complete does not start. If a new export stops or fails,
   its folder is removed.
 - Nothing is written into a folder that holds other things.
-- Tried with A Link Between Worlds on Linux (built with `ENABLE_FUSION_EXPORT`), and the icon with Wine. Not on
-  Windows yet.
+- Tried on Windows 10 with A Link Between Worlds (OpenGL, sound, save, moved folder, second export, stopped
+  export) and Xenoblade Chronicles 3D with its update, 2026-12-31. A controller only on Linux.
+- Windows allows 260 letters for a path. With 119 in that of the folder, the game does not find its save, and
+  with 189 it crashes. So the export and the exported game refuse more than 110 (`IsTooLong`).
 - Known limit: an exported game runs only on the kind of system that it was exported on.
 
 ## Updates

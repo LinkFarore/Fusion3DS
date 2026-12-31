@@ -38,6 +38,7 @@ enum class Hindrance {
     None,
     NotEmpty,   ///< The folder holds something else
     InsideOurs, ///< The folder is in that of this program or of its saves
+    TooLong,    ///< See IsTooLong()
     NoGame,     ///< Its file is not there
     NoCode,     ///< There is no recompiled code
     IsRunning,  ///< The game that was exported before

@@ -364,6 +364,12 @@ TEST_CASE("A folder with other things is never exported to", "[fusion][standalon
         request.folder = world.root / "app/user/new/Zelda";
         check(Hindrance::InsideOurs);
     }
+#ifdef _WIN32
+    SECTION("a path without room for saves") {
+        request.folder = world.root / std::string(110, 'x');
+        check(Hindrance::TooLong);
+    }
+#endif
     SECTION("without the game") {
         request.game = world.root / "games/gone.cci";
         check(Hindrance::NoGame);
@@ -390,7 +396,7 @@ TEST_CASE("The name of a game becomes that of a file", "[fusion][standalone]") {
     for (int i = 0; i < 100; ++i) {
         long_name += "é";
     }
-    CHECK(FileName(long_name) == long_name.substr(0, 160));
+    CHECK(FileName(long_name) == long_name.substr(0, 100));
 }
 
 TEST_CASE("The picture of a game becomes the icon of a program", "[fusion][standalone]") {

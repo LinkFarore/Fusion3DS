@@ -2231,6 +2231,14 @@ void GMainWindow::StartOnlyGame() {
     if (!FileUtil::Exists(UISettings::values.screenshot_path.GetValue())) {
         UISettings::values.screenshot_path = ""; // The whole folder was moved
     }
+    if (Fusion::Standalone::IsTooLong(OurFolder())) {
+        Popups::Warning(this, QString::fromStdString(only_game->name),
+                        tr("The path of this folder is too long for Windows, and the game could "
+                           "not save. Move the folder to a place with a shorter path, then start "
+                           "the game again."));
+        close();
+        return;
+    }
     const auto place = Fusion::Standalone::FileOf(OurFolder(), *only_game);
     QString file = QString::fromStdU16String(place.u16string());
     if (file.isEmpty() || !IsGame(file, only_game->title_id)) {
@@ -3811,6 +3819,19 @@ void GMainWindow::ShowFullscreen() {
         WindowCornerManager::instance().blockRoundedCorners(this, true);
 #endif
         showFullScreen();
+#ifdef _WIN32
+        if (only_game) {
+            // If a window with OpenGL has exactly the size of the screen, Windows shows only that
+            // window, and the pause menu on top of it cannot be seen
+            const HWND window = reinterpret_cast<HWND>(winId());
+            RECT place;
+            if (GetWindowRect(window, &place)) {
+                SetWindowPos(window, nullptr, 0, 0, place.right - place.left,
+                             place.bottom - place.top + 1,
+                             SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE);
+            }
+        }
+#endif
     } else {
         UISettings::values.renderwindow_geometry = render_window->saveGeometry();
 #ifdef NEEDS_ROUND_CORNERS_FIX

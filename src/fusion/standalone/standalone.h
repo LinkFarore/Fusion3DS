@@ -38,4 +38,9 @@ std::filesystem::path FileOf(const std::filesystem::path& folder, const Game& ga
 /// The place as it is written down in Game::file
 std::string PlaceOf(const std::filesystem::path& folder, const std::filesystem::path& file);
 
+/// Whether the path of the folder leaves no room for those of its saves. Windows allows 260 letters
+/// for all of it, and a save alone can need 140 of them. Without this, a game would start as if it
+/// had never been played.
+bool IsTooLong(const std::filesystem::path& folder);
+
 } // namespace Fusion::Standalone

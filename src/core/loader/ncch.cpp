@@ -346,6 +346,7 @@ ResultStatus AppLoader_NCCH::Load(std::shared_ptr<Kernel::Process>& process) {
 
     if (OpenUpdateNCCH() == ResultStatus::Success) {
         overlay_ncch = &update_ncch;
+        LOG_INFO(Loader, "The update of the game is used");
     }
 
     if (auto room_member = Network::GetRoomMember().lock()) {

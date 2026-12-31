@@ -107,4 +107,14 @@ std::string PlaceOf(const fs::path& folder, const fs::path& file) {
     return ToUTF8(inside);
 }
 
+bool IsTooLong([[maybe_unused]] const fs::path& folder) {
+#ifdef _WIN32
+    // Tried on Windows 10: A Link Between Worlds has its save with 116 letters, not with 119
+    static constexpr std::size_t MOST_LETTERS = 110;
+    return folder.native().size() > MOST_LETTERS;
+#else
+    return false;
+#endif
+}
+
 } // namespace Fusion::Standalone
