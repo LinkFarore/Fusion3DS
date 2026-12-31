@@ -201,6 +201,11 @@ TEST_CASE("Save states that cannot be used do no harm", "[core]") {
     refused({good.begin(), good.begin() + HeaderSize + 8}, damaged);
     refused({good.begin(), good.begin() + good.size() / 2}, damaged);
     refused({good.begin(), good.end() - 1}, damaged);
+    const auto unpack = [](const std::vector<u8>& data) {
+        return Zstd::DecompressDataZSTD({data.data() + HeaderSize, data.size() - HeaderSize});
+    };
+    const auto state = unpack(good);
+    REQUIRE(state.size() > 1000);
     // A changed bit somewhere in the packed data. Without its checksum most of these still unpack.
     for (std::size_t i = 0; i < 20; ++i) {
         const std::size_t start = HeaderSize + 12;
@@ -208,7 +213,10 @@ TEST_CASE("Save states that cannot be used do no harm", "[core]") {
         INFO("a bit of byte " << place);
         auto changed = good;
         changed[place] ^= 1 << (i % 8);
-        refused(changed, damaged);
+        // About one in 2,000 bits says nothing, so the content is still the same
+        if (unpack(changed) != state) {
+            refused(changed, damaged);
+        }
     }
     // A packed block that claims to hold 2^40 bytes
     std::vector<u8> huge{good.begin(), good.begin() + HeaderSize};
@@ -231,9 +239,6 @@ TEST_CASE("Save states that cannot be used do no harm", "[core]") {
 
     // The file is whole, but what is in it is not. The old game is gone by then, so it starts
     // again.
-    const auto state =
-        Zstd::DecompressDataZSTD({good.data() + HeaderSize, good.size() - HeaderSize});
-    REQUIRE(state.size() > 1000);
     for (const std::size_t part : {20, 90, 200, 1000, 40'000, 400'000}) {
         INFO("the first " << part << " parts of a million");
         const auto rest =

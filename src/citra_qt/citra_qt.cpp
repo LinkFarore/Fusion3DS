@@ -1021,7 +1021,9 @@ void GMainWindow::InitializeHotkeys() {
         }
         if (emulation_running) {
             if (secondary_window->isActiveWindow()) {
-                secondary_window->showNormal();
+                if (secondary_window->isFullScreen()) {
+                    ToggleSecondaryFullscreen();
+                }
             } else {
                 ui->action_Fullscreen->setChecked(false);
                 ToggleFullscreen();
@@ -3821,19 +3823,61 @@ void GMainWindow::ToggleFullscreen() {
     }
 }
 
-/// If a window with OpenGL has exactly the size of the screen, Windows shows only that window, and
-/// a menu on top of it cannot be seen. So it becomes one pixel higher.
-static void KeepMenusVisible([[maybe_unused]] QWidget* full_screen,
-                             [[maybe_unused]] bool always = false) {
 #ifdef _WIN32
-    if (!always && Settings::values.graphics_api.GetValue() != Settings::GraphicsAPI::OpenGL) {
-        return;
+/// While it lives, Qt does not hear of a new size of the window.
+class SizeChangeHidden : public QAbstractNativeEventFilter {
+public:
+    explicit SizeChangeHidden(HWND window_) : window{window_} {
+        qApp->installNativeEventFilter(this);
     }
-    const HWND window = reinterpret_cast<HWND>(full_screen->winId());
+    ~SizeChangeHidden() override {
+        qApp->removeNativeEventFilter(this);
+    }
+    bool nativeEventFilter(const QByteArray&, void* message, qintptr* result) override {
+        const MSG* msg = static_cast<const MSG*>(message);
+        if (msg->hwnd != window || msg->message != WM_SIZE) {
+            return false;
+        }
+        *result = 0;
+        return true;
+    }
+
+private:
+    HWND window;
+};
+
+static void ChangeHeight(HWND window, int by) {
     RECT place;
     if (GetWindowRect(window, &place)) {
-        SetWindowPos(window, nullptr, 0, 0, place.right - place.left, place.bottom - place.top + 1,
+        SetWindowPos(window, nullptr, 0, 0, place.right - place.left, place.bottom - place.top + by,
                      SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE);
+    }
+}
+#endif
+
+/// Shows a window in full screen. If one with OpenGL has exactly the size of the screen, Windows
+/// shows only that window, and a menu on top of it cannot be seen. So it becomes one pixel higher.
+static void StartFullscreen(QWidget* window, [[maybe_unused]] bool also_vulkan = false) {
+    window->showFullScreen();
+#ifdef _WIN32
+    if (also_vulkan || Settings::values.graphics_api.GetValue() == Settings::GraphicsAPI::OpenGL) {
+        // Qt would take a window that is higher than the screen for a normal one
+        const HWND handle = reinterpret_cast<HWND>(window->winId());
+        const SizeChangeHidden hidden{handle};
+        ChangeHeight(handle, 1);
+        window->setProperty("is_higher", true);
+    }
+#endif
+}
+
+/// To be called before the window leaves full screen. Qt hears of the size of the screen here, in
+/// case it has seen the other one after all. Without that, the window would come back without a
+/// title bar.
+static void EndFullscreen([[maybe_unused]] QWidget* window) {
+#ifdef _WIN32
+    if (window->property("is_higher").toBool()) {
+        window->setProperty("is_higher", false);
+        ChangeHeight(reinterpret_cast<HWND>(window->winId()), -1);
     }
 #endif
 }
@@ -3846,6 +3890,7 @@ void GMainWindow::ToggleSecondaryFullscreen() {
 #ifdef NEEDS_ROUND_CORNERS_FIX
         WindowCornerManager::instance().blockRoundedCorners(secondary_window, false);
 #endif
+        EndFullscreen(secondary_window);
         secondary_window->restoreGeometry(UISettings::values.secondarywindow_geometry);
         secondary_window->showNormal();
     } else {
@@ -3854,8 +3899,7 @@ void GMainWindow::ToggleSecondaryFullscreen() {
 #endif
         UISettings::values.secondarywindow_geometry = secondary_window->saveGeometry();
         LOG_INFO(Frontend, "Attempting to fullscreen secondary window");
-        secondary_window->showFullScreen();
-        KeepMenusVisible(secondary_window);
+        StartFullscreen(secondary_window);
     }
 }
 
@@ -3867,15 +3911,13 @@ void GMainWindow::ShowFullscreen() {
 #ifdef NEEDS_ROUND_CORNERS_FIX
         WindowCornerManager::instance().blockRoundedCorners(this, true);
 #endif
-        showFullScreen();
-        KeepMenusVisible(this, only_game.has_value());
+        StartFullscreen(this, only_game.has_value());
     } else {
         UISettings::values.renderwindow_geometry = render_window->saveGeometry();
 #ifdef NEEDS_ROUND_CORNERS_FIX
         WindowCornerManager::instance().blockRoundedCorners(render_window, true);
 #endif
-        render_window->showFullScreen();
-        KeepMenusVisible(render_window);
+        StartFullscreen(render_window);
     }
 }
 
@@ -3886,12 +3928,14 @@ void GMainWindow::HideFullscreen() {
 #ifdef NEEDS_ROUND_CORNERS_FIX
         WindowCornerManager::instance().blockRoundedCorners(this, false);
 #endif
+        EndFullscreen(this);
         showNormal();
         restoreGeometry(UISettings::values.geometry);
     } else {
 #ifdef NEEDS_ROUND_CORNERS_FIX
         WindowCornerManager::instance().blockRoundedCorners(render_window, false);
 #endif
+        EndFullscreen(render_window);
         render_window->showNormal();
         render_window->restoreGeometry(UISettings::values.renderwindow_geometry);
     }
