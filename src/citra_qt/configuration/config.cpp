@@ -827,6 +827,7 @@ void QtConfig::ReadRendererValues() {
     ReadGlobalSetting(Settings::values.ambient_occlusion);
     ReadGlobalSetting(Settings::values.rim_light);
     ReadGlobalSetting(Settings::values.sun_shadows);
+    ReadGlobalSetting(Settings::values.lighter_effects);
     ReadGlobalSetting(Settings::values.sun_direction);
     ReadGlobalSetting(Settings::values.sun_height);
     ReadGlobalSetting(Settings::values.sun_darkness);
@@ -1448,6 +1449,7 @@ void QtConfig::SaveRendererValues() {
     WriteGlobalSetting(Settings::values.widescreen);
     WriteGlobalSetting(Settings::values.ambient_occlusion);
     WriteGlobalSetting(Settings::values.rim_light);
+    WriteGlobalSetting(Settings::values.lighter_effects);
     WriteSun();
     WriteGlobalSetting(Settings::values.screen_look);
 
@@ -1727,6 +1729,7 @@ bool QtConfig::SaveEffectsOfGame(const std::string& config_name) {
     config.WriteGlobalSetting(Settings::values.ambient_occlusion);
     config.WriteGlobalSetting(Settings::values.rim_light);
     config.WriteGlobalSetting(Settings::values.sun_shadows);
+    config.WriteGlobalSetting(Settings::values.lighter_effects);
     config.qt_config->endGroup();
     config.qt_config->sync();
     return config.qt_config->status() == QSettings::NoError;

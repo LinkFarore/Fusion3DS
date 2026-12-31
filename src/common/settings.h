@@ -725,6 +725,13 @@ struct Values {
                                                 Keys::rim_light};
     SwitchableSetting<SunShadows, true> sun_shadows{SunShadows::Off, SunShadows::Off,
                                                     SunShadows::Strong, Keys::sun_shadows};
+    /// Ambient occlusion, rim light and sun shadows look at fewer places for each pixel. On
+    /// phones this is the default.
+#ifdef ANDROID
+    SwitchableSetting<bool> lighter_effects{true, Keys::lighter_effects};
+#else
+    SwitchableSetting<bool> lighter_effects{false, Keys::lighter_effects};
+#endif
     /// Fusion3DS: where the sun stands and how dark its shadows are. See struct Sun below.
     SwitchableSetting<s32, true> sun_direction{0, 0, 360, Keys::sun_direction};
     SwitchableSetting<s32, true> sun_height{0, -40, 30, Keys::sun_height};

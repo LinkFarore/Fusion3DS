@@ -33,6 +33,19 @@ layout(location = 4) uniform vec4 fog;
 layout(location = 5) uniform vec4 exact;
 #endif
 
+// With LIGHTER, for graphics chips that are not fast, half as many places are looked at.
+#ifdef LIGHTER
+const float ALL_SAMPLES = 15360.0;
+const float LEAST_SAMPLES = 12.0;
+const float MOST_SAMPLES = 32.0;
+const int PAIRS = 6;
+#else
+const float ALL_SAMPLES = 30720.0;
+const float LEAST_SAMPLES = 24.0;
+const float MOST_SAMPLES = 64.0;
+const int PAIRS = 12;
+#endif
+
 // Which way is up in the picture, that stands on its side.
 const float UP = 1.0;
 
@@ -111,7 +124,6 @@ float Rim(vec3 place, vec2 pixel, float reach) {
     if (facing == 0.0) {
         return 0.0;
     }
-    const int PAIRS = 12;
     const float WIDTH = 0.012;
     vec2 size = WIDTH * vec2(1.0, lens.w / lens.z) * tex_scale;
     float sum = 0.0;
@@ -162,7 +174,7 @@ void main() {
 
     // Each pixel looks in other directions. Where pixels are large that would show as dots, so
     // more of them are looked at there.
-    int samples = depth.w == 0.0 ? 0 : int(clamp(30720.0 / size, 24.0, 64.0));
+    int samples = depth.w == 0.0 ? 0 : int(clamp(ALL_SAMPLES / size, LEAST_SAMPLES, MOST_SAMPLES));
     vec2 low = tex_offset;
     vec2 high = tex_offset + tex_scale;
     float turn = fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(0.06711056, 0.00583715))));

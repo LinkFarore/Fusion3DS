@@ -159,6 +159,7 @@ enum class BooleanSetting(
     ),
     SMOOTH_MOTION(SettingKeys.smooth_motion(), CitraSettings.SECTION_RENDERER, false),
     SMOOTH_MODELS(SettingKeys.smooth_models(), CitraSettings.SECTION_RENDERER, false),
+    LIGHTER_EFFECTS(SettingKeys.lighter_effects(), CitraSettings.SECTION_RENDERER, true),
     CHECK_FOR_UPDATES(SettingKeys.check_for_update_on_start(), CitraSettings.SECTION_MISC, true);
 
     override fun valueFromString(string: String): Boolean? = when (string.trim().lowercase()) {

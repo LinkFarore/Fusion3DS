@@ -1158,6 +1158,16 @@ class SettingsFragmentPresenter(
             add(
                 SwitchSetting(
                     editingSettings,
+                    BooleanSetting.LIGHTER_EFFECTS,
+                    R.string.lighter_effects,
+                    R.string.lighter_effects_description,
+                    BooleanSetting.LIGHTER_EFFECTS.key,
+                    BooleanSetting.LIGHTER_EFFECTS.defaultValue
+                )
+            )
+            add(
+                SwitchSetting(
+                    editingSettings,
                     BooleanSetting.SMOOTH_MODELS,
                     R.string.smooth_models,
                     R.string.smooth_models_description,

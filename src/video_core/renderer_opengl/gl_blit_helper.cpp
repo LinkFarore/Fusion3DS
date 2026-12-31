@@ -66,6 +66,19 @@ OGLProgram CreateProgram(std::string_view frag, std::string_view debug_name) {
     return program;
 }
 
+/// The one of two programs that the setting "Lighter Effects" asks for. It is made with its first
+/// use.
+OGLProgram& Chosen(std::array<OGLProgram, 2>& programs, std::string_view frag,
+                   std::string_view debug_name) {
+    const bool is_lighter = Settings::values.lighter_effects.GetValue();
+    OGLProgram& program = programs[is_lighter ? 1 : 0];
+    if (program.handle == 0) {
+        program = is_lighter ? CreateProgram("#define LIGHTER\n" + std::string{frag}, debug_name)
+                             : CreateProgram(frag, debug_name);
+    }
+    return program;
+}
+
 } // Anonymous namespace
 
 BlitHelper::BlitHelper(const Driver& driver_)
@@ -78,9 +91,6 @@ BlitHelper::BlitHelper(const Driver& driver_)
       gradient_x_program{CreateProgram(HostShaders::X_GRADIENT_FRAG, "X_GRADIENT_FRAG")},
       gradient_y_program{CreateProgram(HostShaders::Y_GRADIENT_FRAG, "Y_GRADIENT_FRAG")},
       refine_program{CreateProgram(HostShaders::REFINE_FRAG, "REFINE_FRAG")},
-      occlusion_program{
-          CreateProgram(HostShaders::AMBIENT_OCCLUSION_FRAG, "AMBIENT_OCCLUSION_FRAG")},
-      shadows_program{CreateProgram(HostShaders::SUN_SHADOWS_FRAG, "SUN_SHADOWS_FRAG")},
       d24s8_to_rgba8{CreateProgram(HostShaders::D24S8_TO_RGBA8_FRAG, "D24S8_TO_RGBA8_FRAG")},
       d24s8_to_rgba8_ms{
           CreateProgram(HostShaders::D24S8_TO_RGBA8_MS_FRAG, "D24S8_TO_RGBA8_MS_FRAG")},
@@ -100,6 +110,18 @@ BlitHelper::BlitHelper(const Driver& driver_)
         temp_tex.Create();
         use_texture_view = false;
     }
+    // Not in the middle of a game
+    Occlusion();
+    Shadows();
+}
+
+OGLProgram& BlitHelper::Occlusion() {
+    return Chosen(occlusion_programs, HostShaders::AMBIENT_OCCLUSION_FRAG,
+                  "AMBIENT_OCCLUSION_FRAG");
+}
+
+OGLProgram& BlitHelper::Shadows() {
+    return Chosen(shadows_programs, HostShaders::SUN_SHADOWS_FRAG, "SUN_SHADOWS_FRAG");
 }
 
 BlitHelper::~BlitHelper() = default;
@@ -387,6 +409,7 @@ void BlitHelper::DrawOcclusion(Surface& color, Surface& depth, Common::Rectangle
     state.blend.dst_rgb_func = GL_ZERO; // Only the alpha stays
     state.blend.src_a_func = GL_ZERO;
     state.blend.dst_a_func = GL_ONE;
+    OGLProgram& occlusion_program = Occlusion();
     glProgramUniform4fv(occlusion_program.handle, 2, 1, view.depth.data());
     glProgramUniform4fv(occlusion_program.handle, 3, 1, view.lens.data());
     glProgramUniform4fv(occlusion_program.handle, 4, 1, view.fog.data());
@@ -420,6 +443,7 @@ void BlitHelper::DrawShadows(Surface& color, Surface& depth, Surface& map,
     state.blend.dst_rgb_func = GL_SRC_COLOR;
     state.blend.src_a_func = GL_ZERO;
     state.blend.dst_a_func = GL_ONE;
+    OGLProgram& shadows_program = Shadows();
     glProgramUniform4fv(shadows_program.handle, 2, 1, view.depth.data());
     glProgramUniform4fv(shadows_program.handle, 3, 1, view.lens.data());
     glProgramUniform4fv(shadows_program.handle, 4, 1, view.fog.data());

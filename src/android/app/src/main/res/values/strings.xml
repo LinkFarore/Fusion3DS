@@ -1273,6 +1273,8 @@
     <string name="sun_height_description">Raises or lowers the sun, in degrees. A low sun throws long shadows.</string>
     <string name="sun_darkness">Sun: Darkness</string>
     <string name="sun_darkness_description">How dark the shadows are. 100% is what Normal or Strong gives.</string>
+    <string name="lighter_effects">Lighter Effects</string>
+    <string name="lighter_effects_description">Ambient Occlusion, Rim Light and Sun Shadows take less work for the graphics chip, and look a little coarser. Turn this off on a fast device.</string>
     <string name="smooth_models">Smooth Models</string>
     <string name="smooth_models_description">Rounds the outlines of models that are near. Uses more of the processor.</string>
     <string name="screen_look">Screen look</string>

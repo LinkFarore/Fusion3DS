@@ -74,5 +74,6 @@ private:
     ConfigurationShared::CheckState disable_right_eye_render;
     ConfigurationShared::CheckState smooth_motion;
     ConfigurationShared::CheckState smooth_models;
+    ConfigurationShared::CheckState lighter_effects;
     QColor bg_color;
 };

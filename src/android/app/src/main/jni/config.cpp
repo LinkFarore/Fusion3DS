@@ -255,6 +255,7 @@ void Config::ReadValues() {
     ReadSetting("Renderer", Settings::values.sun_direction);
     ReadSetting("Renderer", Settings::values.sun_height);
     ReadSetting("Renderer", Settings::values.sun_darkness);
+    ReadSetting("Renderer", Settings::values.lighter_effects);
     ReadSetting("Renderer", Settings::values.screen_look);
     ReadSetting("Renderer", Settings::values.swap_eyes_3d);
     ReadSetting("Renderer", Settings::values.render_3d_which_display);

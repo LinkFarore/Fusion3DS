@@ -72,6 +72,17 @@
       }
     },
     {
+      "id": "lighter_effects",
+      "title": "Shadows and light for smaller devices",
+      "computer": {
+        "text": "Lighter Effects is a new switch for laptops and small computers, in the settings under Graphics > Enhancements. Ambient Occlusion, Rim Light and Sun Shadows take less work and look nearly the same. If a game runs slowly with Enhanced, Fusion3DS offers it to you."
+      },
+      "android": {
+        "open": "graphics",
+        "text": "Ambient Occlusion, Rim Light and Sun Shadows now take less work and look nearly the same. If your device is fast, you can switch Lighter Effects off in the settings, under Graphics."
+      }
+    },
+    {
       "id": "compressed_games",
       "title": "Recompile compressed games directly",
       "computer": {

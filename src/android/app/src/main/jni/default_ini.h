@@ -305,6 +305,10 @@ static const char* android_config_default_file_content = (BOOST_HANA_STRING(R"(
 # 50 - 150: 100 (default)
 )") DECLARE_KEY(sun_darkness) BOOST_HANA_STRING(R"(
 
+# Fusion3DS: Ambient Occlusion, Rim Light and Sun Shadows take less work and look a little coarser
+# 0: Off, 1 (default): On
+)") DECLARE_KEY(lighter_effects) BOOST_HANA_STRING(R"(
+
 # Fusion3DS: the look of the screen, for example an LCD grid. Set it in the app
 # off (default)
 )") DECLARE_KEY(screen_look) BOOST_HANA_STRING(R"(

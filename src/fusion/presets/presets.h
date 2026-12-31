@@ -76,6 +76,13 @@ bool TurnOffHardwareAntiAliasing();
 /// Whether one of the five effects is on in what is used now, so in the game that runs
 bool HasEffects();
 
+/// Whether the light and shadow effects are on in the game that runs, and not the lighter ones
+bool CanBeLighter();
+
+/// Makes them lighter for the game whose settings are loaded, and only for it. Write the settings
+/// of the game afterwards.
+void MakeEffectsLighterForThisGame();
+
 /// Turns the five effects off for the game whose settings are loaded, and only for it. The
 /// resolution stays. Write the settings of the game afterwards.
 void TurnOffEffectsForThisGame();

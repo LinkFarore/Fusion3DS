@@ -65,6 +65,12 @@ object WhatsNewEntries {
                     NewsTarget.SYSTEM_FILES
                 ),
                 NewsEntry(
+                    R.string.news_0_4_lighter_effects_title,
+                    R.string.news_0_4_lighter_effects_text,
+                    null,
+                    NewsTarget.GRAPHICS
+                ),
+                NewsEntry(
                     R.string.news_0_4_compressed_games_title,
                     R.string.news_0_4_compressed_games_text,
                     null,

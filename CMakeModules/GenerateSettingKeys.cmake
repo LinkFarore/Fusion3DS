@@ -114,6 +114,7 @@ foreach(KEY IN ITEMS
     "disable_right_eye_render"
     "smooth_motion"
     "smooth_models"
+    "lighter_effects"
     "hide_overlay"
     "widescreen"
     "ambient_occlusion"

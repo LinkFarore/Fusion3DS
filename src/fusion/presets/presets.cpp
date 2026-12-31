@@ -161,6 +161,14 @@ bool HasEffects() {
            Settings::HasSceneEffects();
 }
 
+bool CanBeLighter() {
+    return Settings::HasSceneEffects() && !Settings::values.lighter_effects.GetValue();
+}
+
+void MakeEffectsLighterForThisGame() {
+    SetForThisGame(Settings::values.lighter_effects, true);
+}
+
 void TurnOffEffectsForThisGame() {
     SetForThisGame(Settings::values.smooth_motion, false);
     SetForThisGame(Settings::values.smooth_models, false);

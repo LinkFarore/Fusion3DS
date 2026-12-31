@@ -541,7 +541,8 @@ off, but only Vulkan can tell it. With a limit above 100 %, a game that reaches 
 slow. It cannot tell whether the effects are to blame.
 
 On the computer, a player who chose Enhanced is asked then ("This game runs slowly"): `watch_speed` in
-`qt-config.ini`. "Turn Off for This Game" writes the five effects as off into the settings of that game, and
+`qt-config.ini`. "Make Them Lighter" is offered while the light and shadow effects are on and not lighter yet (see
+below). "Turn Off for This Game" writes the five effects as off into the settings of that game, and
 the resolution stays. "Keep Them" means that nobody asks again until Enhanced is chosen once more. A program
 without an ID has no settings of its own, so the effects are back at its next start. A controller can answer,
 but not without the home screen. `WatchSpeed` in `first_steps.cpp` leaves out all time in which something
@@ -773,6 +774,23 @@ Known limits of the sliders: they were tried with one commercial game, Pokémon 
 Ti, where all three move the shadows at once, and not on a phone. No game tells where its own sun is, so the player has
 to match it by eye, and a direction for all games means another side in each place.
 The window needs a mouse or a keyboard, because the controller belongs to the game.
+
+## Lighter effects
+
+Enhancements > **Lighter Effects** (`lighter_effects`) is for graphics chips that are not fast. It changes three
+effects, by shaders that are made a second time with `LIGHTER`:
+
+- Ambient Occlusion looks at half as many places for each pixel: 12 to 32 in place of 24 to 64.
+- Rim Light looks at 6 pairs of places in place of 12.
+- Sun Shadows reads the map of the shadows 4 times in place of 9, for each of its two halves. The edges of
+  shadows are a little harder.
+
+It is off on computers and on in the Android app, where it can be switched off. Enhanced does not change it. A
+game profile leaves it out, as it belongs to the device and not to the game.
+
+`tests "[.driver]"` draws the test scene with the full and the lighter effects and compares them: the effects
+change 33 % of its pixels, and the lighter ones differ from the full ones visibly in 7 % of them, mostly as fine
+grain. The picture is as dark on the whole.
 
 ## Smooth models
 

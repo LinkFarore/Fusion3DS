@@ -9,6 +9,8 @@
 
 #include <algorithm>
 #include <array>
+#include <chrono>
+#include <cmath>
 #include <cstdlib>
 #include <functional>
 #include <memory>
@@ -355,4 +357,71 @@ TEST_CASE("The pictures for Original and Enhanced", "[.choice]") {
     // With the time that players have. On a computer that is fast enough to make the head round, it
     // is not the same as choice-enhanced.
     draw("choice-enhanced-limited", ForComputers, enhanced(ForComputers, players_time));
+}
+
+TEST_CASE("Lighter effects look like the full ones", "[.driver]") {
+    const Api api = GENERATE(Api::Vulkan, Api::OpenGL, Api::OpenGLES);
+    INFO(NameOf(api));
+    const auto draw = [&](const std::string& name, bool effects, bool lighter) {
+        const auto bench = Start(api, House, [&] {
+            ChooseOriginal();
+            if (effects) {
+                values.ambient_occlusion = Settings::AmbientOcclusion::Normal;
+                values.rim_light = Settings::RimLight::Normal;
+                values.sun_shadows = Settings::SunShadows::Normal;
+                values.lighter_effects = lighter;
+            }
+        });
+        bench->PlayTo(200);
+        values.resolution_factor = 2;
+        bench->PlayTo(239);
+        Picture picture = bench->Capture(WholeScreen(false, 800, 480));
+        Save(picture, fmt::format("effects-{}-{}", name, NameOf(api)));
+        return picture;
+    };
+    const Picture off = draw("off", false, false);
+    const Picture full = draw("full", true, false);
+    const Picture lighter = draw("lighter", true, true);
+    // With the drivers of Mesa, the effects change 33 % of the pixels, and lighter ones differ from
+    // the full ones in 7 % of them.
+    CHECK(Changed(full, off, 8) > 0.25);
+    CHECK(Changed(full, lighter, 8) < 0.12);
+    CHECK(Changed(full, lighter, 16) < 0.04);
+    CHECK(full != lighter);
+    // They make the picture as dark on the whole.
+    const auto shade = [&off](const Picture& picture) { return Compare(off, picture).average; };
+    CHECK(std::abs(shade(lighter) / shade(full) - 1.0) < 0.05);
+}
+
+TEST_CASE("What the effects cost", "[.speed]") {
+    const Api api = GENERATE(Api::Vulkan, Api::OpenGL);
+    const u32 resolution = GENERATE(2, 4);
+    const auto time = [&](bool effects, bool lighter) {
+        const auto bench = Start(api, House, [&] {
+            ChooseOriginal();
+            if (effects) {
+                values.ambient_occlusion = Settings::AmbientOcclusion::Normal;
+                values.rim_light = Settings::RimLight::Normal;
+                values.sun_shadows = Settings::SunShadows::Normal;
+                values.lighter_effects = lighter;
+            }
+        });
+        bench->PlayTo(200);
+        values.resolution_factor = resolution;
+        bench->PlayTo(230);
+        (void)bench->Capture(WholeScreen(false, 400, 240)); // The card has done all of it
+        const auto start = std::chrono::steady_clock::now();
+        bench->PlayTo(290);
+        (void)bench->Capture(WholeScreen(false, 400, 240));
+        const std::chrono::duration<double, std::milli> taken =
+            std::chrono::steady_clock::now() - start;
+        return taken.count() / 60;
+    };
+    const double off = time(false, false);
+    const double full = time(true, false) - off;
+    const double lighter = time(true, true) - off;
+    WARN(
+        fmt::format("{} at {}x: {:.2f} ms for each refresh without effects, {:.2f} more with them, "
+                    "{:.2f} more with lighter ones",
+                    NameOf(api), resolution, off, full, lighter));
 }

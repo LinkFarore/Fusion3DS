@@ -4,6 +4,7 @@
 
 #pragma once
 
+#include <array>
 #include "common/math_util.h"
 #include "video_core/rasterizer_cache/utils.h"
 #include "video_core/renderer_opengl/gl_resource_manager.h"
@@ -53,6 +54,10 @@ private:
     void FilterXbrz(Surface& surface, const VideoCore::TextureBlit& blit);
     void FilterMMPX(Surface& surface, const VideoCore::TextureBlit& blit);
 
+    /// The shaders of two effects, as the setting "Lighter Effects" asks for
+    OGLProgram& Occlusion();
+    OGLProgram& Shadows();
+
     void SetParams(OGLProgram& program, const VideoCore::Extent& src_extent,
                    Common::Rectangle<u32> src_rect);
     void Draw(OGLProgram& program, GLuint dst_tex, GLuint dst_fbo, u32 dst_level,
@@ -74,8 +79,9 @@ private:
     OGLProgram gradient_x_program;
     OGLProgram gradient_y_program;
     OGLProgram refine_program;
-    OGLProgram occlusion_program;
-    OGLProgram shadows_program;
+    // The second of each is for the setting "Lighter Effects"
+    std::array<OGLProgram, 2> occlusion_programs;
+    std::array<OGLProgram, 2> shadows_programs;
     OGLProgram d24s8_to_rgba8;
     OGLProgram d24s8_to_rgba8_ms;
     OGLProgram rgba4_to_rgb5a1;

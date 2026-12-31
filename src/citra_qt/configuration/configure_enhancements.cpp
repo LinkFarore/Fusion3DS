@@ -158,6 +158,7 @@ void ConfigureEnhancements::SetConfiguration() {
     ui->disable_right_eye_render->setChecked(Settings::values.disable_right_eye_render.GetValue());
     ui->smooth_motion->setChecked(Settings::values.smooth_motion.GetValue());
     ui->smooth_models->setChecked(Settings::values.smooth_models.GetValue());
+    ui->lighter_effects->setChecked(Settings::values.lighter_effects.GetValue());
 }
 
 void ConfigureEnhancements::updateShaders(Settings::StereoRenderOption stereo_option) {
@@ -362,6 +363,8 @@ void ConfigureEnhancements::ApplyConfiguration() {
                                              smooth_motion);
     ConfigurationShared::ApplyPerGameSetting(&Settings::values.smooth_models, ui->smooth_models,
                                              smooth_models);
+    ConfigurationShared::ApplyPerGameSetting(&Settings::values.lighter_effects, ui->lighter_effects,
+                                             lighter_effects);
     if (const auto choice = std::exchange(chosen_preset, {})) {
         UISettings::values.watch_speed = *choice == Fusion::Presets::Choice::Enhanced;
     }
@@ -389,6 +392,7 @@ void ConfigureEnhancements::SetupPerGameUI() {
             Settings::values.disable_right_eye_render.UsingGlobal());
         ui->smooth_motion->setEnabled(Settings::values.smooth_motion.UsingGlobal());
         ui->smooth_models->setEnabled(Settings::values.smooth_models.UsingGlobal());
+        ui->lighter_effects->setEnabled(Settings::values.lighter_effects.UsingGlobal());
         return;
     }
 
@@ -421,6 +425,8 @@ void ConfigureEnhancements::SetupPerGameUI() {
                                             smooth_motion);
     ConfigurationShared::SetColoredTristate(ui->smooth_models, Settings::values.smooth_models,
                                             smooth_models);
+    ConfigurationShared::SetColoredTristate(ui->lighter_effects, Settings::values.lighter_effects,
+                                            lighter_effects);
 
     ConfigurationShared::SetColoredComboBox(
         ui->resolution_factor_combobox, ui->widget_resolution,

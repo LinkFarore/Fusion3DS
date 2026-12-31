@@ -458,6 +458,16 @@
        </widget>
       </item>
       <item>
+       <widget class="QCheckBox" name="lighter_effects">
+        <property name="text">
+         <string>Lighter Effects</string>
+        </property>
+        <property name="toolTip">
+         <string>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Ambient Occlusion, Rim Light and Sun Shadows take less work for the graphics chip, and look a little coarser. For laptops and small computers.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</string>
+        </property>
+       </widget>
+      </item>
+      <item>
        <widget class="QCheckBox" name="smooth_motion">
         <property name="text">
          <string>Smooth Motion (experimental)</string>

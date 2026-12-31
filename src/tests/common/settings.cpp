@@ -30,7 +30,7 @@ auto PerGameSettings() {
         v.texture_filter, v.texture_sampling, v.delay_game_render_thread_us,
         v.disable_right_eye_render, v.smooth_motion, v.smooth_models, v.widescreen,
         v.ambient_occlusion, v.rim_light, v.sun_shadows, v.sun_direction, v.sun_height,
-        v.sun_darkness, v.screen_look, v.simulate_3ds_gpu_timings,
+        v.sun_darkness, v.lighter_effects, v.screen_look, v.simulate_3ds_gpu_timings,
         // Layout
         v.render_3d, v.swap_eyes_3d, v.factor_3d, v.filter_mode, v.pp_shader_name,
         v.anaglyph_shader_name, v.layout_option, v.swap_screen, v.upright_screen,

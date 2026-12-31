@@ -64,7 +64,11 @@ vec3 Step(vec2 uv, vec3 place, vec2 pixel) {
 // throws less too. The map for round things is at the right.
 float Hidden(vec3 there, bool of_round, float near, float high, float limit) {
     int size = textureSize(shadow_tex, 0).y;
+#ifdef LIGHTER // For graphics chips that are not fast: 4 looks at the map in place of 9
+    const int REACH = 1;
+#else
     const int REACH = 2;
+#endif
     vec2 at = (there.xy * 0.5 + 0.5) * float(size) - 0.5;
     vec2 corner = floor(at);
     vec2 part = at - corner;

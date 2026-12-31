@@ -13,6 +13,8 @@
     <string name="news_0_4_game_profile_text">Tap and hold a game and choose Game Profile. You can send its screens, look, effects and settings as a short text, or save them as a file. When you open or paste a profile, you see every change first and untick what you do not want. One tap brings your old settings back.</string>
     <string name="news_0_4_mii_faces_title">Miis have faces</string>
     <string name="news_0_4_mii_faces_text">Without the system files of a 3DS, every Mii had a \"no entry\" sign for a face. Now Miis have faces, which we drew ourselves. When a game asks for a Mii, you see all of them and pick one. Do you have the file CFL_Res.dat from your own 3DS? Then you can use the original faces, under Options > System Files.</string>
+    <string name="news_0_4_lighter_effects_title">Shadows and light for smaller devices</string>
+    <string name="news_0_4_lighter_effects_text">Ambient Occlusion, Rim Light and Sun Shadows now take less work and look nearly the same. If your device is fast, you can switch Lighter Effects off in the settings, under Graphics.</string>
     <string name="news_0_4_compressed_games_title">Recompile compressed games directly</string>
     <string name="news_0_4_compressed_games_text">Games in the compressed formats .zcci and .zcxi can now be recompiled as they are. Before, you had to decompress them first. They run as recompiled code from the compressed file, too.</string>
     <string name="news_0_3_enhanced_title">Original or Enhanced</string>

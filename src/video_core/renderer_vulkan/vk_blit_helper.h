@@ -4,6 +4,7 @@
 
 #pragma once
 
+#include <array>
 #include <memory>
 #include <unordered_map>
 #include <vector>
@@ -123,8 +124,9 @@ private:
     vk::ShaderModule refine_frag;
     vk::ShaderModule x_gradient_frag;
     vk::ShaderModule y_gradient_frag;
-    vk::ShaderModule occlusion_frag;
-    vk::ShaderModule shadows_frag;
+    // The second of each is for the setting "Lighter Effects"
+    std::array<vk::ShaderModule, 2> occlusion_frag;
+    std::array<vk::ShaderModule, 2> shadows_frag;
 
     /// Render passes of the Anime4K intermediate images (R16G16 and R16 float)
     vk::RenderPass xy_renderpass;

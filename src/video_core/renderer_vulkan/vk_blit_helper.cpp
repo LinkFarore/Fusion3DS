@@ -354,6 +354,16 @@ Common::Rectangle<u32> ExpandRect(Common::Rectangle<u32> rect, u32 margin,
     };
 }
 
+/// Which of two shaders the setting "Lighter Effects" asks for
+std::size_t Lighter() {
+    return Settings::values.lighter_effects.GetValue() ? 1 : 0;
+}
+
+std::array<vk::ShaderModule, 2> CompileBoth(std::string_view code, vk::Device device) {
+    return {Compile(code, vk::ShaderStageFlagBits::eFragment, device),
+            Compile(code, vk::ShaderStageFlagBits::eFragment, device, "#define LIGHTER\n")};
+}
+
 } // Anonymous namespace
 
 struct BlitHelper::Anime4KImages {
@@ -420,10 +430,8 @@ BlitHelper::BlitHelper(const Instance& instance_, Scheduler& scheduler_,
           Compile(HostShaders::X_GRADIENT_FRAG, vk::ShaderStageFlagBits::eFragment, device)},
       y_gradient_frag{
           Compile(HostShaders::Y_GRADIENT_FRAG, vk::ShaderStageFlagBits::eFragment, device)},
-      occlusion_frag{
-          Compile(HostShaders::AMBIENT_OCCLUSION_FRAG, vk::ShaderStageFlagBits::eFragment, device)},
-      shadows_frag{
-          Compile(HostShaders::SUN_SHADOWS_FRAG, vk::ShaderStageFlagBits::eFragment, device)},
+      occlusion_frag{CompileBoth(HostShaders::AMBIENT_OCCLUSION_FRAG, device)},
+      shadows_frag{CompileBoth(HostShaders::SUN_SHADOWS_FRAG, device)},
       xy_renderpass{CreateColorRenderPass(device, ANIME4K_XY_FORMAT)},
       lumad_renderpass{CreateColorRenderPass(device, ANIME4K_LUMAD_FORMAT)},
       d24s8_to_rgba8_pipeline{MakeComputePipeline(d24s8_to_rgba8_comp, compute_pipeline_layout)},
@@ -505,8 +513,11 @@ BlitHelper::~BlitHelper() {
     device.destroyShaderModule(refine_frag);
     device.destroyShaderModule(x_gradient_frag);
     device.destroyShaderModule(y_gradient_frag);
-    device.destroyShaderModule(occlusion_frag);
-    device.destroyShaderModule(shadows_frag);
+    for (const auto& both : {occlusion_frag, shadows_frag}) {
+        for (const vk::ShaderModule shader : both) {
+            device.destroyShaderModule(shader);
+        }
+    }
     device.destroyRenderPass(xy_renderpass);
     device.destroyRenderPass(lumad_renderpass);
     device.destroyPipeline(depth_to_buffer_pipeline);
@@ -1254,7 +1265,7 @@ void BlitHelper::DrawOcclusion(Surface& color, Surface& depth, Common::Rectangle
         renderpass_cache.GetRenderpass(color.pixel_format, VideoCore::PixelFormat::Invalid, false);
     // The shader is used for nothing else, so its pipelines always keep the alpha.
     const vk::Pipeline pipeline =
-        MakeFilterPipeline(occlusion_frag, occlusion_pipeline_layout, renderpass,
+        MakeFilterPipeline(occlusion_frag[Lighter()], occlusion_pipeline_layout, renderpass,
                            &PIPELINE_KEEP_ALPHA_BLEND_STATE_CREATE_INFO);
     const vk::Rect2D area = {
         .offset{
@@ -1318,7 +1329,7 @@ void BlitHelper::DrawShadows(Surface& color, Surface& depth, Surface& map,
         renderpass_cache.GetRenderpass(color.pixel_format, VideoCore::PixelFormat::Invalid, false);
     // The shader is used for nothing else, so its pipelines always multiply.
     const vk::Pipeline pipeline =
-        MakeFilterPipeline(shadows_frag, shadows_pipeline_layout, renderpass,
+        MakeFilterPipeline(shadows_frag[Lighter()], shadows_pipeline_layout, renderpass,
                            &PIPELINE_MULTIPLY_BLEND_STATE_CREATE_INFO);
     const vk::Rect2D area = {
         .offset{

@@ -208,6 +208,11 @@ void GMainWindow::AskAboutEffects(double speed) {
     }
 
     const std::string name = RunningConfigName();
+    QStringList choices{tr("Turn Off for This Game"), tr("Keep Them")};
+    const bool can_be_lighter = Presets::CanBeLighter();
+    if (can_be_lighter) {
+        choices.prepend(tr("Make Them Lighter"));
+    }
     int answer;
     {
         // The home screen has one of its own, which rests while a game runs. Without the home
@@ -231,25 +236,34 @@ void GMainWindow::AskAboutEffects(double speed) {
                "may be the reason.")
                     .arg(std::lround(speed * 100.0)) +
                 QStringLiteral("\n\n") +
-                tr("Turn off Smooth Motion, Smooth Models, Ambient Occlusion, Rim Light and Sun "
-                   "Shadows for this game? The resolution stays.") +
+                (can_be_lighter
+                     ? tr("Ambient Occlusion, Rim Light and Sun Shadows can take less work and "
+                          "look "
+                          "a little coarser. Or turn off these, Smooth Motion and Smooth Models "
+                          "for this game. The resolution stays.")
+                     : tr("Turn off Smooth Motion, Smooth Models, Ambient Occlusion, Rim Light and "
+                          "Sun Shadows for this game? The resolution stays.")) +
                 QLatin1Char(' ') +
-                (name.empty() ? tr("The next time you start it, they are on again.")
-                              : tr("You can turn them on again in the settings of the game.")),
-            {tr("Turn Off for This Game"), tr("Keep Them")}, 0, 1);
+                (name.empty() ? tr("The next time you start it, they are as before.")
+                              : tr("You can change that again in the settings of the game.")),
+            choices, 0, static_cast<int>(choices.size()) - 1);
     }
 
     // The question also ends when the program does. That is no answer.
     if (game && !Popups::IsClosing()) {
-        if (answer == 0) {
-            Presets::TurnOffEffectsForThisGame();
-            system.ApplySettings();
-            if (sun_window) {
-                sun_window->reject(); // Its next move would turn the shadows on again
+        if (answer != choices.size() - 1) {
+            if (can_be_lighter && answer == 0) {
+                Presets::MakeEffectsLighterForThisGame();
+            } else {
+                Presets::TurnOffEffectsForThisGame();
+                if (sun_window) {
+                    sun_window->reject(); // Its next move would turn the shadows on again
+                }
             }
+            system.ApplySettings();
             if (!name.empty() && !QtConfig::SaveEffectsOfGame(name)) {
                 Popups::Warning(this, tr("This game runs slowly"),
-                                tr("The effects are off, but that could not be written to the "
+                                tr("The effects are changed, but that could not be written to the "
                                    "settings of the game. Look for a full disk or a folder that "
                                    "cannot be written to."));
             }

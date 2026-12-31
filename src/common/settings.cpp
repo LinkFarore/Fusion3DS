@@ -208,6 +208,7 @@ void LogSettings() {
     log_setting("Renderer_AmbientOcclusion", values.ambient_occlusion.GetValue());
     log_setting("Renderer_RimLight", values.rim_light.GetValue());
     log_setting("Renderer_SunShadows", values.sun_shadows.GetValue());
+    log_setting("Renderer_LighterEffects", values.lighter_effects.GetValue());
     log_setting("Renderer_SunDirection", values.sun_direction.GetValue());
     log_setting("Renderer_SunHeight", values.sun_height.GetValue());
     log_setting("Renderer_SunDarkness", values.sun_darkness.GetValue());
@@ -391,6 +392,7 @@ void RestoreGlobalState(bool is_powered_on) {
     values.ambient_occlusion.SetGlobal(true);
     values.rim_light.SetGlobal(true);
     values.sun_shadows.SetGlobal(true);
+    values.lighter_effects.SetGlobal(true);
     values.sun_direction.SetGlobal(true);
     values.sun_height.SetGlobal(true);
     values.sun_darkness.SetGlobal(true);

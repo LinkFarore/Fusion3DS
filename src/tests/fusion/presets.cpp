@@ -21,7 +21,7 @@ auto All() {
     auto& values = Settings::values;
     return std::tie(values.resolution_factor, values.smooth_motion, values.smooth_models,
                     values.ambient_occlusion, values.rim_light, values.sun_shadows,
-                    values.antialiasing);
+                    values.lighter_effects, values.antialiasing);
 }
 
 /// Puts all of them back as they are at the first start, now and at the end
@@ -208,7 +208,7 @@ TEST_CASE("The effects off for one game", "[fusion][presets]") {
     TurnOffEffectsForThisGame();
     CHECK_FALSE(HasEffects());
     CHECK_FALSE(Settings::IsTryingSun()); // Or it would stay on
-    CHECK(Global() == choice); // As before for all others
+    CHECK(Global() == choice);            // As before for all others
     CHECK(values.resolution_factor.UsingGlobal());
     CHECK(values.resolution_factor.GetValue() == 4);
     CHECK_FALSE(values.smooth_models.UsingGlobal());
@@ -216,4 +216,22 @@ TEST_CASE("The effects off for one game", "[fusion][presets]") {
     CHECK_FALSE(values.rim_light.UsingGlobal());
     CHECK(values.sun_shadows.GetValue() == SunShadows::Off);
     CHECK(values.smooth_motion.UsingGlobal()); // Was off, so nothing had to be written
+}
+
+TEST_CASE("Lighter effects for one game", "[fusion][presets]") {
+    const FreshSettings fresh;
+    auto& values = Settings::values;
+    CHECK_FALSE(CanBeLighter()); // Nothing is on
+    values.smooth_models = true;
+    CHECK_FALSE(CanBeLighter()); // That is work for the processor
+    values.sun_shadows = SunShadows::Normal;
+    CHECK(CanBeLighter());
+
+    const Values before = Global();
+    MakeEffectsLighterForThisGame();
+    CHECK_FALSE(CanBeLighter());
+    CHECK(Global() == before);
+    CHECK(values.lighter_effects.GetValue());
+    CHECK_FALSE(values.lighter_effects.UsingGlobal());
+    CHECK_FALSE(values.lighter_effects.GetValue(true));
 }
