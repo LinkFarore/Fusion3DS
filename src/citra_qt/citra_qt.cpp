@@ -283,6 +283,18 @@ static bool ShouldCheckForPrereleaseUpdates() {
 }
 #endif
 
+/// The long name of a game. The short one can be the same for all games of a series.
+static QString LongTitle(Loader::AppLoader& loader) {
+    std::vector<u8> icon;
+    if (loader.ReadIcon(icon, true) != Loader::ResultStatus::Success ||
+        !Loader::IsValidSMDH(icon)) {
+        return {};
+    }
+    Loader::SMDH smdh;
+    std::memcpy(&smdh, icon.data(), sizeof(smdh));
+    return GetQStringLongTitleFromSMDH(smdh, Loader::SMDH::TitleLanguage::English).simplified();
+}
+
 /// Where our saves and settings are
 static Fusion::Import::Folders OurFolders() {
     using FileUtil::UserPath;
@@ -2966,14 +2978,9 @@ void GMainWindow::OnGameListExport(const QString& game_path, const QString& name
         const QImage picture =
             GetQPixmapFromSMDH(icon).toImage().convertToFormat(QImage::Format_RGBA8888);
         request.icon.assign(picture.constBits(), picture.constBits() + picture.sizeInBytes());
-        // The short name can be the same for all games of a series
-        Loader::SMDH smdh;
-        std::memcpy(&smdh, icon.data(), sizeof(smdh));
-        const QString title =
-            GetQStringLongTitleFromSMDH(smdh, Loader::SMDH::TitleLanguage::English).simplified();
-        if (!title.isEmpty()) {
-            request.name = title.toStdString();
-        }
+    }
+    if (const QString title = LongTitle(*loader); !title.isEmpty()) {
+        request.name = title.toStdString();
     }
     ExportDialog dialog(this, std::move(request), [this] { config->Save(); });
     Popups::Exec(dialog);
@@ -3725,7 +3732,12 @@ void GMainWindow::OnResumeGame(bool first_start) {
     play_time_manager->Start();
 
     if (first_start) {
-        discord->StartGame(only_game ? QString::fromStdString(only_game->name) : game_title);
+        // Homebrew has a description in place of the long name
+        const QString title = LongTitle(system.GetAppLoader());
+        const bool is_longer = title.contains(game_title.simplified(), Qt::CaseInsensitive);
+        discord->StartGame(only_game   ? QString::fromStdString(only_game->name)
+                           : is_longer ? title
+                                       : game_title);
     }
 
 #ifdef __unix__

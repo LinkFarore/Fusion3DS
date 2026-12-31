@@ -1569,6 +1569,8 @@ On computers, Discord can show the game that is played (`src/citra_qt/discord_pr
 of the game, how long it has run, "Recompiled" while its recompiled code runs, and a button "Get Fusion3DS" to the
 website. In the game list it says "Choosing a game".
 
+- The name is the long one if it contains the short one, because the short one of A Link Between Worlds is only "The
+  Legend of Zelda". Homebrew has a description there.
 - It is on by default, and off with *Emulation > Configure > General > Network > Discord*. An exported game takes the
   setting along.
 - The program only talks to the Discord app on the same computer, through its pipe or socket `discord-ipc-0` to `9`.
@@ -1578,7 +1580,8 @@ website. In the game list it says "Choosing a game".
   picture there has the name `logo`.
 - The old library `externals/discord-rpc` is not used. It downloaded another one while it was built.
 - Tried on Linux with a program that answers like Discord: both kinds of status, an answer in two pieces, a ping,
-  Discord ending and starting again, and the setting. Not yet with Discord itself.
+  Discord ending and starting again, and the setting. With the real Discord on Windows 10: the game list, a game, its
+  end, the setting off and on, and closing the program.
 
 ## Updates
 
