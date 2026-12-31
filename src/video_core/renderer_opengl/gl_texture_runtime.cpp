@@ -674,6 +674,7 @@ void Surface::ScaleUp(u32 new_scale, u8 new_sample_count) {
     const bool res_scale_modified = res_scale != new_scale;
     if (res_scale_modified && new_scale > 1) {
         res_scale = new_scale;
+        copy_texture.Release(); // It has the old size
         textures[1] = MakeHandle(GL_TEXTURE_2D, GetScaledWidth(), GetScaledHeight(), levels, 1,
                                  tuple, DebugName(true));
         for (u32 level = 0; level < levels; level++) {
