@@ -38,12 +38,13 @@ constexpr std::array ReadyMade{
           " | lower=202:13:116:117 at=top-right of=window x=-300 y=300 size=6500 taps=off"},
     // The Legend of Zelda: A Link Between Worlds. "Gear" and "Items" open a page of the game that
     // fills the lower screen. The wide button at its bottom closes it.
+    // The buttons lie above the map, because the game has the hearts at the bottom left.
     Ready{{0x00040000000EC300, 0x00040000000EC400, 0x00040000000EC200},
           "page=Play small=hidden"
           " | lower=54:13:182:181 at=bottom-right of=window x=-400 y=-400 size=4000 opacity=90"
           " taps=off"
-          " | lower=1:212:157:28 at=bottom-left of=window x=400 y=-400 size=4500 goes=2"
-          " | lower=160:212:159:28 at=bottom-left of=window x=7800 y=-400 size=4500 goes=2"
+          " | lower=160:212:159:28 at=bottom-right of=window x=-400 y=-7900 size=4580 goes=2"
+          " | lower=1:212:157:28 at=bottom-right of=window x=-400 y=-9400 size=4640 goes=2"
           " | page=Menu small=hidden"
           " | lower=0:0:320:240 at=middle x=0 y=0 size=9000"
           " | lower=0:212:320:28 at=middle x=0 y=9540 size=9000 opacity=0 goes=1"},
