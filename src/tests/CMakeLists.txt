@@ -129,7 +129,7 @@ endif()
 
 target_link_libraries(tests PRIVATE citra_common citra_core video_core audio_core fusion_import
                                     fusion_standalone fusion_update)
-target_link_libraries(tests PRIVATE ${PLATFORM_LIBRARIES} catch2 cryptopp json-headers lodepng nihstro-headers Threads::Threads)
+target_link_libraries(tests PRIVATE ${PLATFORM_LIBRARIES} catch2 cryptopp json-headers inih lodepng nihstro-headers Threads::Threads)
 target_include_directories(tests PRIVATE $<TARGET_PROPERTY:video_core,BINARY_DIR>/host_shaders/include)
 # The parts of the Android app that know nothing about Android
 target_include_directories(tests PRIVATE ../android/app/src/main)

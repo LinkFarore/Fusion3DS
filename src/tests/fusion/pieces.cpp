@@ -6,6 +6,7 @@
 #include <random>
 #include <string>
 #include <tuple>
+#include <INIReader.h>
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>
 #include <fmt/format.h>
@@ -338,6 +339,35 @@ TEST_CASE("Taps on the pieces reach the right place", "[fusion]") {
             }
         }
     }
+}
+
+TEST_CASE("The Android app reads long pieces to their end", "[fusion]") {
+    const auto read = [](const std::string& text) {
+        const std::string file = "[Layout]\r\nlayout_option = 7\r\nscreen_pieces = " + text +
+                                 "\r\n\r\n[Core]\r\nlast = 5";
+        const INIReader reader(file.c_str(), file.size());
+        CHECK(reader.ParseError() == 0);
+        CHECK(reader.GetInteger("Core", "last", 0) == 5);
+        return reader.Get("Layout", "screen_pieces", "");
+    };
+    for (const u64 title : {0x0004000000030800ull, 0x000400000F700100ull, 0x00040000000EC300ull}) {
+        const std::string text = ToText(ReadyFor(title));
+        CHECK(read(text) == text);
+    }
+    // Around the sizes at which the reader takes more memory
+    for (std::size_t length = 150; length < 900; ++length) {
+        const std::string text(length, 'x');
+        REQUIRE(read(text) == text);
+    }
+    // As many as there can be
+    Pages pages;
+    for (std::size_t i = 0; i < MostPages; ++i) {
+        pages.push_back(Parse(Example)->front());
+        pages.back().pieces.resize(MostPieces, pages.back().pieces.front());
+    }
+    const std::string text = ToText(pages);
+    CHECK(read(text) == text);
+    CHECK(Parse(read(text)) == pages);
 }
 
 TEST_CASE("Fingers on the pieces", "[fusion]") {
