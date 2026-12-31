@@ -44,8 +44,10 @@ public:
 #pragma pack(pop)
     static_assert(sizeof(OTPBin) == 0x100, "Invalid OTP size");
 
-    Loader::ResultStatus Load(const std::string& file_path, std::span<const u8> key,
-                              std::span<const u8> iv);
+    /// Whether it needs the key. GodMode9 can also write it without encryption.
+    static bool IsEncrypted(std::span<const u8> data);
+
+    /// The key can be empty if the data is not encrypted.
     Loader::ResultStatus Load(std::span<const u8> data, std::span<const u8> key,
                               std::span<const u8> iv);
 

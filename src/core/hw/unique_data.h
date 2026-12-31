@@ -153,6 +153,9 @@ SecureDataLoadStatus LoadMovable();
 /// Whether the content of an otp.bin can be used with the keys that are there. Loads nothing.
 bool IsValidOTP(std::span<const u8> data);
 
+/// Whether this boot9.bin has what the OTP of the player needs. Loads nothing.
+bool OpensOTP(const std::string& bootrom_path);
+
 std::string GetSecureInfoAPath();
 std::string GetLocalFriendCodeSeedBPath();
 std::string GetOTPPath();

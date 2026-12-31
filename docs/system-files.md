@@ -40,6 +40,34 @@ old ones are gone, so start the setup again.
 This also copies data that is unique to your console. Do not give your Fusion3DS user folder to others
 afterwards, and do not go online with the console and Fusion3DS at the same time.
 
+## Your own HOME Menu
+
+The HOME Menu does not need the setup above, and no OTP. Copy the system titles of your own 3DS with
+GodMode9 as CIA files, decrypted, and install them with *File > Install CIA*. Then start it with *File > Boot
+Home Menu*.
+
+## The OTP of your console
+
+The OTP says which console it is. Some online functions and system files that Azahar has loaded for your
+console need it. Most games and the HOME Menu do not. In GodMode9, it is on the drive *M: MEMORY VIRTUAL*,
+and there are two ways to use it:
+
+- **`otp_dec.mem`** is the OTP without encryption. It needs nothing else.
+- **`otp.mem`** is encrypted, and so is an `OTP.bin` from an older program. It also needs `boot9.bin` from the
+  same drive.
+
+On a PC, choose the OTP under *Emulation > Configure > System*, at *Real Console Unique Data*. If it is
+encrypted, Fusion3DS asks for `boot9.bin`. By hand, or on Android, copy them into the folder `sysdata` of your
+user folder, with the names `otp.bin` and `boot9.bin`.
+
+Both files belong to your console. Do not share them, and do not attach them to a report. Fusion3DS comes with
+neither: they have to come from your own 3DS.
+
+"Loaded (Cannot Validate Signature)" is what it should say then: the data is there and complete, but Fusion3DS
+does not have the key to check who signed it.
+
+Up to version 0.3.0, Fusion3DS said "Missing Crypto Keys" with every OTP.
+
 ## The faces of Miis
 
 Games draw Miis from parts such as eyes and hair that are in a system file. Fusion3DS brings parts of its

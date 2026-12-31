@@ -157,6 +157,11 @@ KeyCheck CheckKeys(std::istream& text, bool takes_signature_keys, bool new_3ds) 
 KeyCheck CheckKeys(bool new_3ds) {
     auto text = HW::AES::GetKeysStream();
     auto check = CheckKeys(text, HW::AES::KeysFileCanHaveSignatureKeys(), new_3ds);
+    // The boot9.bin of the console has these two as well
+    if (HW::AES::GetBootromOTPKeyIV()) {
+        std::erase_if(check.missing,
+                      [](const std::string& name) { return name == "otpKey" || name == "otpIV"; });
+    }
     // A build can have the keys in itself
     check.has_file = check.missing.empty() || FileUtil::Exists(KeysPath());
     check.cannot_check_signatures &= !ignore_signature_keys;

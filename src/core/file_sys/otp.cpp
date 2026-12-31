@@ -6,23 +6,18 @@
 #include <cryptopp/aes.h>
 #include <cryptopp/modes.h>
 #include <cryptopp/sha.h>
-#include "common/file_util.h"
 #include "common/logging/log.h"
 #include "core/file_sys/otp.h"
 #include "core/loader/loader.h"
 
 namespace FileSys {
-Loader::ResultStatus OTP::Load(const std::string& file_path, std::span<const u8> key,
-                               std::span<const u8> iv) {
-    FileUtil::IOFile file(file_path, "rb");
-    if (!file.IsOpen())
-        return Loader::ResultStatus::ErrorNotFound;
-
-    std::vector<u8> data(file.GetSize());
-    if (file.ReadBytes(data.data(), data.size()) != data.size()) {
-        return Loader::ResultStatus::Error;
+bool OTP::IsEncrypted(std::span<const u8> data) {
+    u32 magic;
+    if (data.size() != sizeof(OTPBin)) {
+        return false;
     }
-    return Load(data, key, iv);
+    std::memcpy(&magic, data.data(), sizeof(magic));
+    return magic != otp_magic;
 }
 
 Loader::ResultStatus OTP::Load(std::span<const u8> data, std::span<const u8> key,
@@ -36,7 +31,10 @@ Loader::ResultStatus OTP::Load(std::span<const u8> data, std::span<const u8> key
     std::memcpy(&temp_otp, data.data(), sizeof(OTPBin));
 
     // OTP is probably encrypted, decrypt it.
-    if (temp_otp.body.magic != otp_magic) {
+    if (IsEncrypted(data)) {
+        if (key.empty()) {
+            return Loader::ResultStatus::ErrorEncrypted;
+        }
         CryptoPP::CBC_Mode<CryptoPP::AES>::Decryption d;
         d.SetKeyWithIV(key.data(), key.size(), iv.data());
         d.ProcessData(reinterpret_cast<u8*>(&temp_otp), reinterpret_cast<u8*>(&temp_otp),
