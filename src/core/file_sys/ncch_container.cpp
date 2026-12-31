@@ -10,6 +10,7 @@
 #include <cryptopp/sha.h>
 #include "common/common_types.h"
 #include "common/file_derived.h"
+#include "common/literals.h"
 #include "common/logging/log.h"
 #include "common/tar_file.h"
 #include "core/core.h"
@@ -22,6 +23,8 @@
 #include "core/loader/loader.h"
 
 namespace FileSys {
+
+using namespace Common::Literals;
 
 static const int kMaxSections = 8;   ///< Maximum number of sections (files) in an ExeFs
 static const int kBlockSize = 0x200; ///< Size of ExeFS blocks (in bytes)
@@ -513,7 +516,12 @@ Loader::ResultStatus NCCHContainer::LoadSectionExeFS(const char* name, std::vect
                     return Loader::ResultStatus::Error;
 
                 // Decompress .code section...
-                buffer.resize(LZSS_GetDecompressedSize(temp_buffer));
+                const std::size_t full_size = LZSS_GetDecompressedSize(temp_buffer);
+                if (full_size > 256_MiB) {
+                    // More than a 3DS has memory, so the file is damaged
+                    return Loader::ResultStatus::ErrorInvalidFormat;
+                }
+                buffer.resize(full_size);
                 if (!LZSS_Decompress(temp_buffer, buffer)) {
                     return Loader::ResultStatus::ErrorInvalidFormat;
                 }

@@ -1681,8 +1681,8 @@ bool GMainWindow::LoadROM(const QString& filename) {
         game_list->SetHomeLoading(false);
         QString invalid_format = tr("Invalid application format");
         QString invalid_format_description =
-            tr("The application file format not supported.<br>Please make sure you are using one "
-               "of the compatible file formats:<ul><li>Cartridge images: "
+            tr("Fusion3DS cannot read this file. If it is one of these kinds, it is most likely "
+               "damaged. Then please dump it again from your own 3DS.<ul><li>Cartridge images: "
                "<b>.cci/.zcci/.bcci/.3ds</b></li><li>Installable archives: "
                "<b>.cia/.zcia/.bcia</b></li><li>Homebrew titles: <b>.3dsx/.z3dsx</b></li><li>NCCH "
                "containers: <b>.cxi/.zcxi/.bcxi/.app</b></li><li>ELF files: "

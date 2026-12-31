@@ -339,7 +339,9 @@ impl Title {
     pub fn code(&self) -> Result<Vec<u8>, Error> {
         let raw = self.read(self.code.0, self.code.1 as usize)?;
         if self.exheader.compress_code {
+            // nothing in a good dump trips it
             decompress(&raw)
+                .map_err(|e| Error(format!("it is damaged or still encrypted, so the game has to be dumped again ({e})")))
         } else {
             Ok(raw)
         }
@@ -394,6 +396,10 @@ pub fn decompress(compressed: &[u8]) -> Result<Vec<u8>, Error> {
     let span = (footer & 0x00FF_FFFF) as usize;
     if footer_size > size || span > size {
         return error("the compressed code's footer points outside it");
+    }
+    // way more than a 3DS has memory, so the size is garbage too
+    if out_size > 0x1000_0000 {
+        return error("the compressed code gives an impossible size");
     }
 
     let mut out = vec![0u8; out_size];
@@ -590,6 +596,20 @@ pub(crate) mod tests {
         std::fs::write(&path, &bytes).unwrap();
         assert_eq!(Title::load(&path).err().unwrap().to_string(), "the ExeFS has no .code");
         std::fs::remove_file(path).unwrap();
+    }
+
+    /// garbage where packed code should be tells the player to dump the game again
+    #[test]
+    fn damaged_code_says_so() {
+        for garbage in [vec![0xA5; 64], [vec![0; 60], vec![0xFF; 4]].concat()] {
+            let path = rom("damaged", &garbage, &[]);
+            let mut bytes = std::fs::read(&path).unwrap();
+            bytes[0x20D] = 1;
+            std::fs::write(&path, &bytes).unwrap();
+            let message = Title::load(&path).unwrap().code().unwrap_err().to_string();
+            assert!(message.starts_with("it is damaged or still encrypted"), "{message}");
+            std::fs::remove_file(path).unwrap();
+        }
     }
 
     /// a literal and a run, the tiniest stream that hits both

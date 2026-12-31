@@ -129,7 +129,12 @@ ResultStatus AppLoader_NCCH::LoadExec(std::shared_ptr<Kernel::Process>& process)
 
     std::vector<u8> code;
     u64_le program_id;
-    if (ResultStatus::Success == ReadCode(code) &&
+    const ResultStatus code_result = ReadCode(code);
+    if (code_result == ResultStatus::ErrorInvalidFormat) {
+        LOG_ERROR(Loader, "The code of the application is damaged");
+        return code_result;
+    }
+    if (ResultStatus::Success == code_result &&
         ResultStatus::Success == ReadProgramId(program_id)) {
         if (IsGbaVirtualConsole(code)) {
             LOG_ERROR(Loader, "Encountered unsupported GBA Virtual Console code section.");

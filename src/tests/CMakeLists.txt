@@ -9,6 +9,7 @@ add_executable(tests
     common/slot_vector.cpp
     core/arm/fastinterp_cache.cpp
     core/core_timing.cpp
+    core/file_sys/ncch_container.cpp
     core/file_sys/patch.cpp
     core/file_sys/path_parser.cpp
     core/file_sys/state_paths.cpp
