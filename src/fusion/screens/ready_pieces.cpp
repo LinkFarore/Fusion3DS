@@ -32,11 +32,12 @@ constexpr std::array ReadyMade{
           " | lower=125:8:190:200 at=bottom-right of=window x=-300 y=-300 size=5200 opacity=90"
           " goes=1"},
     // Xenoblade Chronicles 3D. Nothing on its lower screen can be tapped. The party lies a little
-    // below the middle, where it leaves the texts of the upper screen free.
+    // below the middle, where it leaves the texts of the upper screen free. The map lies below the
+    // name and the health of an enemy.
     Ready{{0x000400000F700100, 0x000400000F700200, 0x000400000F700000},
           "page=Play small=hidden"
           " | lower=0:13:127:198 at=left of=window x=300 y=1100 size=6000 taps=off"
-          " | lower=202:13:116:117 at=top-right of=window x=-300 y=300 size=6500 taps=off"},
+          " | lower=202:13:116:117 at=top-right of=window x=-300 y=7400 size=5600 taps=off"},
     // The Legend of Zelda: A Link Between Worlds. "Gear" and "Items" open a page of the game that
     // fills the lower screen. The wide button at its bottom closes it. B does so too, which the
     // pieces cannot notice, so a tap beside the large screen brings them back as well. The game
