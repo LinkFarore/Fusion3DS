@@ -88,8 +88,26 @@ themes come with it. *View > Home Screen* switches to a plain list.
 
 ## Playing on recompiled code
 
-Click a game and choose *Recompile*. It is done once per game and usually takes 3 to 25 minutes.
-Until then the game runs on Azahar's JIT.
+With a new game, Fusion3DS asks whether to recompile new games while you play them. The game then starts
+right away on Azahar's JIT and changes over to its own code as soon as that is ready, without a stop.
+Or click a game and choose *Recompile* before you play. It is done once per game and usually takes 3 to 25
+minutes. Compressed games (.zcci, .zcxi) work too.
+
+On Windows, a recompiled game can also become a program of its own: right-click it and choose
+Recompiled Code > Export This Game. The folder has the whole game in it, so keep it to yourself.
+
+## One screen
+
+The touch screen can lie on top of the big picture (View > Screen Layout > Overlay). Drag it anywhere and
+pull its corners.
+
+![A race with the map of the touch screen in the corner](docs/images/overlay.jpg)
+
+- **Hold C** to see the whole touch screen large, and let go when you are done.
+- **View > Screen Workshop** cuts pieces out of the touch screen, such as a map or a button, and puts them
+  on the big picture. You can still click them.
+- Mario Kart 7, Xenoblade Chronicles 3D and A Link Between Worlds come with a layout for one screen.
+- A **game profile** is a small file with the screens, look and settings of a game, to share with others.
 
 ## Pictures
 
@@ -115,9 +133,7 @@ and off at first. **Enhanced** turns on all but Widescreen with one click, toget
 
 *The effects are shown at their strongest setting.*
 
-The touch screen can lie on top of the game in a corner:
-
-![A race with the map of the touch screen in the corner](docs/images/overlay.jpg)
+**Lighter Effects** makes Ambient Occlusion, Rim Light and Sun Shadows cheaper for laptops and phones.
 
 ## Building
 

@@ -67,7 +67,9 @@ Recompile a game
 ----------------
 
 Click a game, then Recompile. It takes 3 to 25 minutes for most games, once for each game, and
-nothing else has to be installed. Games also run without it, on the usual JIT.
+nothing else has to be installed. Games also run without it, on the usual JIT. If you like, Fusion3DS
+recompiles new games while you play them. It asks you once, and the switch is in Menu > Emulation >
+Configure > General.
 
 The result is made from your game and holds its code. Do not share it.
 
@@ -82,7 +84,14 @@ Menu > Emulation > Configure > Graphics > Enhancements has Smooth Motion, Widesc
 Occlusion, Rim Light, Sun Shadows and Smooth Models. All are off at first. Enhanced turns on all but
 Widescreen with one click, together with a higher resolution, and Original turns them off again.
 Lighter Effects makes Ambient Occlusion, Rim Light and Sun Shadows less work, for laptops.
-Menu > View > Screen Layout > Overlay shows one screen large with the other on top of it.
+
+
+One screen
+----------
+
+Menu > View > Screen Layout > Overlay shows one screen large with the other on top of it. Drag the
+small one anywhere and pull its corners. Hold C to see the lower screen large. Menu > View > Screen
+Workshop, while a game runs, cuts pieces out of it and puts them on the big picture.
 
 
 Report a problem

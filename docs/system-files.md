@@ -8,7 +8,7 @@ The Azahar project makes a homebrew program for this, the
 [Azahar Artic Setup Tool](https://github.com/azahar-emu/ArticSetupTool). It sends the data from your 3DS to
 an emulator over your network, and the emulator then gets the system files from Nintendo's servers.
 
-## This does not work in 0.3.0 yet
+## This does not work yet
 
 *File > Set Up System Files* needs two kinds of keys:
 
