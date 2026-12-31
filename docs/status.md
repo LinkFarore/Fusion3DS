@@ -868,6 +868,21 @@ renderers, so only as a comparison of full and lighter, in milliseconds for each
 | Sun Shadows | 22 / 16 | 32 / 15 | 15 / 9 | 31 / 21 |
 | All three | 59 / 44 | 107 / 58 | 43 / 23 | 98 / 48 |
 
+On Intel UHD Graphics 770 (Windows 10, Vulkan, 0.4.0 before its release, no speed limit), full speed being 100 %:
+
+| Game | Resolution | No effects | All three | All three, lighter |
+|---|---|---|---|---|
+| Mario Kart 7, race | 2x | 599 % | 70 % | 119 % |
+| | 3x | 266 % | 44 % | 74 % |
+| Xenoblade Chronicles 3D | 2x | 178 % | 82 % | 105 % |
+| | 3x | 129 % | 56 % | 70 % |
+| A Link Between Worlds, outside | 2x | 325 % | 79 % | 123 % |
+| | 3x | 210 % | 44 % | 69 % |
+
+So all three need Lighter Effects and 2x there, and 3x is too much. In the test scene at 2x, Sun Shadows saved almost
+nothing (2.47 and 2.43 ms), Ambient Occlusion 44 % and Rim Light 31 %. On an RTX 4070 Ti the lighter ones make no
+difference beyond that between two runs. OpenGL was not measured on the Intel chip.
+
 ## Smooth models
 
 Enhancements > **Smooth Models** (off by default, OpenGL and Vulkan, `src/fusion/gfx/rounder.*`) makes
