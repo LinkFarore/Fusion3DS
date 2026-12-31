@@ -141,6 +141,7 @@ public:
     void closeEvent(QCloseEvent* event) override;
 
     void resizeEvent(QResizeEvent* event) override;
+    void paintEvent(QPaintEvent* event) override;
 
     void keyPressEvent(QKeyEvent* event) override;
     void keyReleaseEvent(QKeyEvent* event) override;
@@ -158,6 +159,10 @@ public:
     }
 
     bool InitRenderTarget();
+
+    /// Where menus would stay invisible in full screen, the picture ends above the last line.
+    /// Returns how many lines are free.
+    int LeaveLineFree();
 
     /// Destroy the previous run's child_widget which should also destroy the child_window
     void ReleaseRenderTarget();

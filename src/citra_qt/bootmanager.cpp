@@ -3,6 +3,7 @@
 // Refer to the LICENSE.txt file included.
 
 #include <chrono>
+#include <cstdlib>
 #include <memory>
 #include <thread>
 #include <QApplication>
@@ -12,6 +13,7 @@
 #include <QKeyEvent>
 #include <QMessageBox>
 #include <QPainter>
+#include <QScreen>
 #include <QWindow>
 #include "citra_qt/bootmanager.h"
 #include "citra_qt/citra_qt.h"
@@ -554,6 +556,31 @@ void GRenderWindow::PollEvents() {
     }
 }
 
+int GRenderWindow::LeaveLineFree() {
+    int line = 0;
+#ifdef _WIN32
+    // If a picture with OpenGL has exactly the size of the screen, Windows shows only that, and a
+    // menu on top of it cannot be seen
+    const QSize left = screen()->size() - size();
+    if (Settings::GetWorkingGraphicsAPI() == Settings::GraphicsAPI::OpenGL &&
+        std::abs(left.width()) <= 1 && std::abs(left.height()) <= 1) {
+        line = 1;
+    }
+#endif
+    if (layout()->contentsMargins().bottom() != line) {
+        layout()->setContentsMargins(0, 0, 0, line);
+        layout()->activate();
+    }
+    return line;
+}
+
+void GRenderWindow::paintEvent(QPaintEvent* event) {
+    const int line = layout()->contentsMargins().bottom();
+    if (line != 0) {
+        QPainter{this}.fillRect(0, height() - line, width(), line, Qt::black);
+    }
+}
+
 // On Qt 5.0+, this correctly gets the size of the framebuffer (pixels).
 //
 // Older versions get the window size (density independent pixels),
@@ -564,7 +591,7 @@ void GRenderWindow::OnFramebufferSizeChanged() {
     // framebuffer size
     const qreal pixel_ratio = windowPixelRatio();
     const u32 width = static_cast<u32>(this->width() * pixel_ratio);
-    const u32 height = static_cast<u32>(this->height() * pixel_ratio);
+    const u32 height = static_cast<u32>((this->height() - LeaveLineFree()) * pixel_ratio);
     SetSmallScreenScale(static_cast<float>(pixel_ratio));
     UpdateCurrentFramebufferLayout(width, height);
 }

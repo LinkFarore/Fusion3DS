@@ -3823,65 +3823,6 @@ void GMainWindow::ToggleFullscreen() {
     }
 }
 
-#ifdef _WIN32
-/// While it lives, Qt does not hear of a new size of the window.
-class SizeChangeHidden : public QAbstractNativeEventFilter {
-public:
-    explicit SizeChangeHidden(HWND window_) : window{window_} {
-        qApp->installNativeEventFilter(this);
-    }
-    ~SizeChangeHidden() override {
-        qApp->removeNativeEventFilter(this);
-    }
-    bool nativeEventFilter(const QByteArray&, void* message, qintptr* result) override {
-        const MSG* msg = static_cast<const MSG*>(message);
-        if (msg->hwnd != window || msg->message != WM_SIZE) {
-            return false;
-        }
-        *result = 0;
-        return true;
-    }
-
-private:
-    HWND window;
-};
-
-static void ChangeHeight(HWND window, int by) {
-    RECT place;
-    if (GetWindowRect(window, &place)) {
-        SetWindowPos(window, nullptr, 0, 0, place.right - place.left, place.bottom - place.top + by,
-                     SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE);
-    }
-}
-#endif
-
-/// Shows a window in full screen. If one with OpenGL has exactly the size of the screen, Windows
-/// shows only that window, and a menu on top of it cannot be seen. So it becomes one pixel higher.
-static void StartFullscreen(QWidget* window, [[maybe_unused]] bool also_vulkan = false) {
-    window->showFullScreen();
-#ifdef _WIN32
-    if (also_vulkan || Settings::values.graphics_api.GetValue() == Settings::GraphicsAPI::OpenGL) {
-        // Qt would take a window that is higher than the screen for a normal one
-        const HWND handle = reinterpret_cast<HWND>(window->winId());
-        const SizeChangeHidden hidden{handle};
-        ChangeHeight(handle, 1);
-        window->setProperty("is_higher", true);
-    }
-#endif
-}
-
-/// To be called before the window leaves full screen. Qt hears of the size of the screen here, in
-/// case it has seen the other one after all. Without that, the window would come back without a
-/// title bar.
-static void EndFullscreen([[maybe_unused]] QWidget* window) {
-#ifdef _WIN32
-    if (window->property("is_higher").toBool()) {
-        window->setProperty("is_higher", false);
-        ChangeHeight(reinterpret_cast<HWND>(window->winId()), -1);
-    }
-#endif
-}
-
 void GMainWindow::ToggleSecondaryFullscreen() {
     if (!emulation_running) {
         return;
@@ -3890,7 +3831,6 @@ void GMainWindow::ToggleSecondaryFullscreen() {
 #ifdef NEEDS_ROUND_CORNERS_FIX
         WindowCornerManager::instance().blockRoundedCorners(secondary_window, false);
 #endif
-        EndFullscreen(secondary_window);
         secondary_window->restoreGeometry(UISettings::values.secondarywindow_geometry);
         secondary_window->showNormal();
     } else {
@@ -3899,7 +3839,7 @@ void GMainWindow::ToggleSecondaryFullscreen() {
 #endif
         UISettings::values.secondarywindow_geometry = secondary_window->saveGeometry();
         LOG_INFO(Frontend, "Attempting to fullscreen secondary window");
-        StartFullscreen(secondary_window);
+        secondary_window->showFullScreen();
     }
 }
 
@@ -3911,13 +3851,13 @@ void GMainWindow::ShowFullscreen() {
 #ifdef NEEDS_ROUND_CORNERS_FIX
         WindowCornerManager::instance().blockRoundedCorners(this, true);
 #endif
-        StartFullscreen(this, only_game.has_value());
+        showFullScreen();
     } else {
         UISettings::values.renderwindow_geometry = render_window->saveGeometry();
 #ifdef NEEDS_ROUND_CORNERS_FIX
         WindowCornerManager::instance().blockRoundedCorners(render_window, true);
 #endif
-        StartFullscreen(render_window);
+        render_window->showFullScreen();
     }
 }
 
@@ -3928,14 +3868,12 @@ void GMainWindow::HideFullscreen() {
 #ifdef NEEDS_ROUND_CORNERS_FIX
         WindowCornerManager::instance().blockRoundedCorners(this, false);
 #endif
-        EndFullscreen(this);
         showNormal();
         restoreGeometry(UISettings::values.geometry);
     } else {
 #ifdef NEEDS_ROUND_CORNERS_FIX
         WindowCornerManager::instance().blockRoundedCorners(render_window, false);
 #endif
-        EndFullscreen(render_window);
         render_window->showNormal();
         render_window->restoreGeometry(UISettings::values.renderwindow_geometry);
     }
