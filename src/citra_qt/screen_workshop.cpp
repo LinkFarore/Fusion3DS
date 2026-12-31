@@ -448,11 +448,11 @@ void PlaceView::paintEvent(QPaintEvent*) {
                                               Settings::values.bg_green.GetValue(),
                                               Settings::values.bg_blue.GetValue()));
     const QImage& big = page.is_lower_big ? scene->lower : scene->upper;
-    const QImage& small = page.is_lower_big ? scene->upper : scene->lower;
+    const QImage& other = page.is_lower_big ? scene->upper : scene->lower;
     painter.drawImage(ToWidget(ToQt(window.space.picture)), big, QRectF(big.rect()));
     if (window.small_screen) {
         painter.setOpacity(window.small_opacity);
-        painter.drawImage(ToWidget(ToQt(*window.small_screen)), small, QRectF(small.rect()));
+        painter.drawImage(ToWidget(ToQt(*window.small_screen)), other, QRectF(other.rect()));
         painter.setOpacity(1.0);
     }
     for (int i = 0; i < static_cast<int>(page.pieces.size()); ++i) {
@@ -604,10 +604,10 @@ void PlaceView::keyPressEvent(QKeyEvent* event) {
     const auto space = WindowOf(*scene, page).space;
     Rect rect = RectOf(selected);
     // One of the console's pixels
-    const int far = std::max(1, static_cast<int>(space.picture.GetHeight()) / ScreenHeight);
-    const int left = std::clamp(static_cast<int>(rect.left) + x * far, 0,
+    const int pixel = std::max(1, static_cast<int>(space.picture.GetHeight()) / ScreenHeight);
+    const int left = std::clamp(static_cast<int>(rect.left) + x * pixel, 0,
                                 static_cast<int>(scene->width - rect.GetWidth()));
-    const int top = std::clamp(static_cast<int>(rect.top) + y * far, 0,
+    const int top = std::clamp(static_cast<int>(rect.top) + y * pixel, 0,
                                static_cast<int>(scene->height - rect.GetHeight()));
     rect = {static_cast<u32>(left), static_cast<u32>(top), static_cast<u32>(left) + rect.GetWidth(),
             static_cast<u32>(top) + rect.GetHeight()};
