@@ -1415,6 +1415,9 @@ void GMainWindow::ConnectMenuEvents() {
         const auto pages = Fusion::Pieces::Parse(Settings::values.screen_pieces.GetValue());
         ui->action_Next_Screen_Page->setEnabled(emulation_running && Layout::ShownPage() &&
                                                 pages->size() > 1);
+    });
+    // The menu of an exported game shows it without the one around it
+    connect(ui->menu_Screen_Layout, &QMenu::aboutToShow, this, [this] {
         ui->action_Screen_Layout_Ready->setVisible(
             emulation_running && !Fusion::Pieces::ReadyFor(game_title_id).empty());
     });
@@ -2368,6 +2371,7 @@ void GMainWindow::ShowPauseMenu() {
     QAction* const fullscreen = menu.addAction(tr("Fullscreen"));
     fullscreen->setCheckable(true);
     fullscreen->setChecked(ui->action_Fullscreen->isChecked());
+    menu.addMenu(ui->menu_Screen_Layout);
     QAction* const settings = menu.addAction(tr("Settings"));
     QAction* const restart = menu.addAction(tr("Restart"));
     menu.addSeparator();
